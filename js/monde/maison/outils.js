@@ -96,6 +96,7 @@ export function ecran(l, h, px, py, net = false) {
     texture.minFilter = 1006;
   }
   const plan = new Mesh(new PlaneGeometry(l, h), new MeshBasicMaterial({ map: texture }));
+  plan.userData.ecran = true;
   return { toile, texture, plan };
 }
 

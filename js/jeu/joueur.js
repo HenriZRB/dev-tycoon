@@ -106,6 +106,24 @@ export class Joueur {
     if (tangage !== undefined) this.tangage = tangage;
   }
 
+  /** Si un meuble occupe la place, fait un pas de côté jusqu'au point libre le plus proche, au même niveau. */
+  degager() {
+    const { x, y, z } = this.position;
+    if (!this.#touche(x, y, z)) return;
+    for (let r = 0.25; r < 3.2; r += 0.2) {
+      for (let i = 0; i < 16; i += 1) {
+        const a = (i / 16) * Math.PI * 2;
+        const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        const sol = this.collisions.sol(px, pz, y + 0.2, 0.2);
+        if (sol === null || Math.abs(sol - y) > 0.25 || this.#touche(px, sol, pz)) continue;
+        if (this.collisions.coupe(new Vector3(x, y + 1.9, z), new Vector3(px, y + 1.9, pz), 0)) continue;
+        this.position.set(px, sol, pz);
+        this.lisseY = sol;
+        return;
+      }
+    }
+  }
+
   #touche(x, y, z) {
     for (const b of this.collisions.autour(x - RAYON, x + RAYON, z - RAYON, z + RAYON)) {
       if (b.x1 > x - RAYON && b.x0 < x + RAYON && b.z1 > z - RAYON && b.z0 < z + RAYON && b.y1 > y + 0.001 && b.y0 < y + TAILLE) return b;

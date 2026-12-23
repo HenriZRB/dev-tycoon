@@ -46,7 +46,8 @@ export class Interactions {
     const { partie, actions } = this;
     const { main } = partie;
     const liste = [];
-    const ajouter = (x, y, z, rayon, decrire, bonus = 0) => liste.push({ point: new Vector3(x, y, z), rayon, decrire, bonus });
+    // marge : ce qui touche la cible de si près ne la cache pas, par exemple son propre volume.
+    const ajouter = (x, y, z, rayon, decrire, bonus = 0, marge = rayon + 0.12) => liste.push({ point: new Vector3(x, y, z), rayon, decrire, bonus, marge });
     const { ordi, tableau, bac, cables } = OBJETS[lieu];
     const appart = lieu === 'appart';
 
@@ -72,7 +73,7 @@ export class Interactions {
     if (appart) {
       if (!main) {
         ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);
-        for (const d of this.deco.cibles()) ajouter(d.x, d.y, d.z, d.rayon, () => this.#deco(d), d.infos.plat ? -0.45 : -0.2);
+        for (const d of this.deco.cibles()) ajouter(d.x, d.y, d.z, d.rayon, () => this.#deco(d), d.infos.plat ? -0.45 : -0.2, Math.hypot(...d.infos.taille) / 2 + 0.1);
         const { ouvert, cibles } = this.frigo;
         ajouter(cibles.porte.x, cibles.porte.y, cibles.porte.z, ouvert ? 0.26 : 0.4, () => ({ texte: ouvert ? 'Fermer le frigo' : 'Ouvrir le frigo', court: ouvert ? 'Fermer' : 'Frigo', agir: () => actions.frigo() }), ouvert ? -0.3 : -0.1);
         for (const b of cibles.boissons) ajouter(b.x, b.y, b.z, 0.04, () => ({ texte: `Prendre ${CONFIG.boissons.liste[b.genre]}`, court: 'Prendre', agir: () => actions.prendreBoisson(b.place) }), 0.12);
@@ -221,7 +222,7 @@ export class Interactions {
       // Ce qui se fait passe avant ce qui ne fait qu'informer.
       const score = angle / tolerance + d * 0.09 - c.bonus + (choix.agir && !choix.passif ? 0 : 0.22);
       if (portee && score >= note) continue;
-      if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) continue;
+      if (collisions.coupe(joueur.yeux, c.point, c.marge)) continue;
       if (!portee) {
         loin ||= Boolean(choix.agir);
         continue;

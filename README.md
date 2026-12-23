@@ -16,10 +16,13 @@ Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
 | Marcher | pouce gauche (loin pour courir) | stick gauche (enfoncé pour courir) | ZQSD ou flèches, Maj pour courir |
 | Regarder | pouce droit | stick droit | souris |
 | Agir | toucher l'objet, ou le gros bouton | carré ou R2 | E ou clic |
-| Poser, éteindre | bouton « Poser » | rond | G |
+| Poser, éteindre, ranger | second bouton | rond | G |
+| Tourner un meuble | bouton « Tourner » | triangle | R |
 | Sauter | bouton flèche | croix | Espace |
 | Menu | bouton en haut à droite | Options | M |
 | Laptop et menus | toucher | croix choisir, rond retour, L1 et R1 rayons, stick droit défiler | souris |
+
+« Voir » penche la caméra sur un PC de l'appartement : toucher une pièce la retire et la met en main, glisser fait le tour du PC.
 
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 

@@ -38,6 +38,8 @@ export const CATEGORIES = [
 ];
 
 /** Rayons de la partie data center. */
+export const CATEGORIES_DECO = [['mur', 'Murs'], ['sol', 'Sol'], ['objet', 'Petits objets']];
+
 export const CATEGORIES_TOUR = [
   ['packsTour', 'Tours complètes'],
   ['tour', 'Tours'],

@@ -176,7 +176,7 @@ export const CONFIG = {
     ecran: { nom: 'Écran de contrôle', prix: 349, pose: 'mur', taille: [1.0, 0.58, 0.06], lumiere: true, texte: 'Les gains de ton IA, en direct.' },
     panier: { nom: 'Panier de basket', prix: 35, pose: 'mur', taille: [0.5, 0.52, 0.36], texte: 'Taille chambre.' },
     fauteuil: { nom: 'Fauteuil gaming', prix: 249, pose: 'sol', taille: [0.7, 1.3, 0.7], texte: 'Rouge, donc plus rapide.' },
-    monstera: { nom: 'Grande plante', prix: 45, pose: 'sol', taille: [0.62, 1.2, 0.62], rond: true, texte: 'Elle pousse mieux que ta chaise.' },
+    monstera: { nom: 'Grande plante', prix: 45, pose: 'sol', taille: [0.62, 1.2, 0.62], rond: true, texte: 'Une monstera, facile à vivre.' },
     tapis: { nom: 'Tapis rond', prix: 69, pose: 'sol', taille: [1.6, 0.014, 1.6], rond: true, plat: true, texte: 'Un mètre soixante de douceur.' },
     pouf: { nom: 'Pouf', prix: 59, pose: 'sol', taille: [0.74, 0.44, 0.74], rond: true, texte: 'On s’y enfonce, on n’en sort plus.' },
     lampadaire: { nom: 'Lampadaire', prix: 89, pose: 'sol', taille: [0.5, 1.62, 0.5], rond: true, lumiere: true, texte: 'Trois pieds en bois, lumière douce.' },

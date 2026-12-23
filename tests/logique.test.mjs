@@ -5,6 +5,7 @@ import { CONFIG } from '../js/config.js';
 import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
 import { allure, nouveauPC, pieceManquante, puissance, temperature, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
+import { caser } from '../js/jeu/placement.js';
 import { charger, enregistrer } from '../js/sauvegarde.js';
 
 /** Hasard reproductible. */
@@ -429,4 +430,66 @@ test('retirer le PC entier, puis le reposer ailleurs', () => {
   assert.equal(p.prendreColis(colis.id), true);
   assert.equal(p.monter('appart', 1), true);
   assert.deepEqual(p.emplacement('appart', 1).machine.gpu, gpu);
+});
+
+test('une déco s’achète, se pose, s’éteint, se déplace et se revend', () => {
+  const p = nouvelle(1000);
+  assert.equal(p.commanderDeco('neonIA'), true);
+  assert.equal(p.etat.argent, 1000 - CONFIG.deco.neonIA.prix);
+  p.avancer(CONFIG.livraison.delai + 1);
+  assert.deepEqual(p.livrees, [{ deco: 'neonIA' }]);
+  assert.equal(p.prendreDeco('neonIA'), true);
+  assert.equal(p.prendreDeco('lune'), false, 'les mains sont prises');
+  assert.equal(p.verifier('appart', 0).ok, false, 'elle ne se monte pas dans un PC');
+  const pose = p.poserDeco({ x: 1, y: 4.6, z: -13.4, cap: 0, mur: 'nord' });
+  assert.equal(p.main, null);
+  assert.equal(p.basculerDeco(pose.id), true);
+  assert.equal(pose.eteint, true);
+
+  // Une étagère garde ce qu'elle porte : on enlève d'abord le dessus.
+  p.prendreDeco('etagere');
+  const etagere = p.poserDeco({ x: -3.4, y: 4.6, z: -12, cap: 1, mur: 'ouest' });
+  p.prendreDeco('canard');
+  const canard = p.poserDeco({ x: -3.3, y: 4.8, z: -12, cap: 1, sur: etagere.id });
+  assert.equal(p.basculerDeco(canard.id), false, 'un canard ne s’éteint pas');
+  assert.equal(p.deplacerDeco(etagere.id), false);
+  assert.match(p.refus.pop(), /posé dessus/);
+
+  const relue = restaurerEtat(JSON.parse(JSON.stringify(p.etat)));
+  assert.deepEqual(relue.deco, p.etat.deco);
+  assert.equal(p.deplacerDeco(canard.id), true);
+  assert.deepEqual(p.main, { deco: 'canard' });
+  const avant = p.etat.argent;
+  p.recycler();
+  assert.equal(p.etat.argent, avant + Math.floor(CONFIG.deco.canard.prix * CONFIG.reprise));
+  assert.equal(p.deplacerDeco(etagere.id), true, 'vide, l’étagère se déplace');
+});
+
+test('une ancienne sauvegarde, sans déco, reste valable', () => {
+  const brut = JSON.parse(JSON.stringify(nouvelle().etat));
+  delete brut.deco;
+  assert.deepEqual(restaurerEtat(brut).deco, []);
+  assert.equal(restaurerEtat({ ...brut, deco: [{ id: 1, modele: 'inconnu', x: 0, y: 0, z: 0 }] }), null);
+});
+
+test('la déco se cale à la place libre la plus proche, sans jamais rien toucher', () => {
+  const cadre = [0, 10, 0, 10];
+  assert.deepEqual(caser(5, 5, 1, 1, cadre, []), [5, 5]);
+  assert.deepEqual(caser(-3, 5, 1, 1, cadre, []), [1, 5], 'elle reste dans la pièce');
+  assert.deepEqual(caser(5, 5, 1, 1, cadre, [[4.5, 9, 0, 10]]), null, 'trop loin de l’endroit visé');
+  assert.deepEqual(caser(5, 5, 1, 1, cadre, [[5.5, 9, 0, 10]]), [4.5, 5], 'elle glisse contre le meuble');
+  assert.equal(caser(5, 5, 6, 1, cadre, []), null, 'trop grande pour la pièce');
+  const hasard = alea(11);
+  for (let i = 0; i < 400; i += 1) {
+    const obstacles = Array.from({ length: 5 }, () => {
+      const [x, y] = [hasard() * 9, hasard() * 9];
+      return [x, x + 0.3 + hasard() * 2, y, y + 0.3 + hasard() * 2];
+    });
+    const [a, b] = [0.2 + hasard(), 0.2 + hasard()];
+    const place = caser(hasard() * 10, hasard() * 10, a, b, cadre, obstacles);
+    if (!place) continue;
+    const [u, v] = place;
+    assert.ok(u >= a - 1e-3 && u <= 10 - a + 1e-3 && v >= b - 1e-3 && v <= 10 - b + 1e-3);
+    for (const o of obstacles) assert.ok(u + a <= o[0] + 1e-3 || u - a >= o[1] - 1e-3 || v + b <= o[2] + 1e-3 || v - b >= o[3] - 1e-3);
+  }
 });

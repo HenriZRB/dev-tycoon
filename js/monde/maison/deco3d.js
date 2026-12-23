@@ -3,7 +3,7 @@ import { CONFIG } from '../../config.js';
 import { fusionner, jeter } from '../fusion.js';
 import { apercu } from '../machines3d.js';
 import { atelier, finir } from '../pieces/atelier.js';
-import { MURAUX } from './murs.js';
+import { MUR_CLAIR, MURAUX } from './murs.js';
 import { PETITS } from './objets.js';
 import { AU_SOL } from './sol.js';
 
@@ -73,6 +73,16 @@ export class Deco3D {
     for (const o of retires) o.removeFromParent();
   }
 
+  /** Adoucit les lueurs d'un néon accroché à un mur clair. */
+  #tamiser(objet) {
+    objet.traverse((o) => {
+      if (o.material !== this.matieres.halo || o.parent.userData.vivant) return;
+      o.geometry = o.geometry.clone();
+      const { array } = o.geometry.attributes.color;
+      for (let i = 0; i < array.length; i += 1) array[i] *= MUR_CLAIR;
+    });
+  }
+
   rafraichir() {
     const { etat } = this.partie;
     jeter(this.fixes);
@@ -98,7 +108,9 @@ export class Deco3D {
       const infos = CONFIG.deco[d.modele];
       const [l, h, p] = infos.taille;
       const objet = modeleDeco(d.modele);
+      const clair = d.mur === 'est' || d.mur === 'sud';
       if (d.eteint) this.#eteindre(objet);
+      else if (clair) this.#tamiser(objet);
       objet.position.set(d.x, d.y, d.z);
       objet.rotation.y = d.cap;
       if (!d.mur && !infos.plat) {
@@ -117,9 +129,10 @@ export class Deco3D {
         porteur.add(a);
         porteur.userData.anime = a;
         porteur.userData.eteint = d.eteint;
+        porteur.userData.clair = clair;
         this.groupe.add(porteur);
         this.vivants.push(porteur);
-        a.userData.animer({ temps: this.temps, dt: 9, heure: etat.heure, partie: this.partie, pres: 0 });
+        a.userData.animer({ temps: this.temps, dt: 9, heure: etat.heure, partie: this.partie, pres: 0, clair });
       }
       tout.add(objet);
       if (infos.pose === 'sol' && !infos.plat) {
@@ -157,10 +170,10 @@ export class Deco3D {
       this.fantome = null;
       if (cible) {
         const objet = modeleDeco(cible.deco);
-        // Une lueur n'a pas de forme : elle ne compte pas dans l'aperçu.
-        const lueurs = [];
-        objet.traverse((o) => { if (o.material === this.matieres.halo) lueurs.push(o); });
-        for (const o of lueurs) o.removeFromParent();
+        // Une lueur ou un écran n'a pas d'épaisseur : l'aperçu s'en passe.
+        const plats = [];
+        objet.traverse((o) => { if (o.material === this.matieres.halo || o.userData.ecran) plats.push(o); });
+        for (const o of plats) o.removeFromParent();
         this.fantome = apercu(objet, this.matieres);
         this.scene.add(this.fantome);
       }
@@ -181,7 +194,7 @@ export class Deco3D {
       if (v.userData.eteint) continue;
       const pres = camera.position.distanceTo(v.position);
       if (pres > 9) continue;
-      v.userData.anime.userData.animer({ temps: this.temps, dt, heure: etat.heure, partie: this.partie, pres });
+      v.userData.anime.userData.animer({ temps: this.temps, dt, heure: etat.heure, partie: this.partie, pres, clair: v.userData.clair });
     }
   }
 }

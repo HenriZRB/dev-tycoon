@@ -122,6 +122,7 @@ const reflets = new Reflets(moteur, scene);
 /* Joueur */
 
 const joueur = new Joueur(collisions, partie.etat.joueur ?? DEPART);
+joueur.degager();
 let lieu = lieuDe(joueur.position);
 let mode = 'accueil';
 let choix = null;
@@ -564,6 +565,7 @@ function voyager(l) {
   $('voile').classList.add('ferme');
   setTimeout(() => {
     joueur.placer(ARRIVEES[l]);
+    joueur.degager();
     porte.ouverte = false;
     sauverEnJeu();
     $('voile').classList.remove('ferme');
@@ -631,6 +633,7 @@ function seLever(direct = false) {
   if (mode !== 'lit' || lit.sens < 0) return;
   delete document.body.dataset.repos;
   joueur.placer(LIT.lever);
+  joueur.degager();
   if (direct) {
     lit.sens = 0;
     lit.t = 0;

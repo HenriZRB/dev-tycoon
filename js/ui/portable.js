@@ -1,7 +1,7 @@
 import { adresseFond, adresseIcone, APPLIS, fondDe, imageDe } from '../bureau.js';
 import { CONFIG } from '../config.js';
 import { allure, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
-import { CATEGORIES, CATEGORIES_TOUR, client } from '../textes.js';
+import { CATEGORIES, CATEGORIES_DECO, CATEGORIES_TOUR, client } from '../textes.js';
 import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
@@ -12,7 +12,7 @@ import { icone } from './icones.js';
  */
 
 /** Les sites ouverts dans le Navigateur, un onglet chacun : [onglet, adresse]. */
-const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'] };
+const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'], deco: ['Déco', 'maison.shop'] };
 
 /** « Cartes graphiques » donne « cartes-graphiques », pour la barre d'adresse. */
 const enAdresse = (nom) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '-');
@@ -55,6 +55,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   // Site ouvert dans le Navigateur
   let rayon = 'pc';
   let categorieTour = 'packsTour';
+  let categorieDeco = 'mur';
   let quantite = 4;
   // Où livrer, pour chaque site. Rien de choisi : là où l'on se trouve.
   let destination = {};
@@ -170,6 +171,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       const vers = destination.pc;
       if (vers !== 'appart' && categorie === 'packs') contenu.append(creer('p', { classe: 'conseil', texte: 'Un PC se monte dans l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
       contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
+    } else if (rayon === 'deco') {
+      if (partie.etat.stats.machines) decoration(contenu);
+      else contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'D’abord un premier PC' }), creer('p', { texte: 'Fais tourner ton IA, puis reviens ici pour aménager ton appartement.' })));
     } else if (!hangars().length) {
       contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
         creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Déménager ».` })));
@@ -196,6 +200,24 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       choix.append(creer('span', { texte: `Livré ${vers === ici ? 'ici' : 'à'} : ${CONFIG.lieux[vers].nom}` }));
     }
     return choix;
+  }
+
+  /** Tout pour l'appartement. La page reste ouverte : on achète souvent plusieurs objets d'affilée. */
+  function decoration(contenu) {
+    contenu.append(onglets(CATEGORIES_DECO, categorieDeco, (id) => { categorieDeco = id; }));
+    if (lieu() !== 'appart') contenu.append(creer('div', { classe: 'livrer' }, creer('span', { texte: 'Livré à : Appartement' })));
+    const liste = creer('ul', { classe: 'produits' });
+    for (const [id, { nom, prix, pose, texte: description }] of Object.entries(CONFIG.deco)) {
+      if (pose !== categorieDeco) continue;
+      const acheter = creer('button', { type: 'button', classe: 'achat', 'data-deco': id, texte: 'Acheter', clic: () => {
+        if (!partie.commanderDeco(id)) return;
+        texte(acheter, 'En route');
+        setTimeout(() => texte(acheter, 'Acheter'), 1400);
+      } });
+      vivant.push([acheter, null, () => { acheter.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
+      liste.append(creer('li', { classe: 'produit' }, vignette(`deco-${id}`, ''), creer('h3', { texte: nom }), creer('p', { texte: description }), creer('div', { classe: 'produit-pied' }, creer('strong', { texte: euros(prix) }), acheter)));
+    }
+    contenu.append(liste);
   }
 
   /** Tours, palettes et cartes, livrées dans un hangar. */

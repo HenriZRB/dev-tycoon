@@ -93,10 +93,12 @@ const typeDe = (chose) => {
 };
 
 /** Une déco tenue en main est montrée en petit, en bas à droite : c'est son aperçu blanc qui compte. */
-function poseDeco(nom) {
+function poseDeco(nom, camera) {
   const [l, h, p] = CONFIG.deco[nom].taille;
   const e = Math.min(1, 0.2 / Math.max(l, h, p));
-  return [0.21, -0.125 - (h * e) / 2, -0.52, CONFIG.deco[nom].plat ? 0.9 : 0.12, -0.45, 0, e];
+  // Téléphone debout : l'image est étroite, l'objet se rapproche du milieu.
+  const bord = 0.52 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+  return [Math.min(0.21, bord - 0.09), -0.125 - (h * e) / 2, -0.52, CONFIG.deco[nom].plat ? 0.9 : 0.12, -0.45, 0, e];
 }
 
 export class Portables3D {
@@ -245,8 +247,10 @@ export class Portables3D {
     this.nuMain = Boolean(main.pc);
     this.jetable = Boolean(main.pc);
     const type = typeDe(main);
-    const [x, y, z, rx, ry, rz, e] = type === 'deco' ? poseDeco(main.deco) : TENUES[`${type}-${main.niveau}`] ?? TENUES[type];
+    const [x, y, z, rx, ry, rz, e] = type === 'deco' ? poseDeco(main.deco, this.camera) : TENUES[`${type}-${main.niveau}`] ?? TENUES[type];
     const objet = objetDe(main, this.matieres);
+    // Horloge, écran, aquarium : une première image, pour ne pas tenir un objet vide.
+    if (main.deco) objet.traverse((o) => o.userData.animer?.({ temps: this.temps, dt: 9, heure: this.partie.etat.heure, partie: this.partie, pres: 0 }));
     const support = new Group();
     support.position.set(x, y, z);
     objet.rotation.set(rx, ry, rz);

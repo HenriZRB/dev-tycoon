@@ -249,7 +249,9 @@ body[data-repos="penche"] #hud::after { opacity: 1; background: radial-gradient(
 
 .noms { position: absolute; top: calc(58px + var(--haut)); bottom: calc(76px + var(--bas)); display: flex; flex-direction: column; justify-content: space-evenly; }
 
-#penche-gauche { right: calc(50% + var(--ecart)); align-items: flex-end; text-align: right; }
+body[data-repos="penche"] .ligne { display: none; }
+
+#penche-gauche { top: calc(72px + var(--haut)); right: calc(50% + var(--ecart)); align-items: flex-end; text-align: right; }
 
 #penche-droite { left: calc(50% + var(--ecart)); align-items: flex-start; text-align: left; }
 

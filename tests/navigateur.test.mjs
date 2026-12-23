@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, portables, frigo, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -529,6 +529,100 @@ test('ouvrir le frigo, prendre une canette et la boire', async () => {
   await j.ctx.close();
 });
 
+test('acheter une lampe, la poser sur le bureau, l’éteindre du doigt, et la retrouver plus tard', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 500, joueur: { x: -0.35, y: 3.2, z: -8.7, cap: 0, tangage: -0.3 } });
+  Object.assign(etat.stats, { contrats: 1, machines: 1 });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.agir();
+  await j.page.waitForTimeout(300);
+  await j.page.tap('.appli-navigateur');
+  await j.page.tap('[data-rayon="deco"]');
+  await j.page.tap('.rayons button:nth-child(3)');
+  await j.page.tap('[data-deco="lune"]');
+  assert.equal(await j.lire(() => jeu.partie.etat.enRoute.length), 1);
+  assert.equal(await j.lire(() => jeu.mode), 'ordi', 'la boutique reste ouverte pour continuer');
+  await j.page.tap('#portable-fermer');
+  await j.avancer(CONFIG.livraison.delai + 1);
+  await j.suivre(/Ouvre le colis chez toi/);
+  await j.aller(0.4, -9.0);
+  await j.agir();
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { deco: 'lune' }, 'la lampe est en main');
+  const bureau = { x: 0.45, y: 3.99, z: -7.72 };
+  assert.deepEqual(await j.viser(bureau), { texte: 'Poser ici', ok: true, agir: true });
+  await j.agir();
+  const [lampe] = await j.lire(() => jeu.partie.etat.deco);
+  assert.ok(lampe.y > 3.9 && lampe.y < 4.05, `posée sur le bureau (${lampe.y})`);
+  await j.viser({ x: lampe.x, y: lampe.y + 0.12, z: lampe.z });
+  await j.page.touchscreen.tap(...await j.ecran({ x: lampe.x, y: lampe.y + 0.12, z: lampe.z }));
+  await j.avancer(0.2);
+  assert.equal(await j.lire(() => jeu.partie.etat.deco[0]?.eteint), true, 'toucher la lampe l’éteint, sans la déplacer');
+
+  await j.lire(() => jeu.sauver());
+  await j.page.reload();
+  await j.page.waitForFunction(() => document.body.classList.contains('pret') && globalThis.jeu, null, { timeout: 90000, polling: 100 });
+  const [relue] = await j.lire(() => jeu.partie.etat.deco);
+  assert.deepEqual(relue, { ...lampe, eteint: true });
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('un fauteuil se tourne et se pose, à la manette, sans jamais enfermer le joueur', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 500, main: { deco: 'fauteuil' }, joueur: { x: 0.4, y: 3.2, z: -9.8, cap: Math.PI, tangage: -0.6 } });
+  Object.assign(etat.stats, { contrats: 1, machines: 1 });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, manette: true, sauvegarde: etat });
+  await j.avancer(0.2);
+  const cap = () => j.lire(() => jeu.choix?.fantome?.cap);
+  const avant = await cap();
+  await j.bouton('triangle');
+  await j.avancer(0.1);
+  assert.ok(Math.abs(Math.abs(await cap() - avant) - Math.PI / 4) < 1e-6, 'un huitième de tour');
+  await j.bouton('carre');
+  await j.avancer(0.3);
+  const [fauteuil] = await j.lire(() => jeu.partie.etat.deco);
+  assert.equal(fauteuil.modele, 'fauteuil');
+  // On bute dessus au lieu de le traverser.
+  const reste = await j.lire(() => {
+    const [f] = jeu.partie.etat.deco;
+    window.pad.axes[1] = -1;
+    for (let i = 0; i < 60; i += 1) {
+      jeu.joueur.cap = Math.atan2(f.x - jeu.joueur.position.x, f.z - jeu.joueur.position.z);
+      window.avancer(0.03);
+    }
+    window.pad.axes[1] = 0;
+    window.avancer(0.2);
+    return Math.hypot(f.x - jeu.joueur.position.x, f.z - jeu.joueur.position.z);
+  });
+  assert.ok(reste > 0.5, `arrêté devant le fauteuil (${reste})`);
+  // Le reprendre passe par le bouton, puis « Ranger » le remet dans son carton.
+  await j.viser({ x: fauteuil.x, y: fauteuil.y + 0.65, z: fauteuil.z });
+  await j.bouton('carre');
+  await j.avancer(0.3);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { deco: 'fauteuil' });
+  await j.bouton('rond');
+  await j.avancer(0.3);
+  assert.deepEqual(await j.lire(() => jeu.partie.etat.colis.map((c) => c.articles)), [[{ deco: 'fauteuil' }]]);
+  // Un meuble à l'endroit où l'on arrive : on apparaît à côté, libre de marcher.
+  await j.lire(() => {
+    jeu.partie.etat.colis = [];
+    jeu.partie.prendreDeco('aquarium');
+    jeu.partie.poserDeco({ x: 1.9, y: 3.2, z: -10.9, cap: 0 });
+    jeu.joueur.placer({ x: 1.9, y: 3.2, z: -10.9 });
+    jeu.joueur.degager();
+  });
+  const libre = await j.lire(() => ({ x: jeu.joueur.position.x, z: jeu.joueur.position.z }));
+  assert.ok(Math.hypot(libre.x - 1.9, libre.z + 10.9) > 0.4, 'à côté de l’aquarium');
+  await j.aller(libre.x + (libre.x > 1.9 ? 0.2 : -0.6), libre.z + (libre.z > -10.9 ? 0.6 : -0.4), 0.2);
+  const apres = await j.lire(() => ({ x: jeu.joueur.position.x, z: jeu.joueur.position.z }));
+  assert.ok(Math.hypot(apres.x - libre.x, apres.z - libre.z) > 0.2, 'le joueur n’est pas coincé');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('déménager au petit hangar et y monter une tour', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: CONFIG.lieux.petitHangar.prix + 40000 });
@@ -649,18 +743,39 @@ test('sur iPhone, la partie suit le jeu jusqu’à l’écran d’accueil', asyn
 test('tout tient à l’écran, du petit téléphone au grand moniteur', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 1234567, main: { type: 'boitier', niveau: 0, qte: 1 }, joueur: { x: -0.28, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 } });
+  etat.lieux.appart.emplacements[1] = { ouvert: true, machine: pcAllume() };
   for (const [l, h, tactile] of [[360, 640, true], [375, 553, true], [390, 844, true], [667, 320, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) {
     const j = await ouvrir({ l, h, tactile, sauvegarde: etat });
     await j.avancer(0.5);
     const nom = `${l}x${h}`;
-    const boites = await j.lire(() => ['chiffres', 'bouton-menu', 'objectif', 'invite', 'bouton-action', 'bouton-poser', 'bouton-saut'].map((id) => {
-      const e = document.getElementById(id);
-      const { left, top, right, bottom, width, height } = e.getBoundingClientRect();
-      return { id, left, top, right, bottom, width, height, visible: width > 0 && getComputedStyle(e).visibility === 'visible' };
-    }).filter((b) => b.visible));
-    for (const b of boites) assert.ok(b.left >= 0 && b.top >= 0 && b.right <= l && b.bottom <= h, `${nom} : ${b.id} sort de l’écran`);
-    for (const b of boites.filter((x) => x.id.startsWith('bouton'))) assert.ok(b.width >= 44 && b.height >= 44, `${nom} : ${b.id} trop petit`);
-    for (const [i, a] of boites.entries()) for (const b of boites.slice(i + 1)) assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${nom} : ${a.id} recouvre ${b.id}`);
+    const verifier = async (quoi, selecteurs, attendu) => {
+      const boites = await j.page.evaluate((liste) => liste.flatMap((s) => [...document.querySelectorAll(s)]).map((e) => {
+        const { left, top, right, bottom, width, height } = e.getBoundingClientRect();
+        return { id: e.id || e.textContent, bouton: e.tagName === 'BUTTON', left, top, right, bottom, width, height, visible: width > 0 && getComputedStyle(e).visibility === 'visible' };
+      }).filter((b) => b.visible), selecteurs);
+      assert.ok(boites.length >= attendu, `${nom}, ${quoi} : ${boites.map((b) => b.id).join(', ')}`);
+      for (const b of boites) assert.ok(b.left >= 0 && b.top >= 0 && b.right <= l && b.bottom <= h, `${nom}, ${quoi} : ${b.id} sort de l’écran`);
+      for (const b of boites.filter((x) => x.bouton)) assert.ok(b.width >= 44 && b.height >= 44, `${nom}, ${quoi} : ${b.id} trop petit`);
+      for (const [i, a] of boites.entries()) for (const b of boites.slice(i + 1)) assert.ok(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, `${nom}, ${quoi} : ${a.id} recouvre ${b.id}`);
+    };
+    const anneaux = ['#chiffres', '#bouton-menu', '#objectif', '#invite', '#bouton-action', '#bouton-poser', '#bouton-tourner', '#bouton-saut'];
+    await verifier('une pièce en main', anneaux, tactile ? 7 : 4);
+    // Un meuble à poser ajoute un bouton pour le tourner.
+    await j.lire(() => { jeu.partie.viderMain(); jeu.partie.prendreDeco('fauteuil'); jeu.joueur.placer({ x: 0.4, y: 3.2, z: -9.8, cap: Math.PI, tangage: -0.6 }); });
+    await j.avancer(0.3);
+    await verifier('un meuble en main', anneaux, tactile ? 8 : 4);
+    // Penché sur un PC, les mains vides puis avec une pièce : les noms ne se touchent pas.
+    await j.lire(() => { jeu.partie.viderMain(); jeu.joueur.placer({ x: 0.57, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 }); });
+    await j.avancer(0.2);
+    await j.lire(() => jeu.actions.pencher(1));
+    await j.avancer(1);
+    const penche = ['#chiffres', '#bouton-menu', '#objectif', '.piece', '#penche-actions button'];
+    await verifier('penché', penche, 11);
+    await j.lire(() => document.querySelector('.piece[data-piece="ventirad"]').click());
+    await j.avancer(0.6);
+    await verifier('penché, une pièce en main', penche, 11);
+    await j.lire(() => document.querySelector('[data-geste="reculer"]').click());
+    await j.avancer(1);
     // Le laptop : aucun débordement sur le côté.
     for (const appli of ['accueil', 'navigateur', 'mail', 'ia', 'lieux']) {
       await j.page.evaluate((a) => jeu.portable.ouvrir(a), appli);

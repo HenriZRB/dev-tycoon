@@ -4,6 +4,9 @@ import { atelier, finir, teinteRGB } from '../pieces/atelier.js';
 import { imprimes } from './planche.js';
 import { arrondi, cercle, DEMI, ecran, groupe, lueur, neon, support, TAU, vivant } from './outils.js';
 
+/** Sur un mur clair, une lueur compte moins : elle ne doit pas devenir une tache. */
+export const MUR_CLAIR = 0.4;
+
 /** Décorations accrochées. Repère : le mur est en z = 0, y = 0 en bas de l'objet, la face vers +z. */
 
 function eclair() {
@@ -13,7 +16,7 @@ function eclair() {
   neon(c, p, '#ffc21a', { ferme: true, rond: 0.012 });
   // Un second trait plus fin, à l'intérieur
   neon(c, [[0.018, 0.235], [-0.09, 0.02], [0.0, 0.02], [-0.03, -0.165], [0.095, 0.02]].map(([x, y]) => [x * 0.9, y * 0.9 + 0.325]), '#ff8a1f', { r: 0.0038, rond: 0.01, force: 1.3 });
-  lueur(c, 0, 0.32, 0.004, 1.15, 1.35, '#ffb21f', 0.75);
+  lueur(c, 0, 0.32, 0.004, 1.35, 1.55, '#ff9d14', 0.6);
   c.cable('plastique', [[0.12, 0.03, 0.02], [0.13, -0.02, 0.012], [0.128, -0.1, 0.008]], 0.0026, '#e9ecee', { segments: 10, cotes: 6 });
   return finir(c);
 }
@@ -28,8 +31,8 @@ function neonIA() {
   neon(c, [[-0.088, y - 0.075], [-0.088, y + 0.075]], '#27c8ff', { r: 0.0078, lisse: true, z: 0.033 });
   neon(c, [[-0.032, y - 0.075], [0.032, y + 0.078], [0.096, y - 0.075]], '#27c8ff', { r: 0.0078, rond: 0.012, z: 0.033 });
   neon(c, [[-0.004, y - 0.022], [0.068, y - 0.022]], '#27c8ff', { r: 0.0062, lisse: true, z: 0.033 });
-  lueur(c, 0, y, 0.004, 1.35, 1.0, '#ff2f86', 0.55);
-  lueur(c, 0, y, 0.005, 0.55, 0.5, '#1fb4ff', 0.6);
+  lueur(c, 0, y, 0.004, 1.5, 1.15, '#ff2f86', 0.4);
+  lueur(c, 0, y, 0.005, 0.5, 0.44, '#1fb4ff', 0.24);
   return finir(c);
 }
 
@@ -102,7 +105,7 @@ function barre() {
   const couleur = new Color();
   const parties = g.children.map((m) => ({ m, lampe: m.name.endsWith('halo') ? 0.42 : 1.5 }));
   let attente = 0;
-  vivant(g, ({ temps, dt }) => {
+  vivant(g, ({ temps, dt, clair }) => {
     attente -= dt;
     if (attente > 0) return;
     attente = 0.05;
@@ -111,7 +114,7 @@ function barre() {
       for (let i = 0; i < position.count; i += 1) {
         // Une lueur garde une seule couleur, celle de son centre.
         const y = lampe < 1 ? lueurs[Math.floor(i / 4)][1] : position.getY(i);
-        couleur.copy(teinteRGB(y * 0.34 - temps * 0.06)).multiplyScalar(lampe);
+        couleur.copy(teinteRGB(y * 0.34 - temps * 0.06)).multiplyScalar(lampe < 1 && clair ? lampe * MUR_CLAIR : lampe);
         color.setXYZ(i, couleur.r, couleur.g, couleur.b);
       }
       color.needsUpdate = true;
