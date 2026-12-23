@@ -13,6 +13,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="js/lib/three.js">
+  <script>
+    // Si la 3D ne peut pas démarrer, on le dit au lieu de rester bloqué sur « Chargement… ».
+    addEventListener('error', function (e) {
+      if (document.body && !document.body.classList.contains('pret') && (e.error || (e.target && e.target.tagName === 'SCRIPT'))) {
+        document.body.classList.add('panne');
+      }
+    }, true);
+  </script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body data-ecran="accueil">
@@ -73,9 +81,10 @@
   <section id="accueil">
     <div class="carte-accueil">
       <h1>IA Factory</h1>
-      <p>Monte des PC dans ton appart, branche-les, et laisse ton IA gagner de l’argent.</p>
+      <p>Monte des PC dans ton appart, <span class="bloc">branche-les,</span> et laisse ton IA gagner de l’argent.</p>
       <button type="button" class="gros" id="jouer" disabled>Chargement…</button>
       <div class="barre-charge"><i id="charge"></i></div>
+      <p class="message-panne">La 3D n’a pas pu démarrer. Mets ton navigateur à jour, ou ouvre le jeu dans Safari ou Chrome, puis recharge la page.</p>
       <p class="aide aide-tactile">Pouce gauche pour marcher, pouce droit pour regarder. Tourne ton téléphone pour voir plus large.</p>
       <p class="aide aide-clavier">ZQSD pour marcher, la souris pour regarder, E ou clic pour agir, Espace pour sauter.</p>
     </div>

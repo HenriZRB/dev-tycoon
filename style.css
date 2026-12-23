@@ -436,6 +436,14 @@ body[data-mode="tactile"] .aide-clavier, body:not([data-mode="tactile"]) .aide-t
 
 .pret .barre-charge { opacity: 0; }
 
+.bloc { white-space: nowrap; }
+
+#accueil .message-panne { display: none; padding: 12px 16px; border-radius: 14px; background: #9e2d1c; font-size: 16px; }
+
+.panne #jouer, .panne .barre-charge, .panne .aide { display: none; }
+
+.panne #accueil .message-panne { display: block; }
+
 #menu { background: rgba(8, 18, 22, 0.66); }
 
 #menu .carte { display: grid; gap: 10px; width: min(340px, 100%); padding: 20px; border-radius: 22px; background: var(--petrole); }
