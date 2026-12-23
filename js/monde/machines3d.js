@@ -1,9 +1,8 @@
 import {
-  AdditiveBlending, CanvasTexture, CatmullRomCurve3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, Quaternion,
+  CanvasTexture, CatmullRomCurve3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, Quaternion,
   ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TubeGeometry, Vector3,
 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
-import { complete } from '../logique/machines.js';
 import { fusionner, jeter } from './fusion.js';
 import { BOITIER, modele, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './objets.js';
 import { EMPLACEMENTS } from './plan.js';
@@ -42,32 +41,23 @@ function assemblerPC(m) {
   return g;
 }
 
-/** Panneau flottant avec un cadenas et un prix. */
-function pancarte(texte) {
+const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+
+/** Prix d'un emplacement à débloquer : deux lignes blanches, sans panneau. */
+export function pancarte(texte) {
   const c = document.createElement('canvas');
   c.width = 384;
   c.height = 160;
   const x = c.getContext('2d');
-  x.fillStyle = 'rgba(18, 24, 28, 0.88)';
-  x.beginPath();
-  x.roundRect(4, 4, 376, 152, 40);
-  x.fill();
-  x.strokeStyle = '#ffb35c';
-  x.lineWidth = 5;
-  x.stroke();
-  x.fillStyle = '#ffb35c';
-  x.beginPath();
-  x.roundRect(38, 72, 62, 50, 9);
-  x.fill();
-  x.lineWidth = 10;
-  x.beginPath();
-  x.arc(69, 70, 20, Math.PI, 0);
-  x.stroke();
   x.fillStyle = '#ffffff';
-  x.font = '800 58px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  x.shadowColor = 'rgba(0, 0, 0, 0.6)';
+  x.shadowBlur = 12;
   x.textBaseline = 'middle';
   x.textAlign = 'center';
-  x.fillText(texte, 236, 84, 250);
+  x.font = `500 34px ${POLICE}`;
+  x.fillText('Emplacement', 192, 44);
+  x.font = `600 62px ${POLICE}`;
+  x.fillText(texte, 192, 102, 370);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   const s = new Sprite(new SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
@@ -75,9 +65,57 @@ function pancarte(texte) {
   return s;
 }
 
+let trace = null;
+
+/** Contour blanc posé à plat : l'empreinte d'une machine qui n'est pas encore là. */
+export function empreinte(l, p, force = 1) {
+  if (!trace) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const x = c.getContext('2d');
+    x.strokeStyle = '#ffffff';
+    x.lineWidth = 5;
+    x.setLineDash([26, 17]);
+    x.strokeRect(8, 8, 496, 496);
+    trace = { plan: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), carte: new CanvasTexture(c), matieres: new Map() };
+    trace.carte.anisotropy = 8;
+  }
+  if (!trace.matieres.has(force)) {
+    trace.matieres.set(force, new MeshBasicMaterial({
+      map: trace.carte, transparent: true, opacity: force, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }));
+  }
+  const m = new Mesh(trace.plan, trace.matieres.get(force));
+  m.scale.set(l, 1, p);
+  m.position.y = 0.003;
+  return m;
+}
+
+/**
+ * Aperçu blanc d'une pièce à sa future place. Une première passe n'écrit que la profondeur :
+ * on voit une seule surface nette, pas l'empilement de tout ce qu'il y a derrière.
+ */
+export function apercu(objet, matieres) {
+  const g = fusionner(objet, { remplacer: () => matieres.fantome });
+  for (const m of [...g.children]) {
+    const fond = new Mesh(m.geometry, matieres.fantomeFond);
+    fond.renderOrder = 4;
+    m.renderOrder = 5;
+    for (const o of [m, fond]) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+    g.add(fond);
+  }
+  return g;
+}
+
 export class Machines3D {
-  constructor(scene, partie, matieres, reperes) {
+  constructor(scene, partie, matieres, reperes, decor = scene) {
     this.scene = scene;
+    // Ce qui reste dans l'appartement, caché quand on ne peut pas le voir
+    this.decor = decor;
     this.partie = partie;
     this.matieres = matieres;
     this.reperes = reperes;
@@ -86,26 +124,25 @@ export class Machines3D {
     this.temps = 0;
 
     matieres.lumineuxEteint = new MeshStandardMaterial({ vertexColors: true, color: new Color(0.16, 0.16, 0.17), roughness: 0.35 });
+    matieres.fantomeFond = new MeshBasicMaterial({ colorWrite: false, transparent: true });
     matieres.fantome = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: AdditiveBlending,
-      uniforms: { uTemps: { value: 0 }, uCouleur: { value: new Color('#38ff9c') } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
-        void main() { vec4 p = modelViewMatrix * vec4( position, 1.0 ); vN = normalize( normalMatrix * normal ); vV = normalize( -p.xyz ); vP = ( modelMatrix * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform float uTemps; uniform vec3 uCouleur; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-        void main() { float b = pow( 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 ); float s = 0.5 + 0.5 * sin( vP.y * 90.0 - uTemps * 7.0 ); float p = 0.72 + 0.28 * sin( uTemps * 5.0 ); gl_FragColor = vec4( uCouleur * ( 0.16 + b * 0.95 + s * 0.1 ) * p, 1.0 ); }`,
+      uniforms: { uTemps: { value: 0 } },
+      vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vM;
+        void main() { vec4 p = modelViewMatrix * vec4( position, 1.0 ); vN = normalMatrix * normal; vM = mat3( modelMatrix ) * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`,
+      // Blanc mat : les faces du dessus un peu plus claires, les bords plus présents, et une respiration lente.
+      fragmentShader: `uniform float uTemps; varying vec3 vN; varying vec3 vV; varying vec3 vM;
+        void main() { float bord = 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ); vec3 m = abs( normalize( vM ) ); float jour = 0.8 * m.x + 0.9 * m.z + m.y; gl_FragColor = vec4( vec3( min( 1.0, jour ) ), ( 0.4 + 0.42 * bord * bord ) * ( 0.92 + 0.08 * sin( uTemps * 2.6 ) ) ); }`,
     });
 
-    for (const [lieu, places] of Object.entries(EMPLACEMENTS)) {
-      places.forEach((place, rang) => {
-        const groupe = new Group();
-        groupe.position.set(place.x, place.y, place.z);
-        groupe.rotation.y = place.cap;
-        scene.add(groupe);
-        this.vues.set(cleDe(lieu, rang), { lieu, rang, place, groupe, corps: null, marche: false, regime: 0 });
-      });
-    }
+    EMPLACEMENTS.appart.forEach((place, rang) => {
+      const groupe = new Group();
+      groupe.position.set(place.x, place.y, place.z);
+      groupe.rotation.y = place.cap;
+      decor.add(groupe);
+      this.vues.set(cleDe('appart', rang), { lieu: 'appart', rang, place, groupe, corps: null, marche: false, regime: 0 });
+    });
 
     // Une seule lumière colorée pour tout l'établi.
     this.lueur = new PointLight('#8f7bff', 0, 3.6, 1.6);
@@ -114,16 +151,17 @@ export class Machines3D {
     scene.add(this.lueur);
 
     partie.sur('machine', ({ lieu, rang }) => {
+      if (lieu !== 'appart') return;
       // Pendant le vol d'une pièce, on attend qu'elle arrive.
       if (!this.vols.some((v) => v.cle === cleDe(lieu, rang))) this.rafraichir(lieu, rang);
     });
-    partie.sur('emplacement', ({ lieu }) => this.toutRafraichir(lieu));
+    partie.sur('emplacement', ({ lieu }) => { if (lieu === 'appart') this.toutRafraichir(); });
     partie.sur('nouvelle-partie', () => this.toutRafraichir());
     this.toutRafraichir();
   }
 
-  toutRafraichir(lieu = null) {
-    for (const vue of this.vues.values()) if (lieu === null || vue.lieu === lieu) this.rafraichir(vue.lieu, vue.rang);
+  toutRafraichir() {
+    for (const vue of this.vues.values()) this.rafraichir(vue.lieu, vue.rang);
   }
 
   vue(lieu, rang) {
@@ -142,17 +180,20 @@ export class Machines3D {
     vue.pancarte = null;
     vue.rotors = [];
 
-    if (!e.ouvert) {
+    vue.empreinte?.removeFromParent();
+    vue.empreinte = null;
+    const m = e.machine;
+    if (!m) {
       const precedent = rang === 0 || this.partie.emplacement(lieu, rang - 1).ouvert;
-      if (precedent) {
-        vue.pancarte = pancarte(`${CONFIG.lieux[lieu].emplacements[rang].toLocaleString('fr-FR')} €`);
-        vue.pancarte.position.y = 0.3;
-        vue.groupe.add(vue.pancarte);
-      }
+      if (!e.ouvert && !precedent) return;
+      vue.empreinte = empreinte(BOITIER.l * ECHELLE_PC, BOITIER.p * ECHELLE_PC, e.ouvert ? 0.75 : 0.45);
+      vue.groupe.add(vue.empreinte);
+      if (e.ouvert) return;
+      vue.pancarte = pancarte(`${CONFIG.lieux[lieu].emplacements[rang].toLocaleString('fr-FR')} €`);
+      vue.pancarte.position.y = 0.3;
+      vue.groupe.add(vue.pancarte);
       return;
     }
-    const m = e.machine;
-    if (!m) return;
     const { matieres } = this;
     const eteindre = (matiere) => {
       if (m.marche) return matiere;
@@ -175,7 +216,7 @@ export class Machines3D {
   }
 
   #cabler(vue, m) {
-    if (vue.lieu !== 'appart' || (!m.courant && !m.reseau)) return;
+    if (!m.courant && !m.reseau) return;
     const { box, multiprise } = this.reperes;
     const g = new Group();
     const e = ECHELLE_PC;
@@ -194,7 +235,7 @@ export class Machines3D {
       tuyau([[x0, y + 0.34, -13.09], [x0 - 0.06, y + 0.36, -13.12], [x0 - 0.075, y + 0.7, -13.3], [(x0 + box.x) / 2, box.y - 0.14, -13.36], [box.x - 0.06 + vue.rang * 0.024, box.y - 0.03, -13.36], [box.x - 0.06 + vue.rang * 0.024, box.y, box.z]], 0.0042, '#2f7de0');
     }
     vue.cables = g;
-    this.scene.add(g);
+    this.decor.add(g);
   }
 
   #eclairer() {
@@ -202,7 +243,6 @@ export class Machines3D {
     let n = 0;
     let x = 0;
     for (const vue of this.vues.values()) {
-      if (vue.lieu !== 'appart') continue;
       const m = this.partie.emplacement(vue.lieu, vue.rang).machine;
       if (!m?.marche) continue;
       const c = new Color(STYLE_BOITIER[m.pieces.boitier].lueur ?? '#9fc4ff');
@@ -210,7 +250,7 @@ export class Machines3D {
       x += vue.place.x;
       n += 1;
     }
-    this.lueurVisee = n ? 1.1 + n * 0.7 : 0;
+    this.lueurVisee = n ? 0.8 + n * 0.4 : 0;
     if (n) {
       this.lueur.color.copy(couleur.multiplyScalar(1 / n));
       this.lueur.position.x = x / n;
@@ -244,22 +284,15 @@ export class Machines3D {
     });
   }
 
-  /** Hologramme vert de la pièce à sa future place, ou rien. */
+  /** Aperçu blanc de la pièce à sa future place, ou rien. */
   montrerFantome(cible) {
     const cle = cible ? `${cible.type}/${cible.niveau}/${cible.lieu}/${cible.rang}/${cible.place}` : '';
     if (cle === this.cleFantome) return;
     this.cleFantome = cle;
-    this.fantome?.removeFromParent();
+    jeter(this.fantome);
     this.fantome = null;
     if (!cible) return;
-    const o = modele(cible.type, cible.niveau, true);
-    o.traverse((m) => {
-      if (m.isMesh) {
-        m.material = this.matieres.fantome;
-        m.castShadow = false;
-        m.receiveShadow = false;
-      }
-    });
+    const o = apercu(modele(cible.type, cible.niveau, true), this.matieres);
     const r = this.repere(cible.lieu, cible.rang, cible.type, cible.place);
     o.position.copy(r.position);
     o.quaternion.copy(r.quaternion);
@@ -310,4 +343,3 @@ export class Machines3D {
   }
 }
 
-export { complete, MeshBasicMaterial };

@@ -1,6 +1,6 @@
 /**
  * Plan du monde, en mètres. x va vers l'est, z vers le sud (la rue), y vers le haut.
- * La rue est l'axe z = 0. L'appartement est au premier étage, côté nord.
+ * La rue est l'axe z = 0. L'appartement est au premier étage, côté nord. Les hangars commencent juste à côté, à l'est.
  */
 
 export const APPART = { x0: -3.4, x1: 3.4, z0: -13.4, z1: -7.2, y: 3.2, h: 2.75 };
@@ -14,23 +14,99 @@ export const ESCALIER = { x0: 4.75, x1: 6.1, haut: -11.6, bas: -7.1, marches: 16
 
 export const DEPART = { x: 1.9, y: 3.2, z: -10.9, cap: -0.62, tangage: -0.06 };
 
-/** Où chaque lieu reçoit ses colis. */
-export const LIVRAISONS = {
-  appart: { x: 4.35, y: 3.2, z: -12.45 },
-};
-
 /** Établi de l'appartement : quatre emplacements de PC, face au sud. */
 export const ETABLI = { x0: -0.72, x1: 2.72, z: -13.0, y: 4.0, profondeur: 0.78 };
+
+export const RUE = { x0: -47, x1: 46, chaussee: 4, trottoir: 7 };
+
+/** Une tour de data center : largeur, hauteur, profondeur. */
+export const TOUR = { l: 1.2, h: 2.3, p: 0.82 };
+
+/**
+ * Hangars. « vers » : +1 si la façade regarde le sud, -1 le nord.
+ * Repère local : u vers la droite en entrant, v vers le fond depuis la façade.
+ */
+function hangar({ x0, x1, z0, z1, vers, ...reste }) {
+  const cx = (x0 + x1) / 2;
+  const zf = vers > 0 ? z1 : z0;
+  const base = vers > 0 ? 0 : Math.PI;
+  return {
+    x0, x1, z0, z1, vers, cx, zf, base,
+    l: x1 - x0,
+    p: z1 - z0,
+    /** Point du monde ; « cap » local : 0 regarde l'entrée, PI/2 vers la droite. */
+    point: (u, v, y = 0, cap = 0) => ({ x: cx + u * vers, y, z: zf - vers * v, cap: base + cap }),
+    ...reste,
+  };
+}
+
+const D = Math.PI / 2;
+
+export const HANGARS = {
+  petitHangar: hangar({
+    x0: 7, x1: 19.4, z0: -20.4, z1: -7.6, vers: 1, h: 4.6, style: 'brut', porte: { l: 4.4, h: 3.5 },
+    places: [[-5.35, 4.4, D], [-5.35, 6.9, D], [-5.35, 9.4, D], [5.35, 4.4, -D], [5.35, 6.9, -D], [5.35, 9.4, -D]],
+    borne: [-1.1, 11.6], tableau: [1.0, 12.5], bac: [2.6, 12.1], livraison: [2.9, 1.9],
+  }),
+  moyenHangar: hangar({
+    x0: 9.8, x1: 28.8, z0: 7.6, z1: 23.6, vers: -1, h: 5.4, style: 'pro', porte: { l: 5, h: 4 },
+    places: [
+      [-8.6, 4.6, D], [-8.6, 7.2, D], [-8.6, 9.8, D], [-8.6, 12.4, D], [8.6, 4.6, -D], [8.6, 7.2, -D], [8.6, 9.8, -D], [8.6, 12.4, -D],
+      [-0.45, 7.2, -D], [-0.45, 9.8, -D], [0.45, 7.2, D], [0.45, 9.8, D],
+    ],
+    borne: [-1.4, 14.7], tableau: [1.2, 15.7], bac: [3.0, 15.3], livraison: [4.6, 2.1],
+  }),
+  grandHangar: hangar({
+    x0: 20, x1: 40, z0: -30.6, z1: -7.6, vers: 1, h: 5.6, style: 'data', porte: { l: 5, h: 4 },
+    places: [
+      ...[5.4, 8.2, 11, 13.8, 16.6].map((v) => [-9.1, v, D]),
+      ...[5.4, 8.2, 11, 13.8, 16.6].map((v) => [9.1, v, -D]),
+      ...[7.2, 10, 12.8, 15.6, 18.4].map((v) => [-0.45, v, -D]),
+      ...[7.2, 10, 12.8, 15.6, 18.4].map((v) => [0.45, v, D]),
+    ],
+    borne: [-3.4, 21.4], tableau: [3.2, 22.7], bac: [5.2, 22.3], livraison: [5.2, 2.2],
+  }),
+};
 
 /** Emplacements de machines de chaque lieu. cap : rotation autour de y, 0 = face au sud. */
 export const EMPLACEMENTS = {
   appart: [-0.28, 0.57, 1.42, 2.27].map((x) => ({ x, y: ETABLI.y, z: -13.0, cap: 0 })),
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, h.places.map(([u, v, cap]) => h.point(u, v, 0, cap))])),
 };
 
-/** Objets fixes avec lesquels on interagit. */
-export const OBJETS = {
-  laptop: { x: -0.35, y: 3.98, z: -7.72 },
-  tableau: { x: 3.36, y: 4.75, z: -11.35 },
-  bac: { x: 3.0, y: 3.2, z: -10.65 },
-  cables: { x: -0.95, y: 4.62, z: -13.33 },
+/** Où chaque lieu reçoit ses colis. */
+export const LIVRAISONS = {
+  appart: { x: 4.35, y: 3.2, z: -12.45, dx: 0.72, dz: 0.1 },
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(...h.livraison), dx: 0.85 * h.vers, dz: 0 }])),
 };
+
+/** Objets fixes avec lesquels on interagit, par lieu. cap : 0 = face au sud. */
+export const OBJETS = {
+  appart: {
+    ordi: { x: -0.35, y: 3.98, z: -7.72, cap: 0 },
+    tableau: { x: 3.36, y: 4.75, z: -11.35, cap: -D },
+    bac: { x: 3.0, y: 3.2, z: -10.65, cap: -D },
+    cables: { x: -0.95, y: 4.62, z: -13.33, cap: 0 },
+  },
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, {
+    ordi: h.point(...h.borne, 0),
+    tableau: h.point(...h.tableau, 1.55),
+    bac: h.point(...h.bac, 0),
+  }])),
+};
+
+/** Où l'on apparaît en arrivant dans chaque lieu : dos à l'entrée. */
+export const ARRIVEES = {
+  appart: DEPART,
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(0, 2.6, 0, Math.PI), tangage: -0.04 }])),
+};
+
+/** Dans quel lieu se trouve ce point ? La rue compte pour l'appartement. */
+export function lieuDe({ x, z }) {
+  for (const [id, h] of Object.entries(HANGARS)) {
+    if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1) return id;
+  }
+  return 'appart';
+}
+
+export const dansAppart = ({ x, y, z }) => x < PORTE.x + 0.05 && x > APPART.x0 && z > APPART.z0 && z < APPART.z1 && y > APPART.y - 0.5;

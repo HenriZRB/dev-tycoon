@@ -37,5 +37,13 @@ export const CATEGORIES = [
   ['boitier', 'Boîtiers'],
 ];
 
+/** Rayons de la partie data center. */
+export const CATEGORIES_TOUR = [
+  ['packsTour', 'Tours complètes'],
+  ['tour', 'Tours'],
+  ['palette', 'Palettes'],
+  ['carteGraphique', 'Cartes graphiques'],
+];
+
 /** Ce que tient le joueur, en deux mots. */
 export const CABLES = { courant: 'Câble de courant', reseau: 'Câble Ethernet' };

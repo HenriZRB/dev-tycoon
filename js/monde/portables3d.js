@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from '../lib/three.js';
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from '../lib/three.js';
 import { ECHELLE_PC } from './machines3d.js';
 import { atelier, colis as modeleColis, finir, libre, modele } from './objets.js';
 
@@ -16,14 +16,21 @@ const TENUES = {
   ventilateurs: [0.15, -0.17, -0.5, -0.1, -0.45, 0.05, 1.05],
   colis: [0, -0.6, -0.86, 0.14, 0.12, 0, 0.8],
   cable: [0.13, -0.14, -0.42, -0.1, -0.5, 0.2, 1],
+  tour: [0.3, -0.62, -0.95, 0.12, -0.55, 0, 0.32],
+  palette: [0.14, -0.36, -0.75, 0.42, -0.4, 0, 0.5],
+  colisLourd: [0, -0.62, -0.95, 0.14, 0.12, 0, 0.6],
 };
 
 /** Orientation d'une pièce posée, pour bien la montrer. */
 const PRESENTATION = {
   boitier: [0, 0, 0], carteMere: [-0.35, 0, 0], processeur: [-0.5, 0, 0], ventirad: [-0.2, 0.5, 0], memoire: [0, 0.7, 0.3],
-  carteGraphique: [-1.1, 0, 0], alimentation: [0.35, 0.4, 0], ventilateurs: [0, 0.3, 0],
+  carteGraphique: [-1.1, 0, 0], alimentation: [0.35, 0.4, 0], ventilateurs: [0, 0.3, 0], tour: [0, 0, 0], palette: [0, 0, 0],
 };
-const HAUTEURS = { boitier: 0.02, colis: 0 };
+// Les pièces posées flottent à cette hauteur ; les grosses touchent le sol.
+const HAUTEURS = { boitier: 0.02, tour: 0, palette: 0.01 };
+const LOURDS = ['boitier', 'tour', 'palette'];
+// Décalage entre deux exemplaires d'un même lot
+const PILES = { palette: [0, 0.43, 0], carteGraphique: [0.012, 0.062, 0.02], memoire: [0.05, 0, 0] };
 
 function cableEnMain(genre) {
   const c = atelier();
@@ -36,19 +43,38 @@ function cableEnMain(genre) {
 }
 
 export const tailleColis = (articles) => {
+  if (articles.some((a) => a.type === 'tour')) return [1.1, 0.8, 0.85];
+  if (articles.some((a) => a.type === 'palette')) return [1.0, 0.55, 0.7];
   const gros = articles.some((a) => a.pc || a.type === 'boitier' || a.type === 'tour');
   if (gros) return [0.66, 0.5, 0.46];
   return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
 };
 
+/** Une pièce, ou une petite pile si elle vient par lot. */
+function pile(type, niveau, qte = 1) {
+  const n = PILES[type] ? Math.min(4, qte) : 1;
+  if (n === 1) return modele(type, niveau);
+  const g = new Group();
+  for (let i = 0; i < n; i += 1) {
+    const o = modele(type, niveau);
+    o.position.fromArray(PILES[type]).multiplyScalar(i);
+    g.add(o);
+  }
+  return g;
+}
+
 function objetDe(chose) {
   if (chose.cable) return cableEnMain(chose.cable);
   if (chose.colis) return modeleColis(...tailleColis(chose.colis));
   if (chose.pc) return modele('boitier', chose.pc.pieces.boitier);
-  return modele(chose.type, chose.niveau);
+  return pile(chose.type, chose.niveau, chose.type === 'palette' ? 1 : chose.qte);
 }
 
-const typeDe = (chose) => (chose.cable ? 'cable' : chose.colis ? 'colis' : chose.pc ? 'boitier' : chose.type);
+const typeDe = (chose) => {
+  if (chose.cable) return 'cable';
+  if (chose.colis) return tailleColis(chose.colis)[0] > 0.9 ? 'colisLourd' : 'colis';
+  return chose.pc ? 'boitier' : chose.type;
+};
 
 export class Portables3D {
   constructor(scene, camera, partie) {
@@ -73,7 +99,7 @@ export class Portables3D {
     d.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = d;
     x.fillRect(0, 0, 128, 128);
-    this.halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, color: new Color('#ffb35c') });
+    this.halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false });
     this.plan = new PlaneGeometry(0.42, 0.42);
     this.plan.rotateX(-Math.PI / 2);
 
@@ -93,7 +119,7 @@ export class Portables3D {
 
   #ajouter(cle, chose, estColis) {
     const groupe = new Group();
-    const objet = estColis ? modeleColis(...tailleColis(chose.articles)) : modele(chose.type, chose.niveau);
+    const objet = estColis ? modeleColis(...tailleColis(chose.articles)) : pile(chose.type, chose.niveau, chose.qte);
     const pivot = new Group();
     pivot.add(objet);
     if (!estColis) {
@@ -122,8 +148,9 @@ export class Portables3D {
     const vivants = new Set([...this.partie.etat.colis.map((c) => `c${c.id}`), ...this.partie.etat.pieces.map((p) => `p${p.id}`)]);
     for (const cle of [...this.vues.keys()]) if (!vivants.has(cle)) this.#retirer(cle);
     return [...this.vues.values()].map(({ groupe, chose, estColis, base }) => {
-      const h = estColis ? tailleColis(chose.articles)[1] : 0;
-      return { chose, estColis, point: new Vector3(groupe.position.x, groupe.position.y + (estColis ? h / 2 : base + (chose.type === 'boitier' ? 0.24 : 0)), groupe.position.z), rayon: estColis || chose.type === 'boitier' ? 0.3 : 0.2 };
+      const h = estColis ? tailleColis(chose.articles)[1] / 2 : { boitier: 0.24, tour: 1.2, palette: 0.25 }[chose.type] ?? 0;
+      const rayon = { tour: 0.7, palette: 0.45 }[chose.type] ?? (estColis || chose.type === 'boitier' ? 0.3 : 0.2);
+      return { chose, estColis, point: new Vector3(groupe.position.x, groupe.position.y + base + h, groupe.position.z), rayon };
     });
   }
 
@@ -139,7 +166,6 @@ export class Portables3D {
     support.position.set(x, y, z);
     objet.rotation.set(rx, ry, rz);
     objet.scale.multiplyScalar(e);
-    if (type === 'colis' || type === 'boitier') objet.position.y = 0;
     support.add(objet);
     support.traverse((o) => {
       o.layers.set(1);
@@ -185,7 +211,7 @@ export class Portables3D {
       }
       const t = Math.min(1, vue.age / 0.35);
       vue.pivot.scale.setScalar(0.2 + 0.8 * (1 - (1 - t) ** 3));
-      if (vue.chose.type === 'boitier') {
+      if (LOURDS.includes(vue.chose.type)) {
         vue.pivot.position.y = vue.base;
       } else {
         vue.pivot.position.y = vue.base + Math.sin(this.temps * 1.8 + vue.chose.id) * 0.025;

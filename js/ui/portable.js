@@ -1,16 +1,12 @@
 import { CONFIG } from '../config.js';
-import { allure, complete, nomPiece, piecesDe, puissance, temperature, watts } from '../logique/machines.js';
-import { CATEGORIES, client } from '../textes.js';
+import { allure, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
+import { CATEGORIES, CATEGORIES_TOUR, client } from '../textes.js';
 import { $, cache, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
 import { icone } from './icones.js';
 
 /** Le laptop : un accueil très simple, puis Navigateur, Mail et Mon IA. */
 
-const APPLIS = [
-  ['navigateur', 'Navigateur', 'navigateur'],
-  ['mail', 'Mail', 'mail'],
-  ['ia', 'Mon IA', 'ia'],
-];
+const APPLIS = [['navigateur', 'Navigateur'], ['mail', 'Mail'], ['ia', 'Mon IA'], ['lieux', 'Déménager']];
 
 const vignette = (nom, alt) => creer('img', { src: `assets/vignettes/${nom}.webp`, alt, width: 320, height: 240, decoding: 'async' });
 
@@ -25,16 +21,23 @@ function arguments_(type, m) {
     case 'ventilateurs': return [`Évacue ${m.froid} W de chaleur`];
     case 'alimentation': return [`${entier(m.watts)} W disponibles`];
     case 'boitier': return [m.gpu > 1 ? `${m.gpu} cartes graphiques` : '1 carte graphique', `Évacue ${m.froid} W`];
+    case 'tour': return [`${entier(m.watts)} W disponibles`, `${CONFIG.palettesParTour} palettes`];
+    case 'palette': return [`${m.gpu} cartes`, `Puissance ×${String(m.bonus).replace('.', ',')}`];
     default: return [];
   }
 }
 
-export function creerPortable(partie, { lieu, surFermer }) {
+export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   const racine = $('portable');
   const corps = $('portable-corps');
   const titre = $('portable-titre');
   let appli = 'accueil';
   let categorie = 'packs';
+  // Partie data center de la boutique
+  let rayon = 'pc';
+  let categorieTour = 'packsTour';
+  let quantite = 4;
+  let destination = null;
   let vivant = [];
 
   $('portable-retour').append(icone('retour'));
@@ -49,6 +52,9 @@ export function creerPortable(partie, { lieu, surFermer }) {
     return element;
   };
 
+  /** Une page d'application : tout le contenu tient dans une colonne centrée. */
+  const page = (style, ...contenu) => creer('div', { classe: `fenetre ${style}` }, creer('div', { classe: 'contenu-page' }, ...contenu));
+
   function bouton(libelle, prix, action, attributs = {}) {
     const b = creer('button', { type: 'button', classe: 'achat', clic: action, ...attributs }, creer('b', { texte: libelle }), prix === null ? null : creer('span', { texte: euros(prix) }));
     if (prix !== null) vivant.push([b, null, () => { b.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
@@ -57,8 +63,9 @@ export function creerPortable(partie, { lieu, surFermer }) {
 
   function accueil() {
     const grille = creer('div', { classe: 'applis' });
-    for (const [id, nom, image] of APPLIS) {
-      const b = creer('button', { type: 'button', classe: `appli appli-${id}`, clic: () => ouvrir(id) }, creer('span', { classe: 'appli-image' }, icone(image, 46)), creer('span', { texte: nom }));
+    for (const [id, nom] of APPLIS) {
+      const image = creer('img', { src: `assets/vignettes/appli-${id}.webp`, alt: '', width: 256, height: 256 });
+      const b = creer('button', { type: 'button', classe: `appli appli-${id}`, clic: () => ouvrir(id) }, creer('span', { classe: 'appli-image' }, image), creer('span', { texte: nom }));
       if (id === 'mail') {
         const pastille = creer('i', { classe: 'pastille' });
         suivre(pastille, () => String(partie.etat.contrats.offres.length || ''));
@@ -71,16 +78,76 @@ export function creerPortable(partie, { lieu, surFermer }) {
 
   /* Navigateur : la boutique de pièces */
 
+  const hangars = () => Object.keys(CONFIG.lieux).filter((id) => id !== 'appart' && partie.etat.lieux[id].achete);
+
+  function onglets(liste, actif, choisir) {
+    const nav = creer('nav', { classe: 'onglets rayons', 'aria-label': 'Rayons' });
+    for (const [id, nom] of liste) nav.append(creer('button', { type: 'button', classe: id === actif ? 'actif' : '', clic: () => { choisir(id); ouvrir('navigateur'); }, texte: nom }));
+    return nav;
+  }
+
   function boutique() {
-    const onglets = creer('nav', { classe: 'rayons', 'aria-label': 'Rayons' });
-    for (const [id, nom] of CATEGORIES) {
-      onglets.append(creer('button', { type: 'button', classe: id === categorie ? 'actif' : '', clic: () => { categorie = id; ouvrir('navigateur'); }, texte: nom }));
+    const bascule = creer('div', { classe: 'onglets' });
+    for (const [id, nom] of [['pc', 'PC'], ['tour', 'Data center']]) bascule.append(creer('button', { type: 'button', classe: id === rayon ? 'actif' : '', 'data-rayon': id, clic: () => { rayon = id; ouvrir('navigateur'); }, texte: nom }));
+    const boite = page('boutique', creer('header', { classe: 'magasin' }, creer('strong', { texte: 'composants.shop' }), bascule));
+    const contenu = boite.firstElementChild;
+    if (rayon === 'pc') {
+      contenu.append(onglets(CATEGORIES, categorie, (id) => { categorie = id; }), categorie === 'packs' ? packs() : produits(categorie));
+    } else if (!hangars().length) {
+      contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
+        creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Déménager ».` })));
+    } else {
+      dataCenter(contenu);
     }
-    const adresse = creer('div', { classe: 'adresse' }, icone('navigateur', 16), creer('span', { texte: 'www.composants.shop' }));
-    const page = creer('div', { classe: 'page' }, creer('header', { classe: 'magasin' }, creer('strong', { texte: 'composants.shop' }), creer('span', { texte: 'Livré à ta porte en quelques secondes' })), onglets);
-    page.append(categorie === 'packs' ? packs() : produits(categorie));
-    corps.replaceChildren(creer('div', { classe: 'fenetre navigateur' }, adresse, page));
-    onglets.querySelector('.actif')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    corps.replaceChildren(boite);
+    const rangee = boite.querySelector('.rayons');
+    const actif = rangee?.querySelector('.actif');
+    if (actif) rangee.scrollLeft = actif.offsetLeft - (rangee.clientWidth - actif.offsetWidth) / 2;
+  }
+
+  /** Tours, palettes et cartes, livrées dans un hangar. */
+  function dataCenter(contenu) {
+    const possibles = hangars();
+    const ici = lieu();
+    if (ici !== 'appart') destination = ici;
+    else if (!possibles.includes(destination)) destination = possibles.at(-1);
+    contenu.append(onglets(CATEGORIES_TOUR, categorieTour, (id) => { categorieTour = id; }));
+    const choix = creer('div', { classe: 'livrer' });
+    if (possibles.length > 1 && ici === 'appart') {
+      choix.append(creer('span', { texte: 'Livrer à' }));
+      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === destination ? 'actif' : '', clic: () => { destination = id; ouvrir('navigateur'); }, texte: CONFIG.lieux[id].nom }));
+    } else {
+      choix.append(creer('span', { texte: `Livré ici : ${CONFIG.lieux[destination].nom}` }));
+    }
+    const parLot = categorieTour === 'palette' || categorieTour === 'carteGraphique';
+    if (parLot) {
+      choix.append(creer('span', { classe: 'espace', texte: 'Quantité' }));
+      for (const n of CONFIG.quantites) choix.append(creer('button', { type: 'button', classe: n === quantite ? 'actif' : '', 'data-quantite': n, clic: () => { quantite = n; ouvrir('navigateur'); }, texte: `×${n}` }));
+    }
+    contenu.append(choix);
+    if (categorieTour === 'packsTour') contenu.append(toursCompletes());
+    else contenu.append(produits(categorieTour, { vers: destination, qte: parLot ? quantite : 1, pro: true }));
+  }
+
+  function toursCompletes() {
+    const liste = creer('ul', { classe: 'packs' });
+    const libres = partie.etat.lieux[destination].emplacements.some((e) => e.ouvert && !e.machine);
+    for (const pack of CONFIG.packsTour) {
+      const prix = partie.prixTour(pack);
+      const tf = CONFIG.palettesParTour * CONFIG.pieces.palette.modeles[pack.palette].gpu * CONFIG.pieces.carteGraphique.modeles[pack.carte].tf * CONFIG.pieces.palette.modeles[pack.palette].bonus;
+      const contenu = partie.articlesTour(pack).map((a) => nomPiece(a.type, a.niveau) + (a.qte > 1 ? ` ×${a.qte}` : '')).join(', ');
+      liste.append(creer(
+        'li', { classe: 'pack' },
+        vignette(`packtour-${pack.id}`, ''),
+        creer('div', { classe: 'pack-texte' }, creer('h3', { texte: pack.nom }), creer('p', { texte: `${nombre(tf)} TF. ${pack.texte}` }), creer('p', { classe: 'contenu', texte: contenu })),
+        creer('div', { classe: 'pack-achats' },
+          bouton('En pièces', prix, () => { if (partie.commanderTour(destination, pack)) surFermer(); }, { classe: 'achat plein', 'data-tour': pack.id }),
+          libres
+            ? bouton('Installée', Math.round(prix * (1 + CONFIG.installation)), () => { if (partie.installerTour(destination, pack)) surFermer(); }, { 'data-installer': pack.id })
+            : creer('p', { classe: 'contenu', texte: 'Installation : aucun emplacement libre' })),
+      ));
+    }
+    return liste;
   }
 
   function packs() {
@@ -94,23 +161,26 @@ export function creerPortable(partie, { lieu, surFermer }) {
         vignette(`pack-${pack.id}`, ''),
         creer('div', { classe: 'pack-texte' }, creer('h3', { texte: pack.nom }), creer('p', { texte: pack.texte }), creer('p', { classe: 'contenu', texte: contenu })),
         creer('div', { classe: 'pack-achats' },
-          bouton('En pièces', prix, () => { if (partie.commanderPack(lieu(), pack, false)) surFermer(); }, { 'data-pack': pack.id }),
-          bouton('Déjà monté', monte, () => { if (partie.commanderPack(lieu(), pack, true)) surFermer(); }, { classe: 'achat second' })),
+          bouton('En pièces', prix, () => { if (partie.commanderPack('appart', pack, false)) surFermer(); }, { classe: 'achat plein', 'data-pack': pack.id }),
+          bouton('Déjà monté', monte, () => { if (partie.commanderPack('appart', pack, true)) surFermer(); })),
       ));
     }
     return liste;
   }
 
-  function produits(type) {
+  function produits(type, { vers = 'appart', qte = 1, pro = false } = {}) {
     const liste = creer('ul', { classe: 'produits' });
     CONFIG.pieces[type].modeles.forEach((m, niveau) => {
-      if (m.pro) return;
+      if (m.pro && !pro) return;
+      const prix = m.prix * qte;
+      const acheter = creer('button', { type: 'button', classe: 'achat', 'data-produit': `${type}-${niveau}`, texte: 'Acheter', clic: () => { if (partie.commander(vers, [{ type, niveau, qte }], prix)) surFermer(); } });
+      vivant.push([acheter, null, () => { acheter.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
       liste.append(creer(
         'li', { classe: 'produit' },
         vignette(`${type}-${niveau}`, ''),
-        creer('h3', { texte: m.nom }),
+        creer('h3', { texte: qte > 1 ? `${m.nom} ×${qte}` : m.nom }),
         creer('p', { texte: arguments_(type, m).join(', ') }),
-        bouton('Acheter', m.prix, () => { if (partie.commander(lieu(), [{ type, niveau, qte: 1 }], m.prix)) surFermer(); }, { 'data-produit': `${type}-${niveau}` }),
+        creer('div', { classe: 'produit-pied' }, creer('strong', { texte: euros(prix) }), acheter),
       ));
     });
     return liste;
@@ -120,7 +190,8 @@ export function creerPortable(partie, { lieu, surFermer }) {
 
   function mail() {
     const { offres, actifs } = partie.etat.contrats;
-    const zone = creer('div', { classe: 'fenetre courrier' });
+    const boite = page('courrier');
+    const zone = boite.firstElementChild;
     if (actifs.length) {
       zone.append(creer('h3', { texte: 'Contrats en cours' }));
       const liste = creer('ul', { classe: 'encours' });
@@ -146,35 +217,36 @@ export function creerPortable(partie, { lieu, surFermer }) {
       suivre(reste, () => `expire dans ${Math.max(1, Math.ceil(o.reste))} h`);
       zone.append(creer(
         'article', { classe: 'lettre' },
-        creer('span', { classe: 'avatar', texte: nom[0], style: `--teinte:${(o.client * 47) % 360}` }),
-        creer('div', {}, creer('h4', { texte: sujet }), creer('p', { classe: 'de' }, creer('b', { texte: nom }), reste), creer('p', { texte: message }),
+        creer('p', { classe: 'de' }, creer('b', { texte: nom }), reste),
+        creer('div', {}, creer('h4', { texte: sujet }), creer('p', { texte: message }),
           creer('p', { classe: 'demande' }, creer('b', { texte: `${o.part} %` }), ' de ta puissance pendant ', creer('b', { texte: `${o.heures} h` }))),
         creer('div', { classe: 'reponse' },
-          creer('button', { type: 'button', classe: 'achat vert', 'data-contrat': o.id, clic: () => { if (partie.accepterContrat(o.id)) ouvrir('mail'); } }, creer('b', { texte: 'Accepter' }), creer('span', { texte: `+${euros(o.paie)}` })),
-          creer('button', { type: 'button', classe: 'lien', texte: 'Refuser', clic: () => { partie.refuserContrat(o.id); ouvrir('mail'); } })),
+          creer('button', { type: 'button', classe: 'lien', texte: 'Refuser', clic: () => { partie.refuserContrat(o.id); ouvrir('mail'); } }),
+          creer('button', { type: 'button', classe: 'achat plein', 'data-contrat': o.id, clic: () => { if (partie.accepterContrat(o.id)) ouvrir('mail'); } }, creer('b', { texte: 'Accepter' }), creer('span', { texte: `+${euros(o.paie)}` }))),
       ));
     }
-    corps.replaceChildren(zone);
+    corps.replaceChildren(boite);
   }
 
   /* Mon IA : revenus, version, machines */
 
   function monIA() {
     const suivante = partie.versionSuivante();
-    const zone = creer('div', { classe: 'fenetre ia' });
+    const boite = page('ia');
+    const zone = boite.firstElementChild;
     const chiffre = (nom, valeur) => creer('div', {}, creer('dt', { texte: nom }), suivre(creer('dd'), valeur));
-    zone.append(creer('dl', { classe: 'chiffres' },
+    zone.append(creer('dl', { classe: 'releve' },
       chiffre('Ton IA gagne', () => `${nombre(partie.revenu())} €/s`),
       chiffre('Puissance', () => `${nombre(partie.puissance())} TF`),
       chiffre('Louée aux contrats', () => `${partie.partReservee()} %`)));
 
     const version = CONFIG.ia.versions[partie.etat.ia.version];
-    const bloc = creer('section', { classe: 'version' }, creer('div', { classe: 'version-nom' }, creer('strong', { texte: `IA ${version.nom}` }), creer('span', { texte: `gains ×${String(version.bonus).replace('.', ',')}` })));
+    const bloc = creer('section', { classe: 'version' }, creer('strong', { texte: `Ton IA est en ${version.nom}, gains ×${String(version.bonus).replace('.', ',')}` }));
     if (!suivante) {
       bloc.append(creer('p', { texte: 'Ton IA est au sommet. Elle commence à te donner des conseils.' }));
     } else if (partie.etat.ia.travail === null) {
       bloc.append(creer('p', { texte: `La version ${suivante.nom} gagne ×${String(suivante.bonus).replace('.', ',')}. Plus tu as de puissance, plus l’entraînement est rapide.` }),
-        bouton(`Entraîner la ${suivante.nom}`, suivante.prix, () => { if (partie.entrainerIA()) ouvrir('ia'); }, { 'data-entrainer': '' }));
+        bouton(`Entraîner la ${suivante.nom}`, suivante.prix, () => { if (partie.entrainerIA()) ouvrir('ia'); }, { classe: 'achat plein', 'data-entrainer': '' }));
     } else {
       const barre = creer('i');
       vivant.push([barre, null, () => { barre.style.width = `${(Math.min(1, partie.etat.ia.travail / suivante.travail) * 100).toFixed(1)}%`; }]);
@@ -188,7 +260,15 @@ export function creerPortable(partie, { lieu, surFermer }) {
     zone.append(bloc, creer('h3', { texte: 'Tes machines' }));
 
     const liste = creer('ul', { classe: 'machines' });
-    for (const [id, l] of Object.entries(partie.etat.lieux)) {
+    for (const id of hangars()) {
+      const { emplacements } = partie.etat.lieux[id];
+      const pleins = emplacements.filter((e) => e.machine);
+      const cartes = pleins.reduce((s, e) => s + remplissage(e.machine).cartes, 0);
+      const arretees = pleins.filter((e) => !e.machine.marche).length;
+      liste.append(creer('li', {}, creer('b', { texte: CONFIG.lieux[id].nom }), creer('span', { texte: `${pleins.length} tours sur ${emplacements.length}` }), creer('span', { texte: `${cartes} cartes graphiques` }),
+        arretees ? creer('span', { texte: `${arretees} éteintes` }) : null, creer('strong', { texte: `${nombre(partie.puissance(id))} TF, ${entier(partie.charge(id))} W` })));
+    }
+    for (const [id, l] of [['appart', partie.etat.lieux.appart]]) {
       l.emplacements.forEach((e, i) => {
         if (!e.machine) return;
         const m = e.machine;
@@ -200,10 +280,36 @@ export function creerPortable(partie, { lieu, surFermer }) {
     }
     if (!liste.children.length) liste.append(creer('li', { classe: 'vide', texte: 'Aucune machine pour l’instant. Commande un PC dans le Navigateur.' }));
     zone.append(liste);
-    corps.replaceChildren(zone);
+    corps.replaceChildren(boite);
   }
 
-  const ECRANS = { accueil: [accueil, 'Bureau'], navigateur: [boutique, 'Navigateur'], mail: [mail, 'Mail'], ia: [monIA, 'Mon IA'] };
+  /* Déménager : les lieux qu'on a, ceux qu'on peut acheter */
+
+  function lieux() {
+    const boite = page('lieux', creer('p', { classe: 'conseil', texte: 'Tes machines restent où elles sont et continuent de gagner de l’argent. Dans le nouveau local tu repars à vide : commande ce qu’il te faut sur place.' }));
+    const liste = creer('ul');
+    for (const [id, { nom, prix, emplacements, electricite, machine }] of Object.entries(CONFIG.lieux)) {
+      const { achete } = partie.etat.lieux[id];
+      const allumees = partie.machines(id).filter((m) => m.marche).length;
+      const quoi = machine === 'pc' ? 'PC' : allumees > 1 || !achete ? 'tours' : 'tour';
+      const max = electricite.at(-1).watts;
+      const etat = achete
+        ? (allumees ? `${allumees} ${quoi} en marche, ${nombre(partie.puissance(id))} TF` : 'Aucune machine en marche')
+        : `Jusqu’à ${emplacements.length} ${quoi}, ${entier(max)} W`;
+      const partir = () => { if (partie.etat.lieux[id].achete || partie.acheterLieu(id)) surPartir(id); };
+      liste.append(creer(
+        'li', { classe: 'lieu' },
+        vignette(`lieu-${id}`, ''),
+        creer('div', {}, creer('h3', { texte: nom }), creer('p', { texte: etat })),
+        id === lieu() ? creer('span', { classe: 'ici', texte: 'Tu es ici' })
+          : bouton(achete ? 'Y aller' : 'Déménager', achete ? null : prix, partir, achete ? { 'data-aller': id } : { classe: 'achat plein', 'data-demenager': id }),
+      ));
+    }
+    boite.firstElementChild.append(liste);
+    corps.replaceChildren(boite);
+  }
+
+  const ECRANS = { accueil: [accueil, 'Bureau'], navigateur: [boutique, 'Navigateur'], mail: [mail, 'Mail'], ia: [monIA, 'Mon IA'], lieux: [lieux, 'Déménager'] };
 
   function ouvrir(nom) {
     const defile = nom === appli ? corps.firstElementChild?.scrollTop ?? 0 : 0;
@@ -223,6 +329,8 @@ export function creerPortable(partie, { lieu, surFermer }) {
   return {
     ouvrir(nom = 'accueil') {
       racine.hidden = false;
+      // Sur la borne d'un hangar, la boutique s'ouvre au bon rayon.
+      rayon = lieu() === 'appart' ? 'pc' : 'tour';
       ouvrir(nom);
     },
     fermer() {

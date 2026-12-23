@@ -1,12 +1,12 @@
-import { AgXToneMapping, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer } from '../lib/three.js';
+import { ACESFilmicToneMapping, MathUtils, PCFShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer, WebGLRenderTarget } from '../lib/three.js';
 
 /** Rendu, caméra et qualité automatique. */
 export class Moteur {
   constructor(canvas) {
     this.rendu = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.rendu.outputColorSpace = SRGBColorSpace;
-    this.rendu.toneMapping = AgXToneMapping;
-    this.rendu.toneMappingExposure = 1.35;
+    this.rendu.toneMapping = ACESFilmicToneMapping;
+    this.rendu.toneMappingExposure = 1.2;
     this.rendu.shadowMap.enabled = true;
     this.rendu.shadowMap.type = PCFShadowMap;
     this.rendu.shadowMap.autoUpdate = false;
@@ -19,6 +19,14 @@ export class Moteur {
     this.scene.add(this.camera);
     this.pmrem = new PMREMGenerator(this.rendu);
 
+    // Les ombres se dessinent dans une passe à part, avec les silhouettes simplifiées (calque 2).
+    // Cette caméra regarde dans le vide : seule la carte d'ombre est calculée.
+    this.cameraOmbre = new PerspectiveCamera(1, 1, 0.01, 0.02);
+    this.cameraOmbre.position.set(0, -900, 0);
+    this.cameraOmbre.layers.enable(2);
+    this.cameraOmbre.updateMatrixWorld();
+    this.cibleOmbre = new WebGLRenderTarget(1, 1, { depthBuffer: false });
+
     // De la plus belle à la plus rapide.
     this.paliers = [
       { densite: 2, ombre: 2048, cadence: 2 },
@@ -28,6 +36,9 @@ export class Moteur {
     ];
     this.palier = 0;
     this.mesure = { temps: 0, images: 0, lentes: 0, rapides: 0 };
+    // Images par seconde que l'appareil peut afficher au mieux, mesurée quand rien n'est dessiné.
+    this.cadence = null;
+    this.repos = [];
     this.numero = 0;
     addEventListener('resize', () => this.tailler());
     this.tailler();
@@ -46,9 +57,24 @@ export class Moteur {
     this.camera.updateProjectionMatrix();
   }
 
+  /**
+   * Une image sans rien dessiner. L'intervalle donne la cadence naturelle de l'appareil :
+   * un téléphone en économie d'énergie reste à 30, et il est inutile d'abîmer l'image pour ça.
+   */
+  reposer(dt) {
+    this.mesure.temps = 0;
+    this.mesure.images = 0;
+    this.repos.push(dt);
+    if (this.repos.length < 16) return;
+    const milieu = this.repos.slice(4).sort((a, b) => a - b)[6];
+    this.repos.length = 0;
+    this.cadence = MathUtils.clamp(1 / Math.max(milieu, 0.001), 24, 60);
+  }
+
   /** Baisse la qualité si l'appareil peine, la remonte s'il est à l'aise. */
   surveiller(dt) {
     const m = this.mesure;
+    const cadence = this.cadence ?? 60;
     m.temps += dt;
     m.images += 1;
     if (m.temps < 2) return;
@@ -56,8 +82,8 @@ export class Moteur {
     m.temps = 0;
     m.images = 0;
     this.ips = ips;
-    m.lentes = ips < 42 ? m.lentes + 1 : 0;
-    m.rapides = ips > 57 ? m.rapides + 1 : 0;
+    m.lentes = ips < cadence * 0.7 ? m.lentes + 1 : 0;
+    m.rapides = ips > cadence * 0.95 ? m.rapides + 1 : 0;
     if (m.lentes >= 2 && this.palier < this.paliers.length - 1) this.#changer(this.palier + 1);
     else if (m.rapides >= 12 && this.palier > 0 && !this.dejaBaisse?.has(this.palier - 1)) this.#changer(this.palier - 1);
   }
@@ -73,8 +99,13 @@ export class Moteur {
   dessiner() {
     const { rendu, scene, camera } = this;
     this.numero += 1;
-    if (this.numero % this.paliers[this.palier].cadence === 0) rendu.shadowMap.needsUpdate = true;
     rendu.info.reset();
+    if (this.numero % this.paliers[this.palier].cadence === 0) {
+      rendu.shadowMap.needsUpdate = true;
+      rendu.setRenderTarget(this.cibleOmbre);
+      rendu.render(scene, this.cameraOmbre);
+      rendu.setRenderTarget(null);
+    }
     rendu.clear();
     camera.layers.set(0);
     rendu.render(scene, camera);

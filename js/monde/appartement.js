@@ -89,7 +89,7 @@ export function plante(c, x, y, z, { taille = 1, graine = 7, pot = '#d9d2c5', fe
     const g = feuille(long, long * 0.42);
     const dx = Math.sin(angle) * 0.05 * taille;
     const dz = Math.cos(angle) * 0.05 * taille;
-    c.cylindre('mat', x + dx / 2, y + 0.19 * taille, z + dz / 2, 0.006 * taille, tige, { teinte: '#486b3e', segments: 5, solide: false });
+    c.cylindre('mat', x + dx / 2, y + 0.19 * taille, z + dz / 2, 0.006 * taille, tige, { teinte: '#486b3e', segments: 2, solide: false });
     c.forme('feuille', g, x + dx, y + 0.19 * taille + tige, z + dz, { rx: -pente * 0.9, ry: angle, teinte: vert[i % vert.length] });
   }
 }
@@ -137,8 +137,7 @@ function fenetre(c) {
   // Tringle et rideaux
   c.cylindre('metalSombre', cx, y + 2.5, z1 - 0.12, 0.012, 5.1, { rz: Math.PI / 2, teinte: '#23262b', solide: false, segments: 10 });
   for (const [x, plis] of [[de - 0.16, 6], [a + 0.2, 6]]) {
-    c.forme('tissu', rideau(0.56, 2.42, plis, 0.032), x, y + 0.06, z1 - 0.12, { teinte: '#d8c6a9' });
-    c.forme('tissu', rideau(0.56, 2.42, plis, 0.032), x, y + 0.06, z1 - 0.118, { ry: Math.PI, teinte: '#cbb898' });
+    c.forme('voilage', rideau(0.56, 2.42, plis, 0.032), x, y + 0.06, z1 - 0.12, { teinte: '#eadbc0' });
   }
 }
 
@@ -165,7 +164,7 @@ function coinBureau(c) {
   c.cylindre('metalSombre', lx - 0.02, plateau + 0.05, lz, 0.008, 0.32, { teinte: '#e2583e', solide: false, rz: 0.12 });
   c.cylindre('metalSombre', lx - 0.13, plateau + 0.35, lz - 0.02, 0.008, 0.24, { teinte: '#e2583e', solide: false, rz: 1.1 });
   c.tour('metalSombre', lx - 0.24, plateau + 0.35, lz - 0.02, [[0.075, 0], [0.07, 0.03], [0.045, 0.07], [0.018, 0.1], [0, 0.1]], { teinte: '#e2583e', rz: -0.25 });
-  c.sphere('lumineux', lx - 0.24, plateau + 0.365, lz - 0.02, 0.028, { teinte: '#fff0cf' });
+  c.sphere('lumineux', lx - 0.24, plateau + 0.365, lz - 0.02, 0.028, { teinte: '#fff0cf', force: 30 });
   // Tasse, carnets, crayons
   c.cylindre('peint', x - 0.52, plateau + 0.035, z - 0.12, 0.038, 0.095, { teinte: '#f2efe8', solide: false });
   c.cylindre('mat', x - 0.52, plateau + 0.12, z - 0.12, 0.033, 0.006, { teinte: '#3a2114', solide: false });
@@ -182,8 +181,8 @@ function coinBureau(c) {
     c.boite('metalSombre', cx + Math.sin(a) * 0.15, y + 0.055, cz + Math.cos(a) * 0.15, 0.04, 0.03, 0.3, { teinte: '#2a2d31', solide: false, ry: a });
     c.sphere('plastique', cx + Math.sin(a) * 0.29, y + 0.03, cz + Math.cos(a) * 0.29, 0.028, { teinte: '#15171a', segments: 8 });
   }
-  c.boite('tissu', cx, y + 0.45, cz, 0.5, 0.09, 0.48, { teinte: '#39424b', arrondi: 0.04, segments: 4, solide: false, ry: 0.5 });
-  c.boite('tissu', cx - 0.11, y + 0.62, cz - 0.2, 0.44, 0.52, 0.07, { teinte: '#39424b', arrondi: 0.03, segments: 4, solide: false, ry: 0.5, rx: -0.1 });
+  c.boite('tissu', cx, y + 0.45, cz, 0.5, 0.09, 0.48, { teinte: '#39424b', arrondi: 0.04, segments: 2, solide: false, ry: 0.5 });
+  c.boite('tissu', cx - 0.11, y + 0.62, cz - 0.2, 0.44, 0.52, 0.07, { teinte: '#39424b', arrondi: 0.03, segments: 2, solide: false, ry: 0.5, rx: -0.1 });
   c.mur(cx, y, cz, 0.44, 0.5, 0.44);
 }
 
@@ -201,7 +200,7 @@ function etabli(c) {
   c.boite('metalSombre', cx, A.y + 0.14, z - 0.05, l - 0.1, 0.03, profondeur - 0.24, { teinte: '#33373d', solide: false });
   // Ruban lumineux sous l'étagère, lampe d'atelier du plan de travail
   c.boite('bois', cx, A.y + 2.0, A.z0 + 0.14, l, 0.035, 0.26, { teinte: '#8a5d3a', solide: false, arrondi: 0.006 });
-  c.boite('lumineux', cx, A.y + 1.985, A.z0 + 0.2, l - 0.1, 0.012, 0.03, { teinte: '#ffd9a0', solide: false });
+  c.boite('lumineux', cx, A.y + 1.985, A.z0 + 0.2, l - 0.1, 0.012, 0.03, { teinte: '#ffd9a0', force: 5, solide: false });
   // Boîtes et outils sur l'étagère
   const couleurs = ['#d95a43', '#e8c26a', '#f1ece2', '#4f8a8b', '#2c3e50', '#c98b5a'];
   let x = x0 + 0.2;
@@ -220,10 +219,10 @@ function lit(c) {
   const z = -9.35;
   c.boite('bois', x, y + 0.08, z, 1.12, 0.2, 2.08, { teinte: '#8a5d3a', arrondi: 0.015 });
   c.boite('bois', x, y, z + 1.05, 1.12, 0.82, 0.06, { teinte: '#8a5d3a', arrondi: 0.015 });
-  c.boite('tissu', x, y + 0.26, z, 1.05, 0.2, 1.98, { teinte: '#f1ece1', arrondi: 0.06, segments: 4 });
-  c.boite('tissu', x + 0.015, y + 0.33, z - 0.28, 1.13, 0.17, 1.44, { teinte: '#c9603f', arrondi: 0.07, segments: 5, solide: false });
-  c.boite('tissu', x + 0.015, y + 0.4, z + 0.38, 1.12, 0.12, 0.26, { teinte: '#f4efe6', arrondi: 0.05, segments: 5, solide: false });
-  c.boite('tissu', x - 0.02, y + 0.44, z + 0.72, 0.68, 0.15, 0.4, { teinte: '#ffffff', arrondi: 0.07, segments: 6, solide: false, rx: 0.12 });
+  c.boite('tissu', x, y + 0.26, z, 1.05, 0.2, 1.98, { teinte: '#f1ece1', arrondi: 0.06, segments: 2 });
+  c.boite('tissu', x + 0.015, y + 0.33, z - 0.28, 1.13, 0.17, 1.44, { teinte: '#c9603f', arrondi: 0.07, segments: 2, solide: false });
+  c.boite('tissu', x + 0.015, y + 0.4, z + 0.38, 1.12, 0.12, 0.26, { teinte: '#f4efe6', arrondi: 0.05, segments: 2, solide: false });
+  c.boite('tissu', x - 0.02, y + 0.44, z + 0.72, 0.68, 0.15, 0.4, { teinte: '#ffffff', arrondi: 0.07, segments: 2, solide: false, rx: 0.12 });
   c.mur(x, y, z, 1.12, 0.52, 2.08);
   // Étagères et livres au-dessus du lit
   const livres = ['#d95a43', '#2c5061', '#e8c26a', '#f1ece2', '#6f8f5f', '#8a4a5e', '#3b3f46'];
@@ -234,7 +233,7 @@ function lit(c) {
     while (p < a - 0.4) {
       const e = 0.022 + r() * 0.03;
       const h = 0.17 + r() * 0.09;
-      c.boite('peint', x0 + 0.11, ey + 0.03, p + e / 2, 0.15, h, e, { teinte: livres[Math.floor(r() * livres.length)], solide: false, arrondi: 0.003 });
+      c.boite('peint', x0 + 0.11, ey + 0.03, p + e / 2, 0.15, h, e, { teinte: livres[Math.floor(r() * livres.length)], solide: false });
       p += e + 0.003;
     }
     plante(c, x0 + 0.12, ey + 0.03, a - 0.17, { taille: 0.48, graine: Math.round(ey * 100), feuilles: 12 });
@@ -242,7 +241,7 @@ function lit(c) {
   // Table de nuit et lampe
   c.boite('peint', x0 + 0.24, y, z - 1.32, 0.42, 0.46, 0.4, { teinte: '#f1ebdf', arrondi: 0.015 });
   c.cylindre('peint', x0 + 0.24, y + 0.46, z - 1.32, 0.05, 0.14, { teinte: '#d2a95e', solide: false });
-  c.tour('lumineux', x0 + 0.24, y + 0.6, z - 1.32, [[0.11, 0], [0.075, 0.15]], { teinte: '#ffcf8f' });
+  c.tour('lumineux', x0 + 0.24, y + 0.6, z - 1.32, [[0.11, 0], [0.075, 0.15]], { teinte: '#ffcf8f', force: 1.7 });
 }
 
 function cuisine(c) {
@@ -263,7 +262,7 @@ function cuisine(c) {
     c.boite('metal', px, y + 1.52, z0 + 0.342, 0.16, 0.012, 0.014, { teinte: '#c9a45c', solide: false });
   }
   c.mur(cx, y + 1.48, z0 + 0.17, l, 0.62, 0.33);
-  c.boite('lumineux', cx, y + 1.468, z0 + 0.2, l - 0.1, 0.01, 0.025, { teinte: '#ffe2b0', solide: false });
+  c.boite('lumineux', cx, y + 1.468, z0 + 0.2, l - 0.1, 0.01, 0.025, { teinte: '#ffe2b0', force: 6, solide: false });
   // Crédence, évier, robinet, plaque
   c.boite('laque', cx, y + 0.9, z0 + 0.012, l, 0.58, 0.02, { teinte: '#f3f5f1', solide: false });
   for (let i = 1; i < 9; i += 1) c.boite('mat', de + (l / 9) * i, y + 0.9, z0 + 0.023, 0.004, 0.58, 0.002, { teinte: '#cfd4cc', solide: false });
@@ -276,7 +275,7 @@ function cuisine(c) {
   c.cylindre('metal', a - 0.5, y + 0.91, z0 + 0.24, 0.085, 0.1, { teinte: '#c4553d', solide: false });
   // Frigo
   const fx = a + 0.36;
-  c.boite('laque', fx, y + 0.03, z0 + 0.33, 0.62, 1.72, 0.62, { teinte: '#d8553f', arrondi: 0.05, segments: 5 });
+  c.boite('laque', fx, y + 0.03, z0 + 0.33, 0.62, 1.72, 0.62, { teinte: '#d8553f', arrondi: 0.05, segments: 2 });
   c.boite('mat', fx, y + 1.18, z0 + 0.641, 0.6, 0.008, 0.004, { teinte: '#7f2c20', solide: false });
   c.boite('metal', fx - 0.24, y + 1.26, z0 + 0.665, 0.022, 0.3, 0.03, { teinte: '#e6e8e8', solide: false, arrondi: 0.008 });
   c.boite('metal', fx - 0.24, y + 0.74, z0 + 0.665, 0.022, 0.34, 0.03, { teinte: '#e6e8e8', solide: false, arrondi: 0.008 });
@@ -295,26 +294,26 @@ function salon(c) {
   const x = x1 - 0.46;
   const z = -9.05;
   const vert = '#5d7c6a';
-  c.boite('tissu', x, y + 0.12, z, 0.86, 0.26, 1.8, { teinte: vert, arrondi: 0.06, segments: 4, solide: false });
-  c.boite('tissu', x + 0.32, y + 0.3, z, 0.24, 0.52, 1.8, { teinte: vert, arrondi: 0.09, segments: 5, solide: false });
-  for (const dz of [-0.82, 0.82]) c.boite('tissu', x - 0.02, y + 0.12, z + dz, 0.86, 0.46, 0.2, { teinte: vert, arrondi: 0.08, segments: 5, solide: false });
-  for (const dz of [-0.36, 0.36]) c.boite('tissu', x - 0.1, y + 0.35, z + dz, 0.64, 0.17, 0.7, { teinte: '#698a77', arrondi: 0.06, segments: 5, solide: false });
-  c.boite('tissu', x + 0.12, y + 0.5, z - 0.5, 0.14, 0.36, 0.38, { teinte: '#e3b04b', arrondi: 0.06, segments: 5, solide: false, rz: -0.25, rx: 0.1 });
-  c.boite('tissu', x + 0.12, y + 0.5, z + 0.5, 0.14, 0.34, 0.36, { teinte: '#f1e7d6', arrondi: 0.06, segments: 5, solide: false, rz: -0.28 });
+  c.boite('tissu', x, y + 0.12, z, 0.86, 0.26, 1.8, { teinte: vert, arrondi: 0.06, segments: 2, solide: false });
+  c.boite('tissu', x + 0.32, y + 0.3, z, 0.24, 0.52, 1.8, { teinte: vert, arrondi: 0.09, segments: 2, solide: false });
+  for (const dz of [-0.82, 0.82]) c.boite('tissu', x - 0.02, y + 0.12, z + dz, 0.86, 0.46, 0.2, { teinte: vert, arrondi: 0.08, segments: 2, solide: false });
+  for (const dz of [-0.36, 0.36]) c.boite('tissu', x - 0.1, y + 0.35, z + dz, 0.64, 0.17, 0.7, { teinte: '#698a77', arrondi: 0.06, segments: 2, solide: false });
+  c.boite('tissu', x + 0.12, y + 0.5, z - 0.5, 0.14, 0.36, 0.38, { teinte: '#e3b04b', arrondi: 0.06, segments: 2, solide: false, rz: -0.25, rx: 0.1 });
+  c.boite('tissu', x + 0.12, y + 0.5, z + 0.5, 0.14, 0.34, 0.36, { teinte: '#f1e7d6', arrondi: 0.06, segments: 2, solide: false, rz: -0.28 });
   c.mur(x, y, z, 0.86, 0.5, 1.8);
   c.mur(x + 0.32, y, z, 0.24, 0.82, 1.8);
   for (const dz of [-0.8, 0.8]) for (const dx of [-0.34, 0.34]) c.cylindre('bois', x + dx, y, z + dz, 0.02, 0.13, { teinte: '#8a5d3a', solide: false, segments: 8 });
   // Lampadaire
   c.cylindre('metalSombre', x1 - 0.3, y, -7.72, 0.13, 0.02, { teinte: '#26292d', solide: false });
   c.cylindre('metalSombre', x1 - 0.3, y, -7.72, 0.012, 1.5, { teinte: '#26292d', solide: false, segments: 8 });
-  c.tour('lumineux', x1 - 0.3, y + 1.42, -7.72, [[0.17, 0], [0.12, 0.26]], { teinte: '#ffcb88' });
+  c.tour('lumineux', x1 - 0.3, y + 1.42, -7.72, [[0.17, 0], [0.12, 0.26]], { teinte: '#ffcb88', force: 1.9 });
   c.mur(x1 - 0.3, y, -7.72, 0.2, 1.6, 0.2);
   // Grande plante
   plante(c, A.x0 + 0.34, y, A.z1 - 0.42, { taille: 1.55, graine: 12, feuilles: 24, pot: '#e8e1d3' });
   // Suspension au centre
   c.cylindre('mat', 0.15, y + 2.1, -10.25, 0.004, 0.65, { teinte: '#1b1b1b', solide: false, segments: 6 });
   c.tour('metalSombre', 0.15, y + 1.96, -10.25, [[0.24, 0], [0.225, 0.03], [0.13, 0.13], [0.05, 0.18], [0.02, 0.2]], { teinte: '#24403f', segments: 32 });
-  c.sphere('lumineux', 0.15, y + 2.0, -10.25, 0.055, { teinte: '#ffe9c4' });
+  c.sphere('lumineux', 0.15, y + 1.99, -10.25, 0.06, { teinte: '#ffe3b8', force: 34 });
 }
 
 function decorations(c) {
@@ -335,11 +334,11 @@ function decorations(c) {
   // Paillasson et chaussures
   c.boite('tissu', x1 - 0.5, y, (PORTE.de + PORTE.a) / 2, 0.55, 0.015, 0.8, { teinte: '#6b5a48', solide: false });
   for (const [dx, dz] of [[0, 0], [0.13, 0.02]]) {
-    c.boite('tissu', x1 - 0.42 + dx, y, -11.72 + dz, 0.1, 0.075, 0.27, { teinte: '#e9e6df', solide: false, arrondi: 0.03, segments: 4 });
+    c.boite('tissu', x1 - 0.42 + dx, y, -11.72 + dz, 0.1, 0.075, 0.27, { teinte: '#e9e6df', solide: false, arrondi: 0.03, segments: 2 });
     c.boite('plastique', x1 - 0.42 + dx, y, -11.72 + dz, 0.104, 0.025, 0.28, { teinte: '#d95a43', solide: false, arrondi: 0.01 });
   }
   // Panneau des câbles : deux patères
-  const { cables } = OBJETS;
+  const { cables } = OBJETS.appart;
   c.boite('bois', cables.x, cables.y - 0.24, z0 + 0.012, 0.46, 0.48, 0.024, { teinte: '#a8713f', solide: false, arrondi: 0.005 });
 }
 
@@ -350,7 +349,7 @@ function palier(c) {
   const cadre = { teinte: '#23262b', solide: false, arrondi: 0.008 };
   for (const z of [PORTE.de - 0.02, PORTE.a + 0.02]) c.boite('bois', PORTE.x + 0.08, y, z, 0.25, PORTE.haut + 0.055, 0.08, cadre);
   c.boite('bois', PORTE.x + 0.08, y + PORTE.haut - 0.02, cz, 0.244, 0.08, PORTE.a - PORTE.de + 0.12, cadre);
-  c.dans('ville');
+  c.dans('centre', 0.6);
   const { x0, x1, z0, z1 } = PALIER;
   c.boite('beton', (x0 + x1) / 2, y - 0.2, (z0 + z1) / 2, x1 - x0, 0.2, z1 - z0, { teinte: '#d8d2c8' });
   c.boite('tissu', x0 + 0.62, y, cz, 0.62, 0.018, 0.9, { teinte: '#54483b', solide: false });
@@ -396,7 +395,7 @@ function palier(c) {
 }
 
 export function construireAppartement(c) {
-  c.dans('appart');
+  c.dans('appart', 0.24);
   murs(c);
   fenetre(c);
   coinBureau(c);

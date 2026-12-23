@@ -32,7 +32,7 @@ export class Particules {
   }
 
   etincelles(point, nombre = 14) {
-    for (let i = 0; i < nombre; i += 1) this.#emettre(this.lumiere, point, { vitesse: 0.7, monte: 0.9, vie: 0.5, couleurs: ['#7dffc0', '#c8ffe4', '#ffe9a8'], chute: 2.6 });
+    for (let i = 0; i < nombre; i += 1) this.#emettre(this.lumiere, point, { vitesse: 0.7, monte: 0.9, vie: 0.5, couleurs: ['#ffffff', '#f4f7ff', '#e6ecf5'], chute: 2.6 });
   }
 
   cartons(point) {

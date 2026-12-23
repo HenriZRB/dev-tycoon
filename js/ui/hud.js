@@ -1,24 +1,20 @@
 import { MathUtils, Vector3 } from '../lib/three.js';
-import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
+import { $, cache, classe, creer, entier, euros, nombre, texte } from './dom.js';
 import { icone } from './icones.js';
 
-/** Affichage par-dessus la 3D : argent, objectif, invite d'action, messages. */
+/** Affichage par-dessus la 3D : argent, consigne, invite d'action, messages. Que du texte, sans panneau. */
 
 const p = new Vector3();
 
 export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
   const elements = {
-    argent: $('argent'), revenu: $('revenu'), heure: $('heure'), puissance: $('puissance'), courant: $('courant'),
+    argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
-    action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
+    action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
     messages: $('messages'), info: $('info'),
   };
-  $('bouton-saut').append(icone('saut', 30));
-  $('bouton-menu').append(icone('menu'));
-  elements.poser.prepend(icone('poser', 20));
-  $('puissance-icone').append(icone('puce', 17));
-  $('courant-icone').append(icone('eclair', 17));
-  $('repere-icone').append(icone('cible', 20));
+  $('bouton-saut').append(icone('saut'));
+  $('bouton-menu').append(icone('menu', 26));
 
   const appui = (bouton, action) => bouton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -51,8 +47,6 @@ export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
       texte(elements.argent, euros(argentAffiche));
       const revenu = partie.revenu();
       texte(elements.revenu, `+${nombre(revenu)}\u00a0€/s`);
-      classe(elements.revenu, 'nul', revenu <= 0);
-      texte(elements.heure, heureTexte(etat.heure));
       texte(elements.puissance, `${nombre(partie.puissance())}\u00a0TF`);
       const charge = partie.charge(lieu);
       const capacite = partie.capacite(lieu);
@@ -82,30 +76,32 @@ export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
       let y;
       if (devant && ecran) {
         x = ecran.x;
-        y = ecran.y - 26;
+        y = ecran.y - 14;
       } else {
         x = angle > 0 ? innerWidth : 0;
         y = innerHeight * 0.5;
       }
       const bx = MathUtils.clamp(x, marge, innerWidth - marge);
-      const by = MathUtils.clamp(y, 118, innerHeight - 190);
+      const by = MathUtils.clamp(y, 118, innerHeight - 150);
       elements.repere.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px)`;
-      classe(elements.repere, 'bord', bx !== x || by !== y);
       elements.repere.style.opacity = d < 1.7 ? '0' : '1';
       texte(elements.repereTexte, `${Math.round(d)}\u00a0m`);
     },
 
     /** Invite d'action près de l'objet visé. choix : { texte, detail, ok, point } ou null. */
-    invite(choix, tient) {
+    invite(choix, second, tient) {
       const visible = Boolean(choix);
       cache(elements.invite, !visible);
       cache(elements.action, !(visible && choix.ok));
-      cache(elements.poser, !tient);
+      cache(elements.poser, !second);
+      if (second) texte(elements.poserTexte, tient ? 'Poser' : 'Éteindre');
       classe(elements.viseur, 'actif', visible && choix.ok);
       if (!visible) return;
-      texte(elements.inviteTexte, choix.texte);
-      texte(elements.inviteDetail, choix.detail ?? '');
-      cache(elements.inviteDetail, !choix.detail);
+      // Au doigt, l'anneau dit déjà « FIT » : on n'écrit que le nom de la pièce.
+      const court = choix.fit && choix.detail && document.body.dataset.mode === 'tactile';
+      texte(elements.inviteTexte, court ? choix.detail : choix.texte);
+      texte(elements.inviteDetail, court ? '' : choix.detail ?? '');
+      cache(elements.inviteDetail, court || !choix.detail);
       classe(elements.invite, 'refus', !choix.ok);
       classe(elements.invite, 'fit', choix.fit === true);
       classe(elements.action, 'fit', choix.fit === true);

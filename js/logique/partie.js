@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { nouvelEtat } from './etat.js';
 import {
-  allure, avecArticle, complete, essayer, infos, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, watts,
+  allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, watts,
 } from './machines.js';
 
 /**
@@ -10,6 +10,7 @@ import {
  */
 export class Partie {
   #abonnes = new Map();
+  #coince = 0;
 
   constructor({ etat = nouvelEtat(), alea = Math.random } = {}) {
     this.etat = etat;
@@ -57,7 +58,7 @@ export class Partie {
 
   /** Ce que l'IA gagnerait avec toute la puissance, en euros par seconde. */
   revenuPlein() {
-    return this.puissance() * CONFIG.ia.tauxParTF * this.bonusIA();
+    return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA();
   }
 
   revenu() {
@@ -83,6 +84,7 @@ export class Partie {
     this.#entrainer(dt);
     this.#livrer(dt);
     this.#contrats(dt);
+    this.#secourir(dt);
   }
 
   #gagner(montant) {
@@ -139,6 +141,45 @@ export class Partie {
     if (!articles.length || !this.etat.lieux[lieu].achete || !this.payer(prix)) return false;
     this.etat.enRoute.push({ lieu, reste: CONFIG.livraison.delai, articles: structuredClone(articles) });
     this.emettre('commande', { lieu, articles, prix });
+    return true;
+  }
+
+  /** Articles d'une tour complète : la tour, ses palettes et toutes ses cartes. */
+  articlesTour(pack) {
+    const n = CONFIG.palettesParTour;
+    return [
+      { type: 'tour', niveau: pack.tour, qte: 1 },
+      { type: 'palette', niveau: pack.palette, qte: n },
+      { type: 'carteGraphique', niveau: pack.carte, qte: n * infos('palette', pack.palette).gpu },
+    ];
+  }
+
+  prixTour(pack) {
+    return this.articlesTour(pack).reduce((s, a) => s + prixPiece(a.type, a.niveau) * a.qte, 0);
+  }
+
+  commanderTour(lieu, pack) {
+    return this.commander(lieu, this.articlesTour(pack), this.prixTour(pack));
+  }
+
+  /** Un technicien pose la tour au premier emplacement libre, la branche et l'allume. */
+  installerTour(lieu, pack) {
+    const { emplacements } = this.etat.lieux[lieu];
+    const rang = emplacements.findIndex((e) => e.ouvert && !e.machine);
+    if (rang < 0) {
+      this.emettre('refus', { raison: 'Aucun emplacement libre dans ce hangar.' });
+      return false;
+    }
+    if (!this.payer(Math.round(this.prixTour(pack) * (1 + CONFIG.installation)))) return false;
+    const machine = nouvelleTour(pack.tour);
+    machine.palettes = machine.palettes.map(() => ({ niveau: pack.palette, gpu: Array(infos('palette', pack.palette).gpu).fill(pack.carte) }));
+    machine.courant = true;
+    machine.reseau = true;
+    emplacements[rang].machine = machine;
+    this.etat.stats.machines += 1;
+    this.emettre('installation', { lieu, rang });
+    this.emettre('machine', { lieu, rang });
+    this.allumer(lieu, rang);
     return true;
   }
 
@@ -244,9 +285,8 @@ export class Partie {
     return true;
   }
 
-  /** Peut-on poser ce qu'on tient ici ? Même réponse que « monter », sans rien changer. */
-  verifier(lieu, rang, palette = null) {
-    const { main } = this.etat;
+  /** Peut-on poser cette pièce ici (par défaut, celle qu'on tient) ? Même réponse que « monter », sans rien changer. */
+  verifier(lieu, rang, palette = null, main = this.etat.main) {
     const e = this.emplacement(lieu, rang);
     if (!main) return { ok: false, raison: '' };
     if (!e.ouvert) return { ok: false, raison: 'Débloque d’abord cet emplacement.' };
@@ -265,7 +305,10 @@ export class Partie {
       const base = genre === 'pc' ? 'boitier' : 'tour';
       if (main.type === base) return { ok: true, base: true };
       if (main.type === 'boitier' || main.type === 'tour') return { ok: false, raison: genre === 'pc' ? 'Une tour va dans un hangar.' : 'Un boîtier va dans l’appartement.' };
-      return { ok: false, raison: `Pose d’abord ${avecArticle(base)}.` };
+      const pourPC = main.type !== 'palette' && !infos(main.type, main.niveau).pro;
+      const pourTour = main.type === 'palette' || main.type === 'carteGraphique';
+      if (genre === 'pc' ? !pourPC : !pourTour) return { ok: false, raison: genre === 'pc' ? 'Ça se monte dans un hangar.' : 'Ça se monte dans un PC.' };
+      return { ok: false, raison: `Pose d’abord ${avecArticle(base)}.`, attendre: avecArticle(base) };
     }
     // Un meilleur boîtier remplace l'ancien et reprend toutes les pièces.
     if (main.type === 'boitier' && e.machine.genre === 'pc') {
@@ -277,6 +320,29 @@ export class Partie {
       return { ok: true, echange: 'tour', remplace: e.machine.niveau };
     }
     return essayer(e.machine, main, palette);
+  }
+
+  /** Réponses de « verifier » pour cette pièce, sur tous les emplacements du joueur. */
+  essais(piece) {
+    return Object.entries(this.etat.lieux).filter(([, l]) => l.achete)
+      .flatMap(([lieu, l]) => l.emplacements.map((_, rang) => ({ lieu, rang, ...this.verifier(lieu, rang, null, piece) })));
+  }
+
+  /**
+   * Pièce à prendre quand on vise celle-ci. Si elle ne se monte pas encore, on prend plutôt
+   * sa voisine qui se monte : impossible de se tromper d'ordre.
+   */
+  bonnePiece(id) {
+    const visee = this.etat.pieces.find((p) => p.id === id);
+    const utile = (p) => this.essais(p).some((e) => e.ok);
+    if (!visee || utile(visee)) return visee ?? null;
+    return this.etat.pieces.find((p) => p !== visee && Math.hypot(p.x - visee.x, p.z - visee.z) < 3 && Math.abs(p.y - visee.y) < 1.5 && utile(p)) ?? visee;
+  }
+
+  /** Câble à prendre quand on vise celui-ci : l'autre, si c'est lui qui manque. null si tout est branché. */
+  bonCable(vise) {
+    const manque = (cable) => this.machines('appart').some((m) => !m[cable]);
+    return [vise, 'courant', 'reseau'].find(manque) ?? null;
   }
 
   /**
@@ -325,27 +391,28 @@ export class Partie {
       poses.push({ type: main.type, niveau: main.niveau, place: essai.place });
       if (essai.remplace === null) this.#consommer(1);
       else this.#rendre(main, essai.remplace);
-    } else if (main.type === 'palette') {
-      const ancienne = e.machine.palettes[essai.place];
-      e.machine.palettes[essai.place] = { niveau: main.niveau, gpu: ancienne ? ancienne.gpu : [] };
-      poses.push({ type: 'palette', niveau: main.niveau, place: essai.place });
-      if (essai.remplace === null) this.#consommer(1);
-      else this.#rendre(main, essai.remplace);
     } else {
-      // Cartes graphiques d'une tour : on enfile tout ce qui rentre.
+      // Dans une tour, un seul FIT pose tout ce qui rentre. Les pièces remplacées sont reprises.
       const { type, niveau } = main;
       let cible = essai;
-      while (cible.ok && this.etat.main?.type === type && this.etat.main.niveau === niveau && cible.remplace === null) {
-        e.machine.palettes[cible.place].gpu[cible.rang] = niveau;
+      let reprise = 0;
+      while (cible.ok) {
+        if (type === 'palette') {
+          const ancienne = e.machine.palettes[cible.place];
+          e.machine.palettes[cible.place] = { niveau, gpu: ancienne ? ancienne.gpu : [] };
+        } else {
+          e.machine.palettes[cible.place].gpu[cible.rang] = niveau;
+        }
         poses.push({ type, niveau, place: cible.place, rang: cible.rang });
-        this.#consommer(1);
-        if (!this.etat.main) break;
+        if (cible.remplace !== null) reprise += prixPiece(type, cible.remplace) * CONFIG.reprise;
+        this.etat.main.qte -= 1;
+        if (this.etat.main.qte <= 0) break;
         cible = this.verifier(lieu, rang, palette);
       }
-      if (!poses.length) {
-        e.machine.palettes[essai.place].gpu[essai.rang] = niveau;
-        poses.push({ type, niveau, place: essai.place, rang: essai.rang });
-        this.#rendre(main, essai.remplace);
+      this.#prendre(this.etat.main.qte > 0 ? this.etat.main : null);
+      if (reprise > 0) {
+        this.#gagner(Math.floor(reprise));
+        this.emettre('recyclage', { valeur: Math.floor(reprise) });
       }
     }
     this.etat.stats.pieces += poses.length;
@@ -370,6 +437,17 @@ export class Partie {
     } else {
       this.#prendre({ type: main.type, niveau: ancienNiveau, qte: 1 });
     }
+  }
+
+  /** Une tour se branche d'un geste : ses câbles descendent du plafond. */
+  brancher(lieu, rang) {
+    const { machine } = this.emplacement(lieu, rang);
+    if (machine?.genre !== 'tour' || !complete(machine) || (machine.courant && machine.reseau)) return false;
+    machine.courant = true;
+    machine.reseau = true;
+    this.emettre('cable', { lieu, rang });
+    this.emettre('machine', { lieu, rang });
+    return true;
   }
 
   /* Électricité et marche */
@@ -444,6 +522,52 @@ export class Partie {
     if (valeur > 0) this.#gagner(valeur);
     this.emettre('recyclage', { valeur });
     return true;
+  }
+
+  /* Coup de pouce */
+
+  /** Somme qui manque pour faire tourner au moins un PC. 0 tant que le joueur peut s'en sortir seul. */
+  manqueAuRedemarrage() {
+    const { etat } = this;
+    const { main } = etat;
+    if (etat.enRoute.length || etat.colis.length || main?.colis || main?.pc) return 0;
+    if (this.machines().some((m) => m.marche)) return 0;
+    const finies = Object.keys(etat.lieux).flatMap((lieu) => this.machines(lieu).filter(complete).map((m) => ({ lieu, m })));
+    if (finies.length) {
+      // Une machine finie : il ne reste qu'à la brancher, sauf si le courant ne suffit pas.
+      if (finies.some(({ lieu, m }) => watts(m) <= this.capacite(lieu))) return 0;
+      const prix = Math.min(...finies.map(({ lieu }) => this.electriciteSuivante(lieu)?.prix ?? Infinity));
+      return Number.isFinite(prix) ? Math.max(0, prix - etat.argent) : 0;
+    }
+    const stock = new Map();
+    for (const { type, niveau } of [...etat.pieces, ...(main?.type ? [main] : [])]) stock.set(type, Math.min(niveau, stock.get(type) ?? Infinity));
+    const devis = (depart) => {
+      const pc = depart ? structuredClone(depart) : nouveauPC(stock.get('boitier') ?? 0);
+      let prix = depart || stock.has('boitier') ? 0 : prixPiece('boitier', 0);
+      for (const type of manquantes(pc)) {
+        const niveau = stock.get(type) ?? 0;
+        if (!stock.has(type)) prix += prixPiece(type, 0);
+        if (type === 'carteGraphique') pc.gpu.push(niveau);
+        else pc.pieces[type] = niveau;
+      }
+      const besoin = watts(pc);
+      if (infos('alimentation', pc.pieces.alimentation).watts < besoin) prix += CONFIG.pieces.alimentation.modeles.find((a) => a.watts >= besoin)?.prix ?? 0;
+      return prix;
+    };
+    const commences = this.machines('appart');
+    return Math.max(0, Math.min(...(commences.length ? commences : [null]).map(devis)) - etat.argent);
+  }
+
+  /** Bloqué sans argent ni machine ? Au bout d'un moment, un proche fait un virement. */
+  #secourir(dt) {
+    this.#coince += dt;
+    if (this.#coince < CONFIG.secours.delai) return;
+    this.#coince = 0;
+    const manque = this.manqueAuRedemarrage();
+    if (manque <= 0) return;
+    const montant = Math.ceil(manque / CONFIG.secours.arrondi) * CONFIG.secours.arrondi;
+    this.etat.argent += montant;
+    this.emettre('secours', { montant });
   }
 
   /* Contrats */

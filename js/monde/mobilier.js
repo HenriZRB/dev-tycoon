@@ -1,8 +1,55 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from '../lib/three.js';
-import { APPART as A, ETABLI, OBJETS, PORTE } from './plan.js';
+import { APPART as A, ETABLI, PORTE } from './plan.js';
 import { atelier, etiquettes, finir, libre } from './objets.js';
 
-/** Objets fixes et utilisables : laptop, porte, tableau électrique, bac, câbles, box. */
+/** Objets utilisables : laptop, borne, porte, tableau électrique, bac, câbles, box. Leur face avant regarde +z. */
+
+/** Pose un objet à sa place du plan. */
+export function placer(objet, { x, y, z, cap = 0 }) {
+  objet.position.set(x, y, z);
+  objet.rotation.y = cap;
+  return objet;
+}
+
+/** Tourne un modèle fabriqué face à -x pour qu'il regarde +z. */
+function versAvant(g) {
+  const avant = new Group();
+  g.rotation.y = Math.PI / 2;
+  avant.add(g);
+  return avant;
+}
+
+function ecranPeint(l, h, largeur = 960, hauteur = 600) {
+  const toile = document.createElement('canvas');
+  toile.width = largeur;
+  toile.height = hauteur;
+  const texture = new CanvasTexture(toile);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  return { toile, texture, ecran: new Mesh(new PlaneGeometry(l, h), new MeshBasicMaterial({ map: texture })) };
+}
+
+/** Borne tactile des hangars. */
+export function borne() {
+  const c = atelier();
+  c.boite('metalSombre', 0, 0, 0, 0.56, 0.02, 0.42, libre({ teinte: '#23272c', arrondi: 0.008 }));
+  c.boite('peint', 0, 0.02, -0.02, 0.2, 0.98, 0.13, libre({ teinte: '#eef0ef', arrondi: 0.03, segments: 3 }));
+  c.boite('lumineux', 0, 0.1, 0.047, 0.012, 0.76, 0.004, libre({ teinte: '#ffb35c' }));
+  for (const s of [-1, 1]) c.cylindre('metal', s * 0.2, 0.02, 0.13, 0.012, 0.006, libre({ teinte: '#aab1b7', segments: 8 }));
+  const g = finir(c);
+  const tete = atelier();
+  tete.boite('plastique', 0, -0.235, -0.024, 0.74, 0.47, 0.046, libre({ teinte: '#1b1e22', arrondi: 0.016, segments: 3 }));
+  tete.boite('metal', 0, -0.25, -0.04, 0.3, 0.06, 0.05, libre({ teinte: '#c4c9ce', arrondi: 0.008 }));
+  const bloc = finir(tete);
+  const { toile, texture, ecran } = ecranPeint(0.68, 0.425);
+  ecran.position.set(0, 0, 0.0008);
+  bloc.add(ecran);
+  bloc.position.set(0, 1.16, 0.02);
+  bloc.rotation.x = -0.62;
+  g.add(bloc);
+  g.userData = { toile, texture, ecran };
+  return g;
+}
 
 /** Laptop en aluminium, écran vers -z (l'utilisateur est assis au nord du bureau). */
 export function laptop() {
@@ -28,13 +75,7 @@ export function laptop() {
   capot.boite('laque', 0, 0.004, -0.0029, 0.337, 0.22, 0.0008, libre({ teinte: '#060708' }));
   capot.forme('neon', etiquettes().plan('cube', { h: 0.018 }), 0, 0.114, 0.0031, { uvMonde: false, teinte: '#eef2f5' });
   const charniere = finir(capot);
-  const toile = document.createElement('canvas');
-  toile.width = 960;
-  toile.height = 600;
-  const texture = new CanvasTexture(toile);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  const ecran = new Mesh(new PlaneGeometry(0.322, 0.201), new MeshBasicMaterial({ map: texture }));
+  const { toile, texture, ecran } = ecranPeint(0.322, 0.201);
   ecran.position.set(0, 0.116, -0.0034);
   ecran.rotation.y = Math.PI;
   charniere.add(ecran);
@@ -75,7 +116,6 @@ export function porte() {
 
 /** Tableau électrique mural avec disjoncteurs, compteur et câbles. */
 export function tableauElectrique() {
-  const { x, y, z } = OBJETS.tableau;
   const c = atelier();
   c.boite('metalSombre', 0, -0.34, 0, 0.09, 0.68, 0.46, libre({ teinte: '#d7dadb', arrondi: 0.008 }));
   c.boite('peint', -0.047, -0.31, 0, 0.006, 0.62, 0.4, libre({ teinte: '#eceeee', arrondi: 0.002 }));
@@ -93,23 +133,17 @@ export function tableauElectrique() {
   c.boite('metalSombre', 0.02, 0.34, 0.1, 0.035, 0.9, 0.05, libre({ teinte: '#d7dadb' }));
   for (const dz of [-0.13, 0.0]) c.cylindre('metalSombre', 0.02, 0.33, dz, 0.012, 0.9, libre({ teinte: '#bfc4c7', segments: 10 }));
   const g = finir(c);
-  const toile = document.createElement('canvas');
-  toile.width = 256;
-  toile.height = 96;
-  const texture = new CanvasTexture(toile);
-  texture.colorSpace = SRGBColorSpace;
-  const ecran = new Mesh(new PlaneGeometry(0.19, 0.0705), new MeshBasicMaterial({ map: texture }));
+  const { toile, texture, ecran } = ecranPeint(0.19, 0.0705, 256, 96);
   ecran.position.set(-0.0568, 0.2275, 0.02);
   ecran.rotation.y = -Math.PI / 2;
   g.add(ecran);
-  g.position.set(x, y, z);
-  g.userData = { toile, texture };
-  return g;
+  const avant = versAvant(g);
+  avant.userData = { toile, texture };
+  return avant;
 }
 
 /** Bac de recyclage : on y revend les pièces. */
 export function bacRecyclage() {
-  const { x, y, z } = OBJETS.bac;
   const c = atelier();
   c.boite('plastique', 0, 0.03, 0, 0.44, 0.56, 0.4, libre({ teinte: '#2f8f5b', arrondi: 0.035, segments: 4 }));
   c.boite('plastique', 0, 0.56, 0, 0.48, 0.05, 0.44, libre({ teinte: '#26794c', arrondi: 0.02, segments: 4 }));
@@ -117,14 +151,11 @@ export function bacRecyclage() {
   c.boite('plastique', 0.2, 0.6, 0, 0.03, 0.03, 0.34, libre({ teinte: '#26794c', arrondi: 0.01 }));
   for (const dz of [-0.15, 0.15]) c.cylindre('mat', 0.17, 0.0, dz, 0.045, 0.05, libre({ teinte: '#17181a', rx: Math.PI / 2, segments: 18 }));
   c.forme('etiquette', etiquettes().plan('recyclage', { h: 0.24 }), -0.2215, 0.31, 0, { ry: -Math.PI / 2, uvMonde: false });
-  const g = finir(c);
-  g.position.set(x, y, z);
-  return g;
+  return versAvant(finir(c));
 }
 
 /** Deux patères avec les câbles : courant (noir) et Ethernet (bleu). */
 export function cables() {
-  const { x, y, z } = OBJETS.cables;
   const g = new Group();
   const rouleau = (dx, teinte, prise) => {
     const c = atelier();
@@ -139,7 +170,6 @@ export function cables() {
   const courant = rouleau(-0.115, '#1b1d20', '#2b2f34');
   const reseau = rouleau(0.115, '#2f7de0', '#dfe6ec');
   g.add(courant, reseau);
-  g.position.set(x, y, z);
   g.userData = { courant, reseau };
   return g;
 }
@@ -170,84 +200,65 @@ export function boxEtMultiprise() {
   return g;
 }
 
+const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+const APPLIS = [['navigateur', 'Navigateur'], ['mail', 'Mail'], ['ia', 'Mon IA'], ['lieux', 'Déménager']];
+const bureau = { fond: null, icones: [] };
+
+/** Charge le fond d'écran et les icônes, les mêmes que dans la page du laptop. */
+export async function chargerBureau() {
+  const lire = async (adresse) => {
+    const image = new Image();
+    image.src = adresse;
+    await image.decode();
+    return image;
+  };
+  [bureau.fond, ...bureau.icones] = await Promise.all(['assets/bureau.webp', ...APPLIS.map(([id]) => `assets/vignettes/appli-${id}.webp`)].map(lire));
+}
+
 /** Dessine le bureau du laptop sur son écran. */
 export function peindreEcran({ toile, texture }, { heure, argent, mails }) {
   const x = toile.getContext('2d');
   const { width: l, height: h } = toile;
-  const police = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-  const fond = x.createLinearGradient(0, 0, l, h);
-  fond.addColorStop(0, '#16343c');
-  fond.addColorStop(0.55, '#b4553b');
-  fond.addColorStop(1, '#f0b45c');
-  x.fillStyle = fond;
+  x.fillStyle = '#7f93ad';
   x.fillRect(0, 0, l, h);
-  x.fillStyle = 'rgba(255, 236, 205, 0.9)';
-  x.beginPath();
-  x.arc(l * 0.87, h * 0.5, 78, 0, 7);
-  x.fill();
-  x.fillStyle = 'rgba(22, 52, 60, 0.92)';
-  for (const [cx, cy, r] of [[120, 640, 220], [430, 700, 240], [760, 660, 230], [960, 620, 180]]) {
-    x.beginPath();
-    x.arc(cx, cy, r, 0, 7);
-    x.fill();
+  if (bureau.fond) {
+    const { naturalWidth: fl, naturalHeight: fh } = bureau.fond;
+    const k = Math.max(l / fl, h / fh);
+    x.drawImage(bureau.fond, (l - fl * k) / 2, (h - fh * k) / 2, fl * k, fh * k);
   }
-  x.fillStyle = 'rgba(8, 16, 20, 0.55)';
-  x.fillRect(0, 0, l, 40);
   x.fillStyle = '#ffffff';
-  x.font = `600 22px ${police}`;
+  x.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  x.shadowBlur = 8;
   x.textBaseline = 'middle';
+  x.font = `600 25px ${POLICE}`;
   x.textAlign = 'left';
-  x.fillText('IA Factory', 20, 21);
+  x.fillText('Bureau', 22, 28);
   x.textAlign = 'right';
-  x.fillText(`${argent}     ${heure}`, l - 20, 21);
-  const applis = [['Navigateur', '#f2f4f5', '#d8573d'], ['Mail', '#e3574a', '#ffffff'], ['Mon IA', '#17212b', '#5fe0ff']];
-  applis.forEach(([nom, couleur, motif], i) => {
-    const px = 252 + i * 176;
-    const py = 236;
-    x.fillStyle = couleur;
-    x.beginPath();
-    x.roundRect(px, py, 104, 104, 26);
-    x.fill();
-    x.strokeStyle = motif;
-    x.fillStyle = motif;
-    x.lineWidth = 7;
-    x.lineJoin = 'round';
-    x.beginPath();
-    if (i === 0) {
-      x.arc(px + 52, py + 52, 28, 0, 7);
-      x.moveTo(px + 24, py + 52);
-      x.lineTo(px + 80, py + 52);
-      x.moveTo(px + 52, py + 24);
-      x.ellipse(px + 52, py + 52, 12, 28, 0, 0, 7);
-      x.stroke();
-    } else if (i === 1) {
-      x.roundRect(px + 22, py + 31, 60, 43, 7);
-      x.moveTo(px + 24, py + 35);
-      x.lineTo(px + 52, py + 57);
-      x.lineTo(px + 80, py + 35);
-      x.stroke();
-    } else {
-      x.arc(px + 52, py + 52, 26, 0, 7);
-      x.stroke();
-      x.beginPath();
-      x.arc(px + 52, py + 52, 11, 0, 7);
-      x.fill();
-    }
-    if (i === 1 && mails > 0) {
-      x.fillStyle = '#ffcf33';
-      x.beginPath();
-      x.arc(px + 98, py + 8, 20, 0, 7);
-      x.fill();
-      x.fillStyle = '#1c1c1c';
-      x.font = `800 24px ${police}`;
-      x.textAlign = 'center';
-      x.fillText(String(mails), px + 98, py + 10);
-    }
+  x.fillText(argent, l - 22, 28);
+  const large = x.measureText(argent).width;
+  x.font = `500 25px ${POLICE}`;
+  x.fillText(heure, l - 46 - large, 28);
+  const cote = h * 0.25;
+  APPLIS.forEach(([id, nom], i) => {
+    const cx = l / 2 + (i - 1.5) * cote * 1.32;
+    const cy = h * 0.46;
+    if (bureau.icones[i]) x.drawImage(bureau.icones[i], cx - cote / 2, cy - cote / 2, cote, cote);
     x.fillStyle = '#ffffff';
-    x.font = `600 21px ${police}`;
+    x.font = `500 27px ${POLICE}`;
     x.textAlign = 'center';
-    x.fillText(nom, px + 52, py + 134);
+    x.fillText(nom, cx, cy + cote * 0.64);
+    if (id === 'mail' && mails > 0) {
+      x.fillStyle = '#d3291f';
+      x.beginPath();
+      x.arc(cx + cote * 0.4, cy - cote * 0.34, 20, 0, 7);
+      x.fill();
+      x.fillStyle = '#ffffff';
+      x.font = `600 25px ${POLICE}`;
+      x.fillText(String(mails), cx + cote * 0.4, cy - cote * 0.335);
+    }
   });
+  x.shadowBlur = 0;
+  x.shadowColor = 'transparent';
   texture.needsUpdate = true;
 }
 
@@ -266,5 +277,59 @@ export function peindreCompteur({ toile, texture }, charge, capacite) {
   x.fillRect(14, 68, 228, 12);
   x.globalAlpha = 1;
   x.fillRect(14, 68, 228 * Math.min(1, plein), 12);
+  texture.needsUpdate = true;
+}
+
+/** Rideau métallique d'un hangar : origine en haut, il s'enroule en rapetissant. */
+export function rideauMetallique(l, h, teinte) {
+  const c = atelier();
+  const pas = 0.115;
+  const n = Math.round(h / pas);
+  for (let i = 0; i < n; i += 1) c.boite('metalSombre', 0, -h + i * (h / n) + 0.004, (i % 2) * 0.004, l, h / n - 0.008, 0.035, libre({ teinte }));
+  c.boite('metalSombre', 0, -h, 0, l, 0.09, 0.06, libre({ teinte: '#2b2f34' }));
+  c.boite('mat', 0, -h, 0, l, h, 0.012, libre({ teinte: '#4b5258' }));
+  for (const s of [-1, 1]) c.boite('metal', s * 0.4, -h + 0.55, 0.03, 0.16, 0.025, 0.03, libre({ teinte: '#d5dadd' }));
+  return finir(c);
+}
+
+/** Panneau de façade d'un hangar : à vendre, puis le nom de l'usine. */
+export function panneauFacade(l, h) {
+  const { toile, texture, ecran } = ecranPeint(l, h, 1024, Math.round((1024 * h) / l));
+  const c = atelier();
+  c.boite('metalSombre', 0, -h / 2 - 0.05, -0.05, l + 0.1, h + 0.1, 0.09, libre({ teinte: '#1d2024', arrondi: 0.02 }));
+  const g = finir(c);
+  g.add(ecran);
+  g.userData = { toile, texture };
+  return g;
+}
+
+export function peindrePanneau({ toile, texture }, { nom, prix }) {
+  const x = toile.getContext('2d');
+  const { width: l, height: h } = toile;
+  x.textBaseline = 'middle';
+  x.textAlign = 'left';
+  if (prix !== null) {
+    // Panneau d'agence : blanc, une bande rouge, l'essentiel en noir.
+    x.fillStyle = '#f6f5f1';
+    x.fillRect(0, 0, l, h);
+    x.fillStyle = '#c62a20';
+    x.fillRect(0, 0, l * 0.31, h);
+    x.fillStyle = '#ffffff';
+    x.font = `600 ${h * 0.33}px ${POLICE}`;
+    x.fillText('À vendre', l * 0.035, h * 0.52, l * 0.25);
+    x.fillStyle = '#16181b';
+    x.font = `500 ${h * 0.27}px ${POLICE}`;
+    x.fillText(nom, l * 0.345, h * 0.52, l * 0.3);
+    x.textAlign = 'right';
+    x.font = `600 ${h * 0.4}px ${POLICE}`;
+    x.fillText(prix, l * 0.965, h * 0.52, l * 0.32);
+  } else {
+    x.fillStyle = '#16181b';
+    x.fillRect(0, 0, l, h);
+    x.fillStyle = '#ffffff';
+    x.textAlign = 'center';
+    x.font = `600 ${h * 0.56}px ${POLICE}`;
+    x.fillText('IA Factory', l / 2, h * 0.52, l * 0.9);
+  }
   texture.needsUpdate = true;
 }

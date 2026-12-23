@@ -1,7 +1,7 @@
 import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
-import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, puissance, temperature, watts } from '../logique/machines.js';
-import { APPART as A, EMPLACEMENTS, ETABLI, OBJETS, PORTE } from '../monde/plan.js';
+import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
+import { APPART as A, EMPLACEMENTS, HANGARS, OBJETS, PORTE } from '../monde/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre } from '../ui/dom.js';
 
@@ -15,7 +15,7 @@ const PORTEE = 2.7;
 const versCible = new Vector3();
 const regard = new Vector3();
 
-const nomTenu = (main) => {
+export const nomTenu = (main) => {
   if (main.cable) return CABLES[main.cable].toLowerCase();
   if (main.colis) return 'colis';
   if (main.pc) return 'PC monté';
@@ -32,34 +32,47 @@ export class Interactions {
     const { main } = partie;
     const liste = [];
     const ajouter = (x, y, z, rayon, decrire, bonus = 0) => liste.push({ point: new Vector3(x, y, z), rayon, decrire, bonus });
+    const { ordi, tableau, bac, cables } = OBJETS[lieu];
+    const appart = lieu === 'appart';
 
     // Emplacements de machines
-    for (const [id, places] of Object.entries(EMPLACEMENTS)) {
-      places.forEach((place, rang) => ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(id, rang), main ? 0.35 : 0));
-    }
+    EMPLACEMENTS[lieu].forEach((place, rang) => {
+      if (appart) ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
+      else ajouter(place.x, 1.25, place.z, 0.75, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
+    });
     // Colis et pièces posés
     if (!main) {
-      for (const cible of this.portables.cibles()) {
-        const { chose, estColis, point, rayon } = cible;
-        ajouter(point.x, point.y, point.z, rayon, () => (estColis
-          ? { texte: chose.articles[0]?.pc ? 'Prendre le PC monté' : 'Prendre le colis', court: 'Prendre', agir: () => actions.prendreColis(chose.id) }
-          : { texte: `Prendre ${nomPiece(chose.type, chose.niveau)}${chose.qte > 1 ? ` ×${chose.qte}` : ''}`, detail: CONFIG.pieces[chose.type].nom, court: 'Prendre', agir: () => actions.prendrePiece(chose.id) }), 0.1);
+      for (const { chose, estColis, point, rayon } of this.portables.cibles()) {
+        ajouter(point.x, point.y, point.z, rayon, () => {
+          if (estColis) return { texte: chose.articles[0]?.pc ? 'Prendre le PC monté' : 'Prendre le colis', court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
+          const { id, type, niveau, qte } = partie.bonnePiece(chose.id);
+          return { texte: `Prendre ${nomPiece(type, niveau)}${qte > 1 ? ` ×${qte}` : ''}`, detail: CONFIG.pieces[type].nom, court: 'Prendre', agir: () => actions.prendrePiece(id) };
+        }, 0.1);
       }
+      ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => ({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
+      ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#tableau(lieu));
+    } else {
+      ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
     }
-    if (lieu === 'appart') {
-      const { laptop, tableau, bac, cables } = OBJETS;
+    if (appart) {
       if (!main) {
-        ajouter(laptop.x, laptop.y + 0.1, laptop.z, 0.24, () => ({ texte: 'Utiliser le laptop', court: 'Laptop', agir: () => actions.laptop() }));
-        ajouter(cables.x - 0.115, cables.y, cables.z + 0.05, 0.13, () => ({ texte: CABLES.courant, detail: 'Prendre', court: 'Prendre', agir: () => actions.prendreCable('courant') }));
-        ajouter(cables.x + 0.115, cables.y, cables.z + 0.05, 0.13, () => ({ texte: CABLES.reseau, detail: 'Prendre', court: 'Prendre', agir: () => actions.prendreCable('reseau') }));
-        ajouter(tableau.x, tableau.y, tableau.z, 0.3, () => this.#tableau('appart'));
-      } else {
-        ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
+        for (const [cable, dx] of [['courant', -0.115], ['reseau', 0.115]]) {
+          ajouter(cables.x + dx, cables.y, cables.z + 0.05, 0.13, () => {
+            const bon = partie.bonCable(cable);
+            if (!bon) return { texte: CABLES[cable], detail: 'Tout est déjà branché', ok: false };
+            return { texte: CABLES[bon], detail: 'Prendre', court: 'Prendre', agir: () => actions.prendreCable(bon) };
+          });
+        }
+        for (const [id, h] of Object.entries(HANGARS)) {
+          if (partie.etat.lieux[id].achete) continue;
+          const { nom, prix } = CONFIG.lieux[id];
+          ajouter(h.cx, 1.5, h.zf + h.vers * 0.05, 1.9, () => ({ texte: `Déménager ici : ${nom.toLowerCase()}`, detail: euros(prix), court: 'Acheter', agir: () => actions.acheterLieu(id) }));
+        }
       }
+      // Ouverte, la porte se vise sur son battant : l'ouverture reste libre pour le colis.
+      const battant = this.porte.ouverte ? [PORTE.x + 0.5, PORTE.a + 0.08, 0.3] : [PORTE.x, (PORTE.de + PORTE.a) / 2, 0.42];
+      ajouter(battant[0], A.y + 1.05, battant[1], battant[2], () => ({ texte: this.porte.ouverte ? 'Fermer la porte' : 'Ouvrir la porte', court: this.porte.ouverte ? 'Fermer' : 'Ouvrir', agir: () => actions.porte() }), -0.1);
     }
-    // Ouverte, la porte se vise sur son battant : l'ouverture reste libre pour le colis.
-    const battant = this.porte.ouverte ? [PORTE.x + 0.5, PORTE.a + 0.08, 0.3] : [PORTE.x, (PORTE.de + PORTE.a) / 2, 0.42];
-    ajouter(battant[0], A.y + 1.05, battant[1], battant[2], () => ({ texte: this.porte.ouverte ? 'Fermer la porte' : 'Ouvrir la porte', court: this.porte.ouverte ? 'Fermer' : 'Ouvrir', agir: () => actions.porte() }), -0.1);
     return liste;
   }
 
@@ -67,42 +80,53 @@ export class Interactions {
     const { partie, actions } = this;
     const { main } = partie;
     const e = partie.emplacement(lieu, rang);
+    const appart = lieu === 'appart';
     if (!e.ouvert) {
       // Les mains prises, on ne propose pas d'achat par accident.
       if (main || (rang > 0 && !partie.emplacement(lieu, rang - 1).ouvert)) return null;
-      const prix = CONFIG.lieux[lieu].emplacements[rang];
-      return { texte: 'Débloquer cet emplacement', detail: euros(prix), court: 'Débloquer', ok: true, agir: () => actions.debloquer(lieu, rang) };
+      return { texte: 'Débloquer cet emplacement', detail: euros(CONFIG.lieux[lieu].emplacements[rang]), court: 'Débloquer', ok: true, agir: () => actions.debloquer(lieu, rang) };
     }
-    if (main) {
-      if (main.colis) return null;
-      const essai = partie.verifier(lieu, rang);
-      if (!essai.ok) return { texte: essai.raison, ok: false };
-      if (essai.cable) return { texte: 'BRANCHER', detail: CABLES[main.cable], court: 'Brancher', fit: true, agir: () => actions.monter(lieu, rang) };
-      const nom = nomTenu(main);
-      const remplace = essai.remplace ?? null;
-      const type = main.pc ? 'boitier' : main.type;
-      return {
-        texte: 'FIT',
-        detail: remplace === null ? nom : `${nom} à la place de ${nomPiece(type, remplace)}`,
-        court: 'FIT',
-        fit: true,
-        fantome: { type, niveau: main.pc ? main.pc.pieces.boitier : main.niveau, lieu, rang, place: essai.place ?? 0 },
-        agir: () => actions.monter(lieu, rang),
-      };
-    }
+    if (main) return main.colis ? null : this.#poser(lieu, rang, e);
     const m = e.machine;
-    if (!m) return { texte: 'Emplacement libre', detail: 'Commande un PC sur ton laptop', ok: false };
-    if (!complete(m)) return { texte: `Il manque ${avecArticle(pieceManquante(m))}`, ok: false };
-    if (!prete(m)) return { texte: `Il manque le ${(m.courant ? CABLES.reseau : CABLES.courant).replace('Câble', 'câble')}`, detail: 'Il est accroché au mur, à gauche', ok: false };
+    if (!m) return { texte: 'Emplacement libre', detail: appart ? 'Commande un PC sur ton laptop' : 'Commande une tour sur la borne', ok: false };
+    if (!complete(m)) {
+      const manque = pieceManquante(m);
+      return { texte: appart ? `Il manque ${avecArticle(manque)}` : manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: appart ? '' : 'À commander sur la borne', ok: false };
+    }
+    if (!prete(m)) {
+      if (!appart) return { texte: 'BRANCHER', detail: 'Courant et Ethernet', court: 'Brancher', fit: true, agir: () => actions.brancher(lieu, rang) };
+      return { texte: `Il manque le ${(m.courant ? CABLES.reseau : CABLES.courant).replace('Câble', 'câble')}`, detail: 'Il est accroché au mur, à gauche', ok: false };
+    }
     if (!m.marche) return { texte: 'Allumer', detail: `${entier(watts(m))} W`, court: 'Allumer', fit: true, agir: () => actions.allumer(lieu, rang) };
-    const chaud = allure(m) < 1;
-    return {
-      texte: `${nombre(puissance(m))} TF`,
-      detail: `${Math.round(temperature(m))} °C${chaud ? ', trop chaud : ajoute du refroidissement' : ''}, ${entier(watts(m))} W`,
-      ok: false,
-      info: true,
-      eteindre: () => actions.eteindre(lieu, rang),
-    };
+    const details = [`${Math.round(temperature(m))} °C`, `${entier(watts(m))} W`];
+    if (m.genre === 'tour') {
+      const { cartes, places } = remplissage(m);
+      details.unshift(`${cartes} cartes sur ${places}`);
+    }
+    if (allure(m) < 1) details.push('trop chaud : ajoute du refroidissement');
+    return { texte: `${nombre(puissance(m))} TF`, detail: details.join(', '), ok: false, info: true, eteindre: () => actions.eteindre(lieu, rang) };
+  }
+
+  /** FIT : la pièce tenue sur cet emplacement. */
+  #poser(lieu, rang, e) {
+    const { partie, actions } = this;
+    const { main } = partie;
+    const essai = partie.verifier(lieu, rang);
+    if (!essai.ok) return essai.raison ? { texte: essai.raison, ok: false } : null;
+    const agir = () => actions.monter(lieu, rang);
+    if (essai.cable) return { texte: 'BRANCHER', detail: CABLES[main.cable], court: 'Brancher', fit: true, agir };
+    const nom = nomTenu(main);
+    const type = main.pc ? 'boitier' : main.type;
+    const niveau = main.pc ? main.pc.pieces.boitier : main.niveau;
+    const remplace = essai.remplace ?? null;
+    let places = [[0, 0, null]];
+    let detail = remplace === null ? nom : `${nom} à la place de ${nomPiece(type, remplace)}`;
+    if (e.machine?.genre === 'tour' && type !== 'tour') {
+      const prevues = prevoir(e.machine, main);
+      places = prevues.map((p) => [p.place, p.rang, p.palette]);
+      detail = `${nomPiece(type, niveau)} ×${prevues.length}${remplace === null ? '' : ', remplace les anciennes'}`;
+    }
+    return { texte: 'FIT', detail, court: 'FIT', fit: true, fantome: { type, niveau, lieu, rang, place: essai.place ?? 0, places }, agir };
   }
 
   #tableau(lieu) {
@@ -139,86 +163,7 @@ export class Interactions {
       note = score;
       meilleur = { ok: true, ...choix, point: c.point };
     }
-    const { main } = partie;
-    if (main?.colis && !meilleur?.agir) return { ok: true, texte: 'Ouvrir le colis ici', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
+    if (partie.main?.colis && !meilleur?.agir) return { ok: true, texte: 'Ouvrir le colis ici', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
     return meilleur;
   }
 }
-
-/** Prochaine chose à faire : une phrase courte et un point à suivre. */
-export function guide(partie, lieu, { porteOuverte, dedans }) {
-  const { etat, main } = partie;
-  const laptop = { x: OBJETS.laptop.x, y: OBJETS.laptop.y + 0.35, z: OBJETS.laptop.z };
-  const cables = { x: OBJETS.cables.x, y: OBJETS.cables.y + 0.12, z: OBJETS.cables.z };
-  const porte = { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 };
-  const etabli = (rang) => {
-    const p = EMPLACEMENTS.appart[rang];
-    return { x: p.x, y: p.y + 0.62, z: p.z };
-  };
-  const { emplacements } = etat.lieux.appart;
-  const tourne = partie.machines().some((m) => m.marche);
-  const enCours = emplacements.findIndex((e) => e.machine && !e.machine.marche);
-
-  if (main?.colis) return { phrase: 'Ouvre le colis près de l’établi', cible: etabli(1) };
-  if (main) {
-    const rang = emplacements.findIndex((_, i) => partie.verifier('appart', i).ok);
-    if (rang >= 0) return { phrase: main.cable ? 'Branche-le sur le PC' : 'Pose la pièce : vise l’établi et appuie sur FIT', cible: etabli(rang) };
-    return { phrase: 'Rien où la mettre ? Revends-la au bac vert', cible: { x: OBJETS.bac.x, y: OBJETS.bac.y + 0.9, z: OBJETS.bac.z } };
-  }
-  if (enCours >= 0) {
-    const m = emplacements[enCours].machine;
-    const manque = pieceManquante(m);
-    if (manque) {
-      const piece = etat.pieces.find((p) => p.type === manque);
-      if (piece) return { phrase: `Prends ${avecArticle(manque)}`, cible: { x: piece.x, y: piece.y + 0.75, z: piece.z } };
-    } else {
-      if (!m.courant) return { phrase: 'Prends le câble de courant sur le mur', cible: { ...cables, x: cables.x - 0.115 } };
-      if (!m.reseau) return { phrase: 'Prends le câble Ethernet sur le mur', cible: { ...cables, x: cables.x + 0.115 } };
-      return { phrase: 'Allume ton PC', cible: etabli(enCours) };
-    }
-  }
-  if (etat.colis.length) {
-    const c = etat.colis[0];
-    const dehors = c.x > PORTE.x;
-    if (dehors && dedans && !porteOuverte) return { phrase: 'On a sonné ! Ouvre la porte', cible: porte };
-    return { phrase: 'Va chercher ton colis', cible: { x: c.x, y: c.y + 0.8, z: c.z } };
-  }
-  const libre = emplacements.findIndex((e) => e.ouvert && !e.machine);
-  const boitier = etat.pieces.find((p) => p.type === 'boitier');
-  if (boitier && libre >= 0) return { phrase: 'Prends le boîtier', cible: { x: boitier.x, y: boitier.y + 0.85, z: boitier.z } };
-  if (etat.pieces.length && !tourne) {
-    const p = etat.pieces[0];
-    return { phrase: 'Prends les pièces par terre', cible: { x: p.x, y: p.y + 0.75, z: p.z } };
-  }
-  if (etat.enRoute.length) return { phrase: 'Le livreur arrive…', cible: null };
-  if (!tourne) return { phrase: 'Va sur ton laptop et commande un PC', cible: laptop };
-  if (etat.stats.contrats === 0 && !etat.contrats.actifs.length) {
-    return etat.contrats.offres.length ? { phrase: 'Tu as un mail : un contrat t’attend', cible: laptop } : { phrase: 'Ton IA gagne de l’argent. Un client va t’écrire…', cible: null };
-  }
-  return prochainAchat(partie, { laptop, etabli });
-}
-
-/** Le prochain achat intéressant : le moins cher parmi ceux qui font avancer. */
-function prochainAchat(partie, { laptop, etabli }) {
-  const { etat } = partie;
-  const { emplacements } = etat.lieux.appart;
-  const tableau = { x: OBJETS.tableau.x, y: OBJETS.tableau.y + 0.55, z: OBJETS.tableau.z };
-  const idees = [];
-  const libre = emplacements.findIndex((e) => e.ouvert && !e.machine);
-  const ferme = emplacements.findIndex((e) => !e.ouvert);
-  if (libre >= 0) {
-    const pack = CONFIG.packs[Math.min(CONFIG.packs.length - 1, libre)];
-    idees.push({ prix: partie.prixPack(pack), avant: `Prochain but : ${pack.nom}`, pret: `Commande ton prochain PC : ${pack.nom}`, cible: laptop });
-  } else if (ferme >= 0) {
-    idees.push({ prix: CONFIG.lieux.appart.emplacements[ferme], avant: 'Prochain but : un nouvel emplacement', pret: 'Débloque un nouvel emplacement sur l’établi', cible: etabli(ferme) });
-  }
-  const version = partie.versionSuivante();
-  if (version && etat.ia.travail === null) idees.push({ prix: version.prix, avant: `Prochain but : ton IA ${version.nom}`, pret: `Entraîne ton IA ${version.nom} sur le laptop`, cible: laptop });
-  const courant = partie.electriciteSuivante('appart');
-  if (courant && partie.charge('appart') > partie.capacite('appart') * 0.6) idees.push({ prix: courant.prix, avant: `Prochain but : ${entier(courant.watts)} W`, pret: 'Améliore ton tableau électrique', cible: tableau });
-  if (!idees.length) return { phrase: '', cible: null };
-  const but = idees.sort((a, b) => a.prix - b.prix)[0];
-  return etat.argent >= but.prix ? { phrase: but.pret, cible: but.cible } : { phrase: `${but.avant}, ${euros(but.prix)}`, cible: null };
-}
-
-export { ETABLI, nomTenu };

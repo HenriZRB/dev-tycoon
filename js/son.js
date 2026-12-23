@@ -7,6 +7,7 @@ export class Sons {
     this.muet = muet;
     this.contexte = null;
     this.ronron = null;
+    this.vises = new Map();
     const reveil = () => this.#demarrer();
     for (const geste of ['pointerup', 'keydown', 'touchend']) addEventListener(geste, reveil, { passive: true });
     document.addEventListener('visibilitychange', () => {
@@ -93,18 +94,65 @@ export class Sons {
     s.connect(f).connect(g).connect(this.sortie);
     s.start();
     this.ronron = { gain: g.gain, filtre: f.frequency };
+    // Rumeur de la ville : le même bruit, plus grave, qui respire lentement.
+    const v = c.createBufferSource();
+    v.buffer = this.bruit;
+    v.loop = true;
+    v.playbackRate.value = 0.4;
+    const grave = c.createBiquadFilter();
+    grave.type = 'lowpass';
+    grave.frequency.value = 260;
+    const souffle = c.createGain();
+    souffle.gain.value = 0;
+    const onde = c.createOscillator();
+    const creux = c.createGain();
+    onde.frequency.value = 0.07;
+    creux.gain.value = 90;
+    onde.connect(creux).connect(grave.frequency);
+    onde.start();
+    v.connect(grave).connect(souffle).connect(this.sortie);
+    v.start();
+    this.ville = souffle.gain;
+    this.prochainOiseau = 3;
+  }
+
+  /** Fait glisser un réglage vers une valeur, sans répéter l'ordre à chaque image. */
+  #glisser(reglage, valeur, duree) {
+    if (this.vises.has(reglage) && Math.abs(this.vises.get(reglage) - valeur) <= Math.abs(valeur) * 0.01) return;
+    this.vises.set(reglage, valeur);
+    reglage.setTargetAtTime(valeur, this.contexte.currentTime, duree);
+  }
+
+  /** Dehors : rumeur de la rue, oiseaux le jour. volume : 0 à 1, dt : temps écoulé. */
+  exterieur(volume, nuit, dt) {
+    if (!this.ville) return;
+    this.#glisser(this.ville, volume * 0.16, 0.5);
+    this.prochainOiseau -= dt;
+    if (this.prochainOiseau > 0) return;
+    this.prochainOiseau = 3 + Math.random() * 7;
+    if (volume > 0.5 && nuit < 0.3 && !this.muet && this.contexte.state === 'running') {
+      const base = 2300 + Math.random() * 1500;
+      const n = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i += 1) this.#note(base * (1 + Math.random() * 0.12), i * (0.11 + Math.random() * 0.04), 0.09, { volume: 0.012 + Math.random() * 0.012, vers: base * (1.15 + Math.random() * 0.25) });
+    }
   }
 
   ambiance(volume, intensite) {
     if (!this.ronron) return;
-    const t = this.contexte.currentTime;
-    this.ronron.gain.setTargetAtTime(volume * 0.075, t, 0.25);
-    this.ronron.filtre.setTargetAtTime(320 + intensite * 420, t, 0.4);
+    this.#glisser(this.ronron.gain, volume * 0.075, 0.25);
+    this.#glisser(this.ronron.filtre, 320 + intensite * 420, 0.4);
   }
 
   jouer(nom) {
     if (!this.contexte || this.muet || this.contexte.state !== 'running') return;
     this[`_${nom}`]?.();
+  }
+
+  /** Rideau de hangar qui monte : moteur et cliquetis des lames. */
+  _rideau() {
+    this.#note(92, 0, 1.75, { volume: 0.07, vers: 118, forme: 'sawtooth' });
+    for (let i = 0; i < 17; i += 1) this.#souffle(i * 0.1, 0.06, { volume: 0.12 - i * 0.003, frequence: 900 + (i % 3) * 260, q: 2 });
+    this.#souffle(1.76, 0.16, { volume: 0.22, frequence: 200, q: 0.8 });
   }
 
   _pas() {

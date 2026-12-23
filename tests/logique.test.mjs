@@ -95,7 +95,7 @@ test('une meilleure carte remplace l’ancienne, qui revient en main', () => {
   tenir(partie, { type: 'carteGraphique', niveau: 2 });
   assert.ok(partie.monter('appart', 0));
   assert.deepEqual(partie.etat.main, { type: 'carteGraphique', niveau: 0, qte: 1 });
-  assert.equal(partie.puissance(), 27);
+  assert.equal(partie.puissance(), CONFIG.pieces.carteGraphique.modeles[2].tf);
   assert.equal(partie.emplacement('appart', 0).machine.marche, true, 'le PC reste allumé');
   const valeur = partie.valeurReprise();
   assert.equal(valeur, Math.floor(CONFIG.pieces.carteGraphique.modeles[0].prix * CONFIG.reprise));
@@ -189,7 +189,7 @@ test('entraîner l’IA augmente les gains', () => {
   assert.ok(partie.entrainerIA());
   partie.avancer(CONFIG.ia.versions[1].travail / partie.puissance() + 1);
   assert.equal(partie.etat.ia.version, 1);
-  assert.ok(partie.revenuPlein() > avant * 1.3);
+  assert.ok(Math.abs(partie.revenuPlein() / avant - CONFIG.ia.versions[1].bonus) < 1e-9);
 });
 
 test('une tour reçoit quatre palettes et enfile un lot de cartes', () => {
@@ -198,7 +198,8 @@ test('une tour reçoit quatre palettes et enfile un lot de cartes', () => {
   tenir(partie, { type: 'tour', niveau: 0 });
   assert.ok(partie.monter('petitHangar', 0));
   tenir(partie, { type: 'palette', niveau: 0, qte: 5 });
-  for (let i = 0; i < 4; i += 1) assert.ok(partie.monter('petitHangar', 0));
+  assert.ok(partie.monter('petitHangar', 0), 'un seul FIT pose les quatre palettes');
+  assert.equal(partie.etat.main.qte, 1, 'la cinquième reste en main');
   assert.equal(partie.monter('petitHangar', 0), false, 'pas de cinquième palette');
   tenir(partie, { type: 'carteGraphique', niveau: 5, qte: 16 });
   assert.ok(partie.monter('petitHangar', 0));
@@ -206,12 +207,42 @@ test('une tour reçoit quatre palettes et enfile un lot de cartes', () => {
   assert.equal(machine.palettes.reduce((s, p) => s + p.gpu.length, 0), 16);
   assert.equal(partie.etat.main, null);
   assert.ok(watts(machine) <= CONFIG.pieces.tour.modeles[0].watts);
-  for (const cable of ['courant', 'reseau']) {
-    partie.prendreCable(cable);
-    partie.monter('petitHangar', 0);
-  }
+  assert.ok(partie.brancher('petitHangar', 0));
   assert.ok(partie.allumer('petitHangar', 0));
-  assert.equal(partie.puissance(), 16 * 320 * 2);
+  assert.equal(partie.puissance(), 16 * CONFIG.pieces.carteGraphique.modeles[5].tf * CONFIG.pieces.palette.modeles[0].bonus);
+});
+
+test('un lot de meilleures cartes remplace les anciennes et les rembourse à moitié', () => {
+  const partie = nouvelle(1e8);
+  partie.acheterLieu('petitHangar');
+  assert.ok(partie.installerTour('petitHangar', CONFIG.packsTour[0]));
+  const { machine } = partie.emplacement('petitHangar', 0);
+  assert.equal(machine.marche, true, 'la tour installée tourne tout de suite');
+  tenir(partie, { type: 'carteGraphique', niveau: 5, qte: 20 });
+  const avant = partie.etat.argent;
+  assert.ok(partie.monter('petitHangar', 0));
+  assert.ok(machine.palettes.every((p) => p.gpu.every((n) => n === 5)));
+  assert.equal(partie.etat.main.qte, 4);
+  assert.equal(partie.etat.argent - avant, 16 * CONFIG.pieces.carteGraphique.modeles[3].prix * CONFIG.reprise);
+});
+
+test('chaque tour complète vendue tient dans son courant', () => {
+  for (const pack of CONFIG.packsTour) {
+    const partie = nouvelle(1e9);
+    partie.acheterLieu('grandHangar');
+    assert.ok(partie.installerTour('grandHangar', pack), pack.nom);
+    const { machine } = partie.emplacement('grandHangar', 0);
+    assert.ok(machine.marche, pack.nom);
+    assert.ok(watts(machine) <= CONFIG.pieces.tour.modeles[pack.tour].watts, `${pack.nom} : ${watts(machine)} W`);
+    // La même tour, livrée en pièces, se monte en trois FIT.
+    assert.ok(partie.debloquer('grandHangar', 1));
+    for (const article of partie.articlesTour(pack)) {
+      tenir(partie, { ...article });
+      assert.ok(partie.monter('grandHangar', 1), article.type);
+      assert.equal(partie.etat.main, null, 'tout est posé d’un coup');
+    }
+    assert.deepEqual(partie.emplacement('grandHangar', 1).machine.palettes, machine.palettes);
+  }
 });
 
 test('la sauvegarde rend exactement la même partie', () => {
@@ -236,4 +267,65 @@ test('une sauvegarde abîmée repart de zéro sans planter', () => {
   etat.lieux.appart.emplacements[0].machine = { ...nouveauPC(0), gpu: [0, 0, 0] };
   assert.equal(restaurerEtat(JSON.parse(JSON.stringify(etat))), null, 'trois cartes dans un petit boîtier');
   assert.equal(charger({ getItem: () => { throw new Error('bloqué'); } }), null);
+});
+
+test('on prend toujours la bonne pièce, même en visant la mauvaise', () => {
+  const partie = nouvelle();
+  const poser = (type, x) => partie.poserPiece({ type, niveau: 0, qte: 1 }, { x, y: 0, z: 0 });
+  const carte = poser('carteGraphique', 0);
+  const boitier = poser('boitier', 1);
+  const memoire = poser('memoire', 0.5);
+  assert.equal(partie.bonnePiece(carte.id), boitier, 'le boîtier d’abord');
+  assert.ok(partie.essais(memoire).some((e) => e.attendre), 'la mémoire servira plus tard');
+  partie.prendrePiece(boitier.id);
+  partie.monter('appart', 0);
+  assert.equal(partie.bonnePiece(carte.id), carte, 'sans carte mère à côté, on prend ce qu’on vise');
+  const mere = poser('carteMere', 0.2);
+  assert.equal(partie.bonnePiece(memoire.id), mere);
+  partie.prendrePiece(mere.id);
+  partie.monter('appart', 0);
+  assert.equal(partie.bonnePiece(memoire.id), memoire);
+  // Trop loin, la voisine ne compte pas.
+  const loin = poser('processeur', 40);
+  const palette = partie.poserPiece({ type: 'palette', niveau: 0, qte: 1 }, { x: 60, y: 0, z: 0 });
+  assert.equal(partie.bonnePiece(palette.id), palette);
+  assert.equal(partie.bonnePiece(loin.id), loin);
+});
+
+test('un joueur sans argent ni machine reçoit de quoi repartir', () => {
+  const partie = nouvelle();
+  const dons = [];
+  partie.sur('secours', ({ montant }) => dons.push(montant));
+  partie.avancer(CONFIG.secours.delai * 3);
+  assert.deepEqual(dons, [], 'rien tant qu’on peut acheter le premier PC');
+
+  // Tout l'argent parti dans une grosse carte graphique : il manque le reste du PC.
+  partie.etat.argent = 100;
+  partie.poserPiece({ type: 'carteGraphique', niveau: 3, qte: 1 }, { x: 0, y: 0, z: 0 });
+  partie.avancer(CONFIG.secours.delai + 1);
+  assert.equal(dons.length, 1);
+  const pack = CONFIG.packs[0].pieces;
+  const reste = CONFIG.montage.filter((t) => t !== 'carteGraphique' && t !== 'alimentation').reduce((s, t) => s + CONFIG.pieces[t].modeles[pack[t]].prix, 0);
+  assert.ok(partie.etat.argent > reste, 'le virement couvre les pièces et une alimentation assez forte');
+  assert.equal(partie.manqueAuRedemarrage(), 0);
+  partie.avancer(CONFIG.secours.delai * 3);
+  assert.equal(dons.length, 1, 'un seul virement suffit');
+
+  // Avec une machine qui tourne, jamais de virement.
+  const riche = nouvelle(0);
+  monterPack(riche, 'debutant', 0);
+  riche.allumer('appart', 0);
+  riche.etat.argent = 0;
+  assert.equal(riche.manqueAuRedemarrage(), 0);
+});
+
+test('le mur donne le câble qui manque', () => {
+  const partie = nouvelle();
+  assert.equal(partie.bonCable('reseau'), null, 'aucun PC à brancher');
+  monterPack(partie, 'debutant', 0);
+  assert.equal(partie.bonCable('courant'), null);
+  partie.emplacement('appart', 0).machine.courant = false;
+  assert.equal(partie.bonCable('reseau'), 'courant');
+  partie.emplacement('appart', 0).machine.reseau = false;
+  assert.equal(partie.bonCable('reseau'), 'reseau');
 });

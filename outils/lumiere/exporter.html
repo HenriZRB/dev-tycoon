@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import * as THREE from '../../js/lib/three.js';
+import { creerMatieres } from '../../js/monde/matieres.js';
+import { Constructeur, CUITES } from '../../js/monde/constructeur.js';
+import { construireAppartement } from '../../js/monde/appartement.js';
+import { construireVille } from '../../js/monde/ville.js';
+import { preparerObjets } from '../../js/monde/objets.js';
+import { APPART, HANGARS, PORTE } from '../../js/monde/plan.js';
+const { matieres, gestionnaire } = creerMatieres('../../assets/textures/'); preparerObjets(matieres);
+const c = new Constructeur(matieres); construireAppartement(c); construireVille(c); const zones = c.terminer();
+const GROUPES = { centre: 0, cour: 0, ouest: 0, est: 0, lointain: 0, appart: 1, petitHangar: 2, moyenHangar: 3, grandHangar: 4 };
+const moyenne = (matiere) => {
+  const image = matiere.map?.image; if (!image) return [1, 1, 1];
+  const k = document.createElement('canvas'); k.width = 64; k.height = 64; const x = k.getContext('2d', { willReadFrequently: true }); x.drawImage(image, 0, 0, 64, 64);
+  const d = x.getImageData(0, 0, 64, 64).data; const s = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; n++; for (let j = 0; j < 3; j++) { const v = d[i + j] / 255; s[j] += v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; } }
+  return s.map((v) => v / Math.max(1, n));
+};
+const base64 = (t) => { const o = new Uint8Array(t.buffer, t.byteOffset, t.byteLength); let s = ''; for (let i = 0; i < o.length; i += 32768) s += String.fromCharCode(...o.subarray(i, i + 32768)); return btoa(s); };
+gestionnaire.onLoad = () => {
+  const lots = [];
+  // Portails : vitres et portes par lesquelles le jour entre dans chaque lieu.
+  const portails = [];
+  const ajouter = (groupe, a, b, c) => portails.push(groupe, ...a.toArray(), ...b.toArray(), ...c.toArray());
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const ids = Object.keys(HANGARS);
+  for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
+    if (m.name.split('/')[1] !== 'vitre') continue;
+    const p = m.geometry.attributes.position; const k = m.geometry.index;
+    for (let i = 0; i < k.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((j) => V().fromBufferAttribute(p, k.getX(i + j)));
+      const n = b.clone().sub(a).cross(c.clone().sub(a)); const aire = n.length() / 2; if (aire < 0.15) continue; n.normalize();
+      if (zone === 'appart') { if (n.z > 0.5) ajouter(1, a, b, c); continue; }
+      const id = ids.find((h) => a.x > HANGARS[h].x0 - 0.5 && a.x < HANGARS[h].x1 + 0.5 && a.z > HANGARS[h].z0 - 0.5 && a.z < HANGARS[h].z1 + 0.5);
+      if (id && (n.y > 0.5 || n.z * HANGARS[id].vers > 0.5)) ajouter(2 + ids.indexOf(id), a, b, c);
+    }
+  }
+  for (const [id, h] of Object.entries(HANGARS)) {
+    const g = 2 + ids.indexOf(id); const l = h.porte.l / 2; const z = h.zf + h.vers * 0.02;
+    const q = [V(h.cx - l, 0.02, z), V(h.cx + l, 0.02, z), V(h.cx + l, h.porte.h, z), V(h.cx - l, h.porte.h, z)];
+    if (h.vers > 0) { ajouter(g, q[0], q[1], q[2]); ajouter(g, q[0], q[2], q[3]); } else { ajouter(g, q[1], q[0], q[3]); ajouter(g, q[1], q[3], q[2]); }
+  }
+  window.portails = portails;
+  for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
+    const nom = m.name.split('/')[1];
+    if (['etiquette', 'neon', 'vitre', 'aura'].includes(nom)) continue;
+    let g = m.geometry; let drapeaux = 0;
+    if (nom === 'ligne') {
+      // Seule la face avant éclaire : sinon les panneaux collés aux lignes brûlent.
+      const n = g.attributes.normal; const garde = [];
+      for (let i = 0; i < g.index.count; i += 3) { const k = [0, 1, 2].map((j) => g.index.getX(i + j)); if (Math.abs(n.getZ(k[0])) > 0.9) garde.push(...k); }
+      g = g.clone(); g.setIndex(garde);
+    }
+    if (CUITES.has(nom) && zone !== 'lointain') drapeaux |= 1;
+    if (['lumineux', 'enseigne', 'ligne', 'fenetres', 'interieurs'].includes(nom) && zone !== 'lointain') drapeaux |= 2;
+    if (['feuille', 'feuillage', 'voilage'].includes(nom)) drapeaux |= 8;
+    if (['feuillage', 'grille'].includes(nom)) drapeaux |= 16;
+    const albedo = ['fenetres', 'interieurs'].includes(nom) ? [0.05, 0.06, 0.07] : ['metal', 'metalSombre'].includes(nom) ? [0.6, 0.6, 0.6] : moyenne(m.material);
+    lots.push({ nom: m.name, origine: HANGARS[zone] ? [HANGARS[zone].cx, HANGARS[zone].zf] : [0, 0], groupe: GROUPES[zone], drapeaux, albedo, emission: { lumineux: 1, enseigne: 30, ligne: 7, fenetres: 2.5, interieurs: 1.6 }[nom] ?? 0, nv: g.attributes.position.count, nt: g.index.count / 3, g });
+  }
+  // La porte de l'appartement est mobile : on la bouche pendant le calcul.
+  const b = new THREE.BoxGeometry(0.05, PORTE.haut, PORTE.a - PORTE.de).translate(PORTE.x + 0.06, APPART.y + PORTE.haut / 2, (PORTE.a + PORTE.de) / 2);
+  b.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 3).fill(0.1), 3));
+  lots.push({ nom: 'porte', groupe: 1, drapeaux: 0, albedo: [1, 1, 1], emission: 0, nv: b.attributes.position.count, nt: b.index.count / 3, g: b });
+  window.lots = lots;
+  window.lire = (i) => { const { g } = lots[i]; return { p: base64(g.attributes.position.array), n: base64(g.attributes.normal.array), c: base64(new Float32Array(g.attributes.color.array)), i: base64(new Uint32Array(g.index.array)) }; };
+  window.resume = () => lots.map(({ g, ...o }) => o);
+  window.pret = true;
+};
+</script>

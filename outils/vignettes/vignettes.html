@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#eef1f1}canvas{display:block}</style><canvas id="c" width="480" height="360"></canvas>
+<script type="module">
+import * as THREE from '../../js/lib/three.js';
+import { CONFIG } from '../../js/config.js';
+import { creerMatieres } from '../../js/monde/matieres.js';
+import { colis, preparerObjets, modele, vitreBoitier, SUPPORTS } from '../../js/monde/objets.js';
+import { etage, placeCarte } from '../../js/monde/tours.js';
+const rendu = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.AgXToneMapping; rendu.toneMappingExposure = 1.55; rendu.setClearColor(0, 0);
+const { matieres, gestionnaire } = creerMatieres('../../assets/textures/');
+preparerObjets(matieres);
+const env = new THREE.Scene(); env.background = new THREE.Color('#a9b4bf');
+for (const [x,y,z,s,k] of [[0,6,2,3.4,13],[-5,3,4,2.4,9],[5,2,-3,2,6],[4,1,5,1.6,5]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(s,0.2,s), new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k)})); m.position.set(x,y,z); m.lookAt(0,0,0); env.add(m); }
+const photo = new THREE.PMREMGenerator(rendu).fromScene(env, 0.02).texture;
+function assembler(p) {
+  const g = new THREE.Group(); g.add(modele('boitier', p.boitier));
+  for (const t of ['carteMere','processeur','ventirad','memoire','alimentation','ventilateurs']) { const m = modele(t, p[t], true); const s = SUPPORTS[t]; m.position.set(s.x, s.y, s.z); g.add(m); }
+  (p.gpu ?? [p.carteGraphique]).forEach((n, i) => { const m = modele('carteGraphique', n, true); const s = SUPPORTS.carteGraphique[i]; m.position.set(s.x, s.y, s.z); g.add(m); });
+  return g;
+}
+function tourComplete(p) {
+  const g = new THREE.Group(); g.add(modele('tour', p.tour));
+  for (let e = 0; e < 4; e++) { const pa = modele('palette', p.palette); pa.position.y = etage(e); g.add(pa); const n = CONFIG.pieces.palette.modeles[p.palette].gpu; for (let r = 0; r < n; r++) { const c = modele('cartePalette', p.carte); const q = placeCarte(p.palette, r); c.position.set(q.x, etage(e) + q.y, q.z); g.add(c); } }
+  return g;
+}
+// Icônes des applications du laptop : de vrais objets du jeu.
+function enveloppe() {
+  const g = new THREE.Group();
+  const papier = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.82, side: THREE.DoubleSide });
+  const pli = new THREE.MeshStandardMaterial({ color: '#dcd6ca', roughness: 0.85, side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(new THREE.RoundedBoxGeometry(0.36, 0.24, 0.014, 3, 0.006), papier));
+  for (const s of [-1, 1]) {
+    const f = new THREE.Shape([new THREE.Vector2(s * 0.178, 0.117), new THREE.Vector2(0, -0.012), new THREE.Vector2(s * 0.178, -0.117)]);
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 0.0012, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0008 }), papier); m.position.z = 0.0072; g.add(m);
+  }
+  const bas = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-0.178, -0.117), new THREE.Vector2(0.178, -0.117), new THREE.Vector2(0, 0.022)]), { depth: 0.0012, bevelEnabled: true, bevelSize: 0.0012, bevelThickness: 0.0008 }), pli); bas.position.z = 0.0094; g.add(bas);
+  const rabat = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-0.178, 0.117), new THREE.Vector2(0.178, 0.117), new THREE.Vector2(0, -0.034)]), { depth: 0.0014, bevelEnabled: true, bevelSize: 0.0014, bevelThickness: 0.001 }), papier); rabat.position.z = 0.0122; g.add(rabat);
+  const cire = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.025, 0.007, 40), new THREE.MeshStandardMaterial({ color: '#b3271f', roughness: 0.32 })); cire.rotation.x = Math.PI / 2; cire.position.set(0, -0.018, 0.017); g.add(cire);
+  return g;
+}
+// Trousseau de deux clés et son porte-clés
+function cles() {
+  const g = new THREE.Group();
+  const acier = (c, r) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 1 });
+  const cle = (couleur, angle, crans) => {
+    const k = new THREE.Group(); const m = acier(couleur, 0.3);
+    const tete = new THREE.Shape(); tete.absellipse(0, 0, 0.036, 0.031, 0, Math.PI * 2);
+    const trou = new THREE.Path(); trou.absarc(0, 0.014, 0.0085, 0, Math.PI * 2); tete.holes.push(trou);
+    const opt = { depth: 0.0045, bevelEnabled: true, bevelSize: 0.0016, bevelThickness: 0.0014, bevelSegments: 3, curveSegments: 40 };
+    k.add(new THREE.Mesh(new THREE.ExtrudeGeometry(tete, opt), m));
+    const lame = new THREE.Shape(); lame.moveTo(-0.0085, -0.026); lame.lineTo(-0.0085, -0.125); lame.lineTo(-0.002, -0.134); lame.lineTo(0.0045, -0.129);
+    let y = -0.124; for (const c of crans) { lame.lineTo(0.0045 + c * 0.0045, y); lame.lineTo(0.0045 + c * 0.0045, y + 0.006); y += 0.0125; } lame.lineTo(0.0085, -0.045); lame.lineTo(0.0085, -0.026);
+    k.add(new THREE.Mesh(new THREE.ExtrudeGeometry(lame, { ...opt, depth: 0.003, bevelSize: 0.0006, bevelThickness: 0.0006 }), m));
+    const rainure = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.088, 0.0062), acier('#8d7a4c', 0.5)); rainure.position.set(-0.003, -0.08, 0.0016); k.add(rainure);
+    k.position.y = -0.062; const pivot = new THREE.Group(); pivot.add(k); pivot.rotation.z = angle; return pivot;
+  };
+  const anneau = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.0032, 14, 64), acier('#d4d8dc', 0.22)); g.add(anneau);
+  const a = cle('#d9b25c', 0.42, [1, 0.3, 0.8, 0.1, 0.6]); a.position.z = 0.004; g.add(a);
+  const b = cle('#c9ced3', -0.16, [0.2, 0.9, 0.4, 1, 0.3]); b.position.z = -0.006; g.add(b);
+  const f = new THREE.Shape(); f.moveTo(-0.021, 0.004); f.lineTo(0.021, 0.004); f.lineTo(0.024, -0.062); f.quadraticCurveTo(0, -0.076, -0.024, -0.062); f.closePath();
+  const o = new THREE.Path(); o.absarc(0, -0.008, 0.005, 0, Math.PI * 2); f.holes.push(o);
+  const porte = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 0.004, bevelEnabled: true, bevelSize: 0.0016, bevelThickness: 0.0012, bevelSegments: 3 }), new THREE.MeshStandardMaterial({ color: '#b3271f', roughness: 0.4 })); porte.position.y = -0.04; const pp = new THREE.Group(); pp.add(porte); pp.rotation.z = -0.82; pp.position.z = 0.006; g.add(pp);
+  return g;
+}
+const APPLIS = { lieux: [cles, [-0.24, 0.42, 0]], navigateur: [() => colis(0.42, 0.34, 0.36), [0.34, -0.66, 0]], mail: [enveloppe, [-0.16, 0.42, 0.1]], ia: [() => modele('processeur', 3), [0.72, -0.12, 0.5]] };
+const POSES = { boitier: [0.06, -0.62, 0], carteMere: [-0.28, 0.42, 0.04], processeur: [-0.5, 0.5, 0.1], ventirad: [-0.02, 0.62, 0], memoire: [0.5, 0.35, 1.2], carteGraphique: [-1.02, 0.42, 0.06], alimentation: [0.42, 0.62, 0], ventilateurs: [0.05, 0.5, 0], tour: [0.05, -0.55, 0], palette: [0.35, 0.5, 0] };
+window.rendre = (nom, taille = [480, 360]) => {
+  const [type, niv] = nom.split('-');
+  const scene = new THREE.Scene(); scene.environment = photo; scene.environmentIntensity = 0.95;
+  const soleil = new THREE.DirectionalLight('#fff4e4', 2.7); soleil.position.set(1.4, 2.6, 2.4); scene.add(soleil);
+  const contre = new THREE.DirectionalLight('#9fc4ff', 1.6); contre.position.set(-2, 1.2, -1.6); scene.add(contre);
+  let o;
+  if (type === 'appli') { o = APPLIS[niv][0](); o.rotation.set(...APPLIS[niv][1]); taille = [256, 256]; }
+  else if (type === 'packtour') { o = tourComplete(CONFIG.packsTour.find((p) => p.id === niv)); o.rotation.set(0.05, -0.42, 0); }
+  else if (type === 'pack') { o = assembler(CONFIG.packs.find((p) => p.id === niv).pieces); o.rotation.set(0.1, -0.5, 0); }
+  else { o = modele(type, +niv); const [x, y, z] = POSES[type]; o.rotation.set(x, y, z); }
+  const pivot = new THREE.Group(); pivot.add(o); scene.add(pivot); pivot.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(pivot, true); const c = b.getCenter(new THREE.Vector3()); const t = b.getSize(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(22, taille[0] / taille[1], 0.01, 50);
+  const d = Math.max(t.y / 2 / Math.tan(11 * Math.PI / 180), t.x / 2 / Math.tan(11 * Math.PI / 180) / cam.aspect) * 1.13 + t.z / 2;
+  cam.position.set(c.x, c.y, c.z + d); cam.lookAt(c); cam.updateProjectionMatrix();
+  rendu.setSize(taille[0], taille[1], false);
+  rendu.render(scene, cam);
+  return rendu.domElement.toDataURL('image/webp', 0.86);
+};
+window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`)];
+gestionnaire.onLoad = () => setTimeout(() => { window.pret = true; }, 100);
+</script>

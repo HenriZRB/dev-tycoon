@@ -107,6 +107,8 @@ export class Ciel {
     scene.fog = new Fog(0xffffff, 40, 260);
 
     this.direction = new Vector3();
+    // Couleur moyenne du ciel, pour la lumière cuite
+    this.radiance = new Color();
     this.etat = { zenith: new Color(), horizon: new Color(), direct: new Color(), haut: new Color(), bas: new Color(), force: 1, ambiance: 1 };
     this.porteeOmbre = 0;
   }
@@ -142,7 +144,12 @@ export class Ciel {
 
     this.ambiant.color.copy(etat.haut);
     this.ambiant.groundColor.copy(etat.bas);
-    this.ambiant.intensity = etat.ambiance * MathUtils.lerp(1.5, 0.95, interieur);
+    // À l'intérieur, les objets sont éclairés par la photo des reflets.
+    this.ambiant.intensity = etat.ambiance * MathUtils.lerp(1.2, 0.12, interieur);
+    this.radiance.copy(etat.haut).lerp(etat.horizon, 0.3).multiplyScalar(etat.ambiance * 0.85);
+    this.radiance.r += etat.direct.r * etat.force * 0.05;
+    this.radiance.g += etat.direct.g * etat.force * 0.05;
+    this.radiance.b += etat.direct.b * etat.force * 0.05;
 
     this.scene.fog.color.copy(etat.horizon).lerp(etat.zenith, 0.25);
     this.#ombre(position, interieur);

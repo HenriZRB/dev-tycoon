@@ -36,16 +36,16 @@ export const CONFIG = {
       nom: 'Carte mère',
       modeles: [
         { nom: 'Carte mère B6', prix: 119, bonus: 1, watts: 20 },
-        { nom: 'Carte mère Z9', prix: 329, bonus: 1.15, watts: 30 },
+        { nom: 'Carte mère Z9', prix: 329, bonus: 1.1, watts: 30 },
       ],
     },
     processeur: {
       nom: 'Processeur',
       modeles: [
         { nom: 'Processeur C3', prix: 119, bonus: 1, watts: 45 },
-        { nom: 'Processeur C5', prix: 209, bonus: 1.2, watts: 65 },
-        { nom: 'Processeur C7', prix: 379, bonus: 1.45, watts: 105 },
-        { nom: 'Processeur C9', prix: 599, bonus: 1.75, watts: 160 },
+        { nom: 'Processeur C5', prix: 209, bonus: 1.12, watts: 65 },
+        { nom: 'Processeur C7', prix: 379, bonus: 1.25, watts: 105 },
+        { nom: 'Processeur C9', prix: 599, bonus: 1.4, watts: 160 },
       ],
     },
     ventirad: {
@@ -60,22 +60,22 @@ export const CONFIG = {
       nom: 'Mémoire',
       modeles: [
         { nom: '16 Go', prix: 59, bonus: 1, watts: 5 },
-        { nom: '32 Go', prix: 109, bonus: 1.1, watts: 8 },
-        { nom: '64 Go', prix: 219, bonus: 1.22, watts: 10 },
-        { nom: '128 Go', prix: 449, bonus: 1.36, watts: 15 },
+        { nom: '32 Go', prix: 109, bonus: 1.06, watts: 8 },
+        { nom: '64 Go', prix: 219, bonus: 1.12, watts: 10 },
+        { nom: '128 Go', prix: 449, bonus: 1.2, watts: 15 },
       ],
     },
     carteGraphique: {
       nom: 'Carte graphique',
       modeles: [
         { nom: 'GX 50', prix: 299, tf: 10, watts: 115 },
-        { nom: 'GX 60', prix: 449, tf: 16, watts: 160 },
-        { nom: 'GX 70', prix: 679, tf: 27, watts: 220 },
-        { nom: 'GX 80', prix: 1199, tf: 50, watts: 320 },
-        { nom: 'GX 90', prix: 2399, tf: 105, watts: 450 },
-        { nom: 'N100', prix: 9900, tf: 320, watts: 400, pro: true },
-        { nom: 'N200', prix: 27900, tf: 1000, watts: 700, pro: true },
-        { nom: 'N300', prix: 44900, tf: 2200, watts: 1000, pro: true },
+        { nom: 'GX 60', prix: 449, tf: 15, watts: 160 },
+        { nom: 'GX 70', prix: 679, tf: 23, watts: 220 },
+        { nom: 'GX 80', prix: 1199, tf: 36, watts: 320 },
+        { nom: 'GX 90', prix: 2399, tf: 60, watts: 450 },
+        { nom: 'N100', prix: 9900, tf: 140, watts: 400, pro: true },
+        { nom: 'N200', prix: 27900, tf: 320, watts: 700, pro: true },
+        { nom: 'N300', prix: 44900, tf: 500, watts: 1000, pro: true },
       ],
     },
     alimentation: {
@@ -106,9 +106,9 @@ export const CONFIG = {
     palette: {
       nom: 'Palette',
       modeles: [
-        { nom: 'Palette 4 GPU', prix: 3900, gpu: 4, bonus: 2, watts: 300 },
-        { nom: 'Palette 6 GPU', prix: 9900, gpu: 6, bonus: 2.5, watts: 500 },
-        { nom: 'Palette 8 GPU', prix: 24900, gpu: 8, bonus: 3.2, watts: 800 },
+        { nom: 'Palette 4 GPU', prix: 3900, gpu: 4, bonus: 1, watts: 300 },
+        { nom: 'Palette 6 GPU', prix: 9900, gpu: 6, bonus: 1.15, watts: 500 },
+        { nom: 'Palette 8 GPU', prix: 24900, gpu: 8, bonus: 1.3, watts: 800 },
       ],
     },
   },
@@ -125,7 +125,7 @@ export const CONFIG = {
       pieces: { boitier: 0, carteMere: 0, processeur: 0, ventirad: 0, memoire: 0, carteGraphique: 0, alimentation: 0, ventilateurs: 0 },
     },
     {
-      id: 'gaming', nom: 'PC gaming', texte: 'Deux fois plus puissant que le premier.',
+      id: 'gaming', nom: 'PC gaming', texte: 'Plus costaud, parfait en deuxième PC.',
       pieces: { boitier: 0, carteMere: 0, processeur: 1, ventirad: 0, memoire: 1, carteGraphique: 1, alimentation: 0, ventilateurs: 0 },
     },
     {
@@ -139,10 +139,25 @@ export const CONFIG = {
   ],
   // Supplément pour recevoir le PC déjà monté.
   montageInclus: 0.2,
+
+  /* Tours complètes pour les hangars : quatre palettes remplies de la même carte. */
+  packsTour: [
+    { id: 'gx', nom: 'Tour GX 80', texte: '16 cartes de joueur. Parfait pour démarrer un hangar.', tour: 0, palette: 0, carte: 3 },
+    { id: 'n100', nom: 'Tour N100', texte: '16 cartes de data center.', tour: 0, palette: 0, carte: 5 },
+    { id: 'n200', nom: 'Tour N200', texte: '24 cartes sur des palettes de 6.', tour: 1, palette: 1, carte: 6 },
+    { id: 'n300', nom: 'Tour N300', texte: '32 cartes à refroidissement liquide. Le sommet.', tour: 2, palette: 2, carte: 7 },
+  ],
+  // Supplément pour qu'un technicien installe, branche et allume la tour.
+  installation: 0.15,
+  // Quantités proposées pour les cartes et les palettes.
+  quantites: [1, 4, 8, 16],
   // Reprise d'une pièce au bac de recyclage.
   reprise: 0.5,
 
   livraison: { delai: 6 },
+
+  // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
+  secours: { delai: 20, arrondi: 50 },
 
   chaleur: {
     // Température = base + pente × chaleur produite / chaleur évacuée. Au-delà du seuil, la machine ralentit.
@@ -152,18 +167,22 @@ export const CONFIG = {
     ralentiMin: 0.4,
   },
 
-  /* L'IA : euros par seconde et par TF, multipliés par sa version. */
+  /*
+   * L'IA gagne taux × (puissance en TF) ^ exposant, multiplié par sa version.
+   * L'exposant sous 1 garde du rythme : doubler la puissance augmente les gains de 59 %.
+   */
   ia: {
-    tauxParTF: 0.25,
+    taux: 0.7,
+    exposant: 0.67,
     versions: [
       { nom: 'v1', bonus: 1, prix: 0, travail: 0 },
-      { nom: 'v2', bonus: 1.4, prix: 300, travail: 400 },
-      { nom: 'v3', bonus: 1.9, prix: 1500, travail: 2200 },
-      { nom: 'v4', bonus: 2.6, prix: 7000, travail: 12000 },
-      { nom: 'v5', bonus: 3.5, prix: 32000, travail: 70000 },
-      { nom: 'v6', bonus: 4.7, prix: 150000, travail: 400000 },
-      { nom: 'v7', bonus: 6.4, prix: 700000, travail: 2200000 },
-      { nom: 'v8', bonus: 9, prix: 3000000, travail: 12000000 },
+      { nom: 'v2', bonus: 1.25, prix: 300, travail: 900 },
+      { nom: 'v3', bonus: 1.5, prix: 2500, travail: 12000 },
+      { nom: 'v4', bonus: 1.8, prix: 20000, travail: 90000 },
+      { nom: 'v5', bonus: 2.1, prix: 110000, travail: 700000 },
+      { nom: 'v6', bonus: 2.5, prix: 500000, travail: 5000000 },
+      { nom: 'v7', bonus: 3, prix: 2500000, travail: 30000000 },
+      { nom: 'v8', bonus: 3.6, prix: 9000000, travail: 100000000 },
     ],
   },
 
@@ -177,10 +196,10 @@ export const CONFIG = {
     parts: [10, 15, 15, 20, 25, 30, 40, 50],
     heures: [2, 3, 3, 4, 5, 6, 8],
     // Un contrat paie tant de fois ce que l'IA aurait gagné avec la même puissance.
-    margeMin: 2.2,
-    margeMax: 3.6,
-    paieMin: 20,
-    partMax: 90,
+    margeMin: 1.4,
+    margeMax: 2.2,
+    paieMin: 60,
+    partMax: 80,
   },
 
   /* Lieux : emplacements de machines à débloquer et niveaux électriques. */
@@ -198,7 +217,7 @@ export const CONFIG = {
     },
     petitHangar: {
       nom: 'Petit hangar',
-      prix: 15000,
+      prix: 12000,
       machine: 'tour',
       emplacements: [0, 2500, 5000, 9000, 15000, 22000],
       electricite: [

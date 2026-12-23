@@ -1,6 +1,6 @@
 import {
-  BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Path, RepeatWrapping, Shape, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3,
+  AdditiveBlending, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, Path, PlaneGeometry, RepeatWrapping, Shape, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3,
 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { Constructeur } from './constructeur.js';
@@ -121,10 +121,51 @@ function preparerEtiquettes() {
   }
   for (const { nom } of CONFIG.pieces.tour.modeles) e.texte(nom, nom.toUpperCase(), { px: 60, espace: 5, couleur: '#e9eef2' });
   for (const { nom } of CONFIG.pieces.palette.modeles) e.texte(nom, nom, { px: 44, couleur: '#dfe6ec' });
+  for (let i = 1; i <= 4; i += 1) e.texte(`n${i}`, String(i), { px: 60, marge: 6 });
   e.texte('cube', 'CUBE', { px: 70, espace: 14, couleur: '#c9d0d6' });
   e.texte('neura', 'NEURA', { px: 80, espace: 12, couleur: '#3a2f1c' });
   e.texte('vent', 'AIR', { px: 60, espace: 6, couleur: '#d7dce0' });
   e.texte('eau', '27°', { px: 90, couleur: '#e6fbff', graisse: 600 });
+  e.texte('livraison', 'LIVRAISON', { px: 90, espace: 8 });
+  for (const nom of ['CAFÉ DU QUAI', 'LIBRAIRIE', 'FLEURS', 'BOULANGERIE', 'ÉPICERIE', 'BISTROT', 'CAFÉ DES ARTS']) e.texte(nom, nom, { px: 62, espace: 9, graisse: 700 });
+  e.texte('TRAVAUX', 'TRAVAUX', { px: 90, espace: 10 });
+  e.texte('livreur', 'EXPRESS 24', { px: 110, espace: 6, couleur: '#e2583e', italique: true });
+  e.texte('IA FACTORY', 'IA FACTORY', { px: 150, espace: 18 });
+  // Écrans de contrôle : courbes, barres, jauges
+  for (let n = 0; n < 4; n += 1) {
+    e.dessin(`ecran${n}`, 330, 194, (x, l, h, police) => {
+      let k = 77 + n * 991;
+      const r = () => {
+        k = (k * 16807) % 2147483647;
+        return k / 2147483647;
+      };
+      x.fillStyle = '#0a141b';
+      x.fillRect(0, 0, l, h);
+      const teintes = ['#5fe0ff', '#5dffb0', '#ffb35c', '#ff7a6a'];
+      x.fillStyle = teintes[n];
+      x.font = `700 20px ${police}`;
+      x.fillText(['Puissance', 'Température', 'Contrats', 'Réseau'][n], 14, 28);
+      x.strokeStyle = 'rgba(255,255,255,0.13)';
+      for (let i = 0; i < 5; i += 1) x.strokeRect(14, 44 + i * 28, l - 28, 28);
+      if (n % 2 === 0) {
+        x.strokeStyle = teintes[n];
+        x.lineWidth = 4;
+        x.beginPath();
+        let v = 150;
+        for (let i = 0; i <= 24; i += 1) {
+          v = Math.max(54, Math.min(170, v - 3.4 + (r() - 0.5) * 26));
+          x.lineTo(14 + (i * (l - 28)) / 24, v);
+        }
+        x.stroke();
+      } else {
+        for (let i = 0; i < 15; i += 1) {
+          const b = 20 + r() * 100;
+          x.fillStyle = r() > 0.85 ? '#ffb35c' : teintes[n];
+          x.fillRect(18 + i * 20, 184 - b, 13, b);
+        }
+      }
+    });
+  }
   e.dessin('expedition', 380, 250, (x, l, h, police) => {
     x.fillStyle = '#fbfaf6';
     x.fillRect(0, 0, l, h);
@@ -217,8 +258,22 @@ export function preparerObjets(mat) {
   matieres.neon = new MeshBasicMaterial({ map: planche.texture, transparent: true, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   matieres.verreFume = new MeshStandardMaterial({ color: new Color('#0c0f13'), transparent: true, opacity: 0.32, roughness: 0.03, metalness: 0.1, depthWrite: false, vertexColors: true });
   matieres.verreFume.envMapIntensity = 2;
+  const lueur = document.createElement('canvas');
+  lueur.width = 128;
+  lueur.height = 128;
+  const xl = lueur.getContext('2d');
+  // Baisse très douce, pour ne jamais voir le bord du disque.
+  const degrade = xl.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let t = 0; t <= 1; t += 0.1) {
+    const gris = Math.round(255 * (1 - t * t) ** 3.4);
+    degrade.addColorStop(t, `rgb(${gris}, ${gris}, ${gris})`);
+  }
+  degrade.addColorStop(1, '#000000');
+  xl.fillStyle = degrade;
+  xl.fillRect(0, 0, 128, 128);
+  matieres.halo = new MeshBasicMaterial({ map: new CanvasTexture(lueur), vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false });
   matieres.pale = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, side: DoubleSide });
-  for (const nom of ['etiquette', 'neon', 'verreFume']) matieres[nom].userData.sansOmbre = true;
+  for (const nom of ['etiquette', 'neon', 'verreFume', 'halo']) matieres[nom].userData.sansOmbre = true;
   return planche;
 }
 
@@ -797,6 +852,14 @@ export function vitreBoitier(niveau) {
   const c = atelier();
   c.boite('verreFume', 0, 0.016, p / 2 + 0.0015, l - 0.004, h - 0.022, 0.003, libre({ teinte: '#ffffff' }));
   for (const dx of [-0.21, 0.21]) for (const y of [0.04, h - 0.03]) c.cylindre('metal', dx, y, p / 2 + 0.0045, 0.0058, 0.005, libre({ teinte: STYLE_BOITIER[niveau].liseres, rx: Math.PI / 2, segments: 18 }));
+  // Rubans de lumière et halos à l'intérieur du boîtier
+  const teinte = STYLE_BOITIER[niveau].lueur ?? '#dfe9ff';
+  const force = STYLE_BOITIER[niveau].lueur ? 1.15 : 0.12;
+  c.boite('lumineux', 0, h - 0.019, p / 2 - 0.012, l - 0.05, 0.003, 0.004, libre({ teinte, force: 1.6 }));
+  if (STYLE_BOITIER[niveau].lueur) c.boite('lumineux', 0.02, 0.1165, p / 2 - 0.014, l - 0.12, 0.002, 0.003, libre({ teinte, force: 1.6 }));
+  c.forme('halo', new PlaneGeometry(0.46, 0.44), 0.01, 0.29, -p / 2 + 0.0068, { uvMonde: false, teinte, force: 0.75 * force });
+  c.forme('halo', new PlaneGeometry(0.44, 0.24), 0.0, 0.1158, 0.0, { rx: -Math.PI / 2, uvMonde: false, teinte, force: 0.8 * force });
+  c.forme('halo', new PlaneGeometry(0.44, 0.26), 0.0, 0.34, 0.045, { uvMonde: false, teinte, force: 0.22 * force });
   return finir(c);
 }
 
@@ -837,4 +900,4 @@ export function tourner(objet, dt, allure = 1) {
 
 /** Ajoute une fabrique (tours, palettes...). */
 export const declarerModele = (type, fabrique) => { FABRIQUES[type] = fabrique; };
-export { atelier, finir, libre, rotor, contacts, STYLE_BOITIER };
+export { atelier, finir, GX, libre, rotor, contacts, STYLE_BOITIER };
