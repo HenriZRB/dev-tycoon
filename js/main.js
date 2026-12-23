@@ -2,10 +2,11 @@ import { BoxGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMat
 import { CONFIG } from './config.js';
 import { Partie } from './logique/partie.js';
 import { manquantes } from './logique/machines.js';
-import { charger, chargerReglages, enregistrer, enregistrerReglages } from './sauvegarde.js';
+import { charger, chargerReglages, depuisAdresse, enregistrer, enregistrerReglages, versAdresse } from './sauvegarde.js';
 import { Moteur } from './monde/moteur.js';
 import { AMBIANCE, creerMatieres } from './monde/matieres.js';
 import { Constructeur } from './monde/constructeur.js';
+import { echauffer } from './monde/echauffement.js';
 import { construireAppartement } from './monde/appartement.js';
 import { construireVille } from './monde/ville.js';
 import { Ciel } from './monde/ciel.js';
@@ -22,16 +23,20 @@ import { Visibilite } from './monde/visibilite.js';
 import { APPART, ARRIVEES, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
 import { Collisions, Joueur } from './jeu/joueur.js';
 import { Controles } from './jeu/controles.js';
+import { Manette } from './jeu/manette.js';
+import { Veille } from './jeu/veille.js';
 import { Interactions } from './jeu/interactions.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
+import { aideManette } from './ui/icones.js';
+import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
-import { $, creer, euros, heureTexte } from './ui/dom.js';
+import { $, cache, creer, euros, heureTexte, texte } from './ui/dom.js';
 import { client } from './textes.js';
 import { Sons } from './son.js';
 
 const reglages = chargerReglages();
-const partie = new Partie({ etat: charger() ?? undefined });
+const partie = new Partie({ etat: charger() ?? depuisAdresse(location.hash) ?? undefined });
 const sons = new Sons(reglages.muet);
 
 /* Monde */
@@ -108,6 +113,23 @@ const agir = () => {
   if (mode === 'jeu' && choix?.agir) choix.agir();
 };
 
+/** Le doigt touche un endroit précis : ce qui est dessous passe avant ce qui est au centre. */
+const toucher = (x, y) => {
+  if (mode !== 'jeu') return;
+  const { l, h } = moteur.taille;
+  const direction = new Vector3((x / l) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+  const dessous = interactions.choisir(lieu, direction);
+  if (dessous?.agir && !dessous.achat) {
+    dessous.agir();
+    return;
+  }
+  // Le milieu de l'écran vaut le gros bouton, et toucher le colis qu'on porte l'ouvre.
+  const milieu = Math.hypot(x - l / 2, y - h / 2) < 80;
+  const colisTenu = partie.main?.colis && y > h * 0.5 && Math.abs(x - l / 2) < l * 0.3;
+  if ((milieu || colisTenu) && choix?.agir && !choix.achat) choix.agir();
+  else if (dessous?.loin) hud.message('Approche-toi un peu.');
+};
+
 const poser = () => {
   if (mode !== 'jeu') return;
   const { main } = partie;
@@ -122,15 +144,86 @@ const poser = () => {
   sons.jouer('poser');
 };
 
-const controles = new Controles($('jeu'), { surAction: agir, surPoser: poser });
+const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surMode: () => presenterCommandes() });
 controles.sensibilite = reglages.sensibilite;
 
 const hud = creerHud({
+  taille: moteur.taille,
   surSaut: () => { controles.saut = true; },
   surAction: agir,
   surPoser: poser,
   surMenu: () => ouvrirMenu(true),
 });
+
+/* Manette, vibrations et veille de l'écran */
+
+const manette = new Manette({
+  surConnexion: () => {
+    controles.choisir('manette');
+    presenterCommandes();
+    if (mode === 'jeu') hud.message('Manette connectée');
+  },
+  surDeconnexion: () => {
+    if (controles.mode !== 'manette') return;
+    controles.choisir(controles.ecranTactile ? 'tactile' : 'clavier');
+    ouvrirMenu(true, 'La manette est déconnectée.');
+  },
+});
+manette.vibrations = reglages.vibrations;
+sons.surJouer = (nom) => { if (controles.mode !== 'clavier') manette.secouer(nom, controles.mode === 'tactile'); };
+const navigation = new Navigation();
+const veille = new Veille();
+
+/** Écrit partout les bons boutons : ceux de l'appareil que le joueur a en main. */
+function presenterCommandes() {
+  hud.mode(controles.mode, manette.famille);
+  if (controles.mode !== 'manette') {
+    navigation.lacher();
+    return;
+  }
+  const aides = {
+    'accueil-manette': [['croix', 'jouer'], [['stickGauche', 'stickDroit'], 'marcher et regarder'], ['carre', 'agir']],
+    'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter']],
+    'portable-manette': [['croix', 'choisir'], ['rond', 'retour'], [['l1', 'r1'], 'rayons'], ['stickDroit', 'défiler']],
+  };
+  for (const [id, liste] of Object.entries(aides)) $(id).replaceChildren(...aideManette(liste, manette.famille));
+}
+
+/** Les mêmes boutons partout : carré ou R2 agit, croix saute ou valide, rond pose ou revient. */
+function piloter(dt) {
+  if (manette.lire(dt)) {
+    controles.choisir('manette');
+    veille.bouger();
+  }
+  if (controles.mode !== 'manette') return;
+  if (mode === 'jeu') {
+    if (manette.appui('options', 'pave')) ouvrirMenu(true);
+    else if (manette.appui('carre', 'r2')) agir();
+    else if (manette.appui('rond')) poser();
+    if (manette.appui('croix')) controles.saut = true;
+    return;
+  }
+  const ecran = {
+    accueil: () => [$('accueil'), 'accueil', () => $('jouer'), () => {}],
+    menu: () => [$('menu'), 'menu', () => $('menu-reprendre'), () => ouvrirMenu(false)],
+    ordi: () => (portable.ouvert ? [$('portable'), portable.page, portable.depart, () => portable.reculer()] : null),
+  }[mode]();
+  if (!ecran) return;
+  const [racine, page, depart, reculer] = ecran;
+  navigation.tenir(racine, page, depart);
+  if (manette.direction) navigation.bouger(racine, manette.direction);
+  else if (manette.appui('croix')) navigation.activer(racine);
+  else if (manette.appui('rond')) reculer();
+  else if (manette.appui('options')) {
+    if (mode === 'ordi') quitterOrdi();
+    else if (mode === 'menu') ouvrirMenu(false);
+    else navigation.activer(racine);
+  } else if (mode === 'ordi') {
+    if (manette.appui('l1', 'r1')) navigation.tourner(racine, manette.appui('l1') ? -1 : 1, 1);
+    else if (manette.appui('l2', 'r2')) navigation.tourner(racine, manette.appui('l2') ? -1 : 1, 0);
+    if (manette.regard.y) racine.querySelector('.fenetre')?.scrollBy(0, manette.regard.y * dt * 1500);
+  }
+}
 
 /** Point libre au sol devant le joueur. */
 function devant(distance) {
@@ -310,6 +403,7 @@ function quitterOrdi() {
   mode = 'jeu';
   zoom.actif = false;
   document.body.dataset.ecran = 'jeu';
+  navigation.lacher();
   controles.activer(true);
 }
 
@@ -376,10 +470,11 @@ partie.sur('nouvelle-partie', () => {
 
 /* Menu et accueil */
 
-function ouvrirMenu(oui) {
+/** note : une phrase à afficher sous le titre, par exemple si la manette s'est éteinte. */
+function ouvrirMenu(oui, note = '') {
   if (oui && mode !== 'jeu') return;
-  // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
   if (oui) {
+    // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
     $('menu-lieux').replaceChildren(...Object.keys(ARRIVEES).filter((id) => partie.etat.lieux[id].achete).map((id) => creer('button', {
       type: 'button',
       texte: id === 'appart' ? 'Rentrer à l’appart' : `Aller au ${CONFIG.lieux[id].nom.toLowerCase()}`,
@@ -388,6 +483,12 @@ function ouvrirMenu(oui) {
         voyager(id);
       },
     })));
+    texte($('menu-note'), note);
+    cache($('menu-note'), !note);
+    cache($('menu-vibrations'), !(manette.branchee || (controles.ecranTactile && navigator.vibrate)));
+    libellePlein();
+  } else {
+    navigation.lacher();
   }
   mode = oui ? 'menu' : 'jeu';
   $('menu').hidden = !oui;
@@ -403,6 +504,41 @@ $('menu-son').addEventListener('click', () => {
   enregistrerReglages(reglages);
   libelleSon();
 });
+const libelleVibrations = () => { $('menu-vibrations').textContent = reglages.vibrations ? 'Vibrations activées' : 'Vibrations coupées'; };
+libelleVibrations();
+$('menu-vibrations').addEventListener('click', () => {
+  reglages.vibrations = !reglages.vibrations;
+  manette.vibrations = reglages.vibrations;
+  enregistrerReglages(reglages);
+  libelleVibrations();
+  manette.secouer('fit', controles.mode === 'tactile');
+});
+
+/*
+ * Plein écran. Safari sur iPhone ne le permet qu'aux jeux posés sur l'écran d'accueil :
+ * on explique comment faire, et la partie en cours part dans l'adresse pour ne pas être perdue.
+ */
+const toutEcran = document.documentElement.requestFullscreen ?? document.documentElement.webkitRequestFullscreen;
+const estPlein = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+const surAccueil = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+function libellePlein() {
+  const bouton = $('menu-plein');
+  cache(bouton, surAccueil || !(toutEcran || controles.ecranTactile));
+  bouton.textContent = estPlein() ? 'Quitter le plein écran' : 'Plein écran';
+  cache($('menu-plein-aide'), true);
+}
+$('menu-plein').addEventListener('click', () => {
+  if (!toutEcran) {
+    sauver();
+    history.replaceState(null, '', versAdresse(partie.etat));
+    cache($('menu-plein-aide'), false);
+    return;
+  }
+  const fait = estPlein() ? (document.exitFullscreen ?? document.webkitExitFullscreen).call(document) : toutEcran.call(document.documentElement, { navigationUI: 'hide' });
+  fait?.catch?.(() => {});
+  ouvrirMenu(false);
+});
+
 $('menu-vitesse').value = String(reglages.sensibilite);
 $('menu-vitesse').addEventListener('input', (e) => {
   reglages.sensibilite = Number(e.target.value);
@@ -464,13 +600,19 @@ function pointDeVue(ici) {
 function image(maintenant) {
   requestAnimationFrame(image);
   // Écrans tactiles à 120 images par seconde : une sur deux suffit, et le téléphone chauffe moins.
-  if (controles.tactile && maintenant - dernier < 10) return;
+  if (controles.ecranTactile && maintenant - dernier < 10) return;
+  if (chaud) animer(maintenant);
+}
+
+function animer(maintenant) {
   const brut = Math.max(0, maintenant - dernier) / 1000;
   dernier = maintenant;
   const dt = Math.min(brut, 0.05);
   if (mode !== 'accueil') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax));
   AMBIANCE.uTemps.value += dt;
 
+  piloter(dt);
+  veille.avancer(brut, mode !== 'accueil');
   bouger(dt);
   const { position } = joueur;
   lieu = lieuDe(position);
@@ -494,8 +636,8 @@ function image(maintenant) {
   // L'œil s'habitue : on ouvre un peu plus en intérieur.
   moteur.rendu.toneMappingExposure = MathUtils.lerp(1.05, 1.3, interieurLisse);
   // Le laptop couvre tout l'écran : rien à dessiner derrière. Pareil le temps de mesurer la cadence.
-  const repos = portable.ouvert || (!aChauffer && moteur.cadence === null);
-  if (!repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main] });
+  const repos = portable.ouvert || (pret && moteur.cadence === null);
+  if (!repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
 
   visibilite.avancer(camera, abri, porte.angle < -0.01);
 
@@ -545,16 +687,11 @@ function image(maintenant) {
   }
   moteur.mainVisible = portables.tient && mode === 'jeu';
   moteur.dessiner();
-  if (aChauffer && scene.environment && document.body.classList.contains('pret')) {
-    aChauffer = false;
-    echauffer();
-  } else if (mode !== 'accueil') {
-    moteur.surveiller(brut);
-  }
+  if (mode !== 'accueil') moteur.surveiller(brut);
 }
 
 function bouger(dt) {
-  const commandes = controles.lire();
+  const commandes = controles.lire(dt, manette, choix?.ok ? 0.68 : 1);
   if (mode !== 'jeu') {
     joueur.avancer(dt, {});
     return;
@@ -603,8 +740,26 @@ function ronronner() {
 
 /* Démarrage */
 
-gestionnaire.onProgress = (_, fait, total) => { $('charge').style.width = `${Math.round((fait / total) * 100)}%`; };
-gestionnaire.onLoad = () => {
+/** chaud : la carte graphique est prête. pret : la première image est faite, on peut jouer. */
+let chaud = false;
+let pret = false;
+const avancement = (part) => { $('charge').style.width = `${Math.round(part * 100)}%`; };
+gestionnaire.onProgress = (_, fait, total) => avancement((fait / total) * 0.6);
+gestionnaire.onLoad = async () => {
+  gestionnaire.onLoad = null;
+  const point = new BoxGeometry(0.01, 0.01, 0.01);
+  point.setAttribute('color', point.attributes.normal.clone());
+  const echantillons = [...Object.values(matieres), invisible, new MeshStandardMaterial()].map((m) => new Mesh(point, m));
+  try {
+    await echauffer({ moteur, scene, reflets, echantillons: [...echantillons, ...tours.echantillons(point)], avancer: (t) => avancement(0.6 + t * 0.4) });
+    moteur.ombrer();
+  } catch (e) {
+    console.warn(`Préparation incomplète : ${e.message}`);
+  }
+  chaud = true;
+  dernier = performance.now();
+  animer(dernier);
+  pret = true;
   document.body.classList.add('pret');
   $('jouer').disabled = false;
   $('jouer').firstElementChild.textContent = partie.etat.temps > 1 ? 'Continuer' : 'Jouer';
@@ -620,31 +775,27 @@ mobilier.chargerBureau().then(() => {
   hangars.repeindre();
 }, () => {});
 
-/** Prépare d'avance tous les programmes de la carte graphique : pas d'à-coup en découvrant un lieu. */
-function echauffer() {
-  const groupe = new Group();
-  const point = new BoxGeometry(0.01, 0.01, 0.01);
-  for (const m of [...Object.values(matieres), invisible, new MeshStandardMaterial()]) groupe.add(new Mesh(point, m));
-  groupe.add(...tours.echantillons(point));
-  groupe.visible = false;
-  scene.add(groupe);
-  // Une fois pour l'écran, une fois pour la photo des reflets (qui se prend sans reflets).
-  const { rendu } = moteur;
-  const { environment } = scene;
-  rendu.compile(scene, camera);
-  rendu.setRenderTarget(reflets.cible);
-  scene.environment = null;
-  rendu.compile(scene, camera);
-  scene.environment = environment;
-  rendu.setRenderTarget(null);
-  groupe.removeFromParent();
-}
-let aChauffer = true;
+/* Si le téléphone reprend la carte graphique, on sauve, puis on redessine tout ou on recharge la page. */
+moteur.surPerte = () => {
+  sauverEnJeu();
+  const verifier = () => {
+    if (!moteur.perdu) return;
+    if (document.hidden) document.addEventListener('visibilitychange', () => setTimeout(verifier, 3000), { once: true });
+    else location.reload();
+  };
+  setTimeout(verifier, 3000);
+};
+moteur.surRetour = () => { reflets.heure = -10; };
+
 $('jouer').addEventListener('click', () => {
   mode = 'jeu';
   document.body.dataset.ecran = 'jeu';
   $('accueil').hidden = true;
   controles.activer(true);
-  if (!controles.tactile) $('jeu').requestPointerLock?.()?.catch?.(() => {});
+  navigation.lacher();
+  if (controles.mode === 'clavier') $('jeu').requestPointerLock?.()?.catch?.(() => {});
+  // Safari n'autorise le son qu'après un doigt sur l'écran : un bouton de manette ne compte pas.
+  setTimeout(() => { if (controles.mode === 'manette' && !sons.pret && !reglages.muet) hud.message('Touche l’écran une fois pour avoir le son.'); }, 1500);
 });
+presenterCommandes();
 requestAnimationFrame(image);

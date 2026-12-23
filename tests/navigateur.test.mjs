@@ -45,7 +45,7 @@ after(async () => {
 });
 
 /** Ouvre le jeu, avec une horloge que le test fait avancer lui-même. */
-async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, jouer = true, contexte = null } = {}) {
+async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sauvegarde = null, jouer = true, contexte = null, url = adresse, avant = null } = {}) {
   const ctx = contexte ?? await navigateur.newContext({ viewport: { width: l, height: h }, hasTouch: tactile, isMobile: tactile, locale: 'fr-FR' });
   const page = await ctx.newPage();
   const journal = [];
@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, j
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -75,8 +75,19 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, j
       sessionStorage.setItem('pose', '1');
     }
   }, sauvegarde === null || typeof sauvegarde === 'string' ? sauvegarde : JSON.stringify(sauvegarde));
-  await page.goto(adresse);
+  // Une DualSense simulée, telle que Safari la présente.
+  if (manette) {
+    await page.addInitScript(() => {
+      const pad = { id: 'DualSense Wireless Controller Extended Gamepad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), secousses: 0 };
+      pad.vibrationActuator = { playEffect: () => { pad.secousses += 1; return Promise.resolve('complete'); } };
+      Object.assign(window, { pad, padBranche: true });
+      navigator.getGamepads = () => [window.padBranche ? pad : null, null, null, null];
+    });
+  }
+  if (avant) await page.addInitScript(avant);
+  await page.goto(url);
   await page.waitForFunction(() => document.body.classList.contains('pret') && globalThis.jeu, null, { timeout: 90000, polling: 100 });
+  const BOUTONS = ['croix', 'rond', 'carre', 'triangle', 'l1', 'r1', 'l2', 'r2', 'creer', 'options', 'l3', 'r3', 'haut', 'bas', 'gauche', 'droite'];
   const o = {
     ctx, page, journal,
     avancer: (s) => page.evaluate((x) => window.avancer(x), s),
@@ -90,16 +101,32 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, j
       window.avancer(0.03);
       return globalThis.jeu.choix ? { texte: globalThis.jeu.choix.texte, ok: globalThis.jeu.choix.ok, agir: Boolean(globalThis.jeu.choix.agir) } : null;
     }, p),
+    /** Un appui sur un bouton de la manette. */
+    bouton: (nom) => page.evaluate((i) => {
+      window.pad.buttons[i] = { pressed: true, value: 1 };
+      window.avancer(0.03);
+      window.pad.buttons[i] = { pressed: false, value: 0 };
+      window.avancer(0.03);
+    }, BOUTONS.indexOf(nom)),
+    /** Texte du bouton choisi à la manette. */
+    choisi: () => page.evaluate(() => document.querySelector('.choisi')?.textContent.trim()),
+    /** Où se trouve ce point du monde sur l'écran ? */
+    ecran: (p) => page.evaluate((q) => {
+      const v = globalThis.jeu.joueur.yeux.clone().set(q.x, q.y, q.z).project(globalThis.jeu.camera);
+      return [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight];
+    }, p),
     agir: async () => {
-      await page.keyboard.press('KeyE');
+      if (manette) await o.bouton('carre');
+      else await page.keyboard.press('KeyE');
       await o.avancer(1.4);
       // Quelques actions s'enchaînent avec un petit délai réel.
       await page.waitForTimeout(320);
       await o.avancer(0.2);
     },
-    /** Marche pour de vrai, touche Z enfoncée, jusqu'à la distance voulue. */
+    /** Marche pour de vrai, touche Z ou stick en avant, jusqu'à la distance voulue. */
     aller: async (x, z, distance = 0.25) => {
-      await page.keyboard.down('KeyW');
+      if (manette) await page.evaluate(() => { window.pad.axes[1] = -1; });
+      else await page.keyboard.down('KeyW');
       const fin = await page.evaluate(([cx, cz, d]) => {
         const { joueur } = globalThis.jeu;
         for (let i = 0; i < 700 && Math.hypot(cx - joueur.position.x, cz - joueur.position.z) > d; i += 1) {
@@ -108,7 +135,8 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, j
         }
         return Math.hypot(cx - joueur.position.x, cz - joueur.position.z);
       }, [x, z, distance]);
-      await page.keyboard.up('KeyW');
+      if (manette) await page.evaluate(() => { window.pad.axes[1] = 0; });
+      else await page.keyboard.up('KeyW');
       await o.avancer(0.3);
       return fin;
     },
@@ -136,7 +164,9 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, sauvegarde = null, j
     },
   };
   if (jouer) {
-    await page.click('#jouer');
+    if (manette) await o.bouton('croix');
+    else if (tactile) await page.tap('#jouer');
+    else await page.click('#jouer');
     await o.avancer(0.2);
   }
   return o;
@@ -170,6 +200,90 @@ test('du laptop au premier PC allumé, en suivant les consignes', async () => {
   await j.page.waitForFunction(() => document.body.classList.contains('pret') && globalThis.jeu, null, { timeout: 90000, polling: 100 });
   assert.equal(await j.page.textContent('#jouer'), 'Continuer');
   assert.deepEqual(JSON.parse(await j.lire(() => JSON.stringify(jeu.partie.etat))), JSON.parse(avant));
+  await j.ctx.close();
+});
+
+test('toute l’installation à la manette, sans clavier ni écran tactile', async () => {
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, manette: true });
+  assert.equal(await j.lire(() => jeu.mode), 'jeu', 'croix lance la partie');
+  assert.equal(await j.lire(() => document.body.dataset.mode), 'manette');
+  await j.bouton('croix');
+  assert.ok(await j.lire(() => jeu.joueur.position.y > 3.2), 'croix fait sauter');
+  await j.avancer(1);
+
+  // Laptop : Navigateur, puis le premier pack.
+  await j.aller(-0.35, -8.6);
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.avancer(0.1);
+  assert.equal(await j.choisi(), 'Navigateur');
+  await j.bouton('droite');
+  assert.equal(await j.choisi(), 'Mail');
+  await j.bouton('gauche');
+  await j.bouton('croix');
+  await j.avancer(0.1);
+  await j.bouton('r1');
+  await j.avancer(0.1);
+  assert.equal(await j.lire(() => document.querySelector('.rayons .actif').textContent), 'Cartes graphiques', 'R1 change de rayon');
+  await j.bouton('l1');
+  await j.avancer(0.1);
+  assert.match(await j.choisi(), /^En pièces/);
+  await j.bouton('croix');
+  assert.equal(await j.lire(() => jeu.partie.etat.enRoute.length), 1, 'commande passée');
+  await j.avancer(CONFIG.livraison.delai + 1);
+  await j.suivre(/Ton IA gagne|mail/);
+  assert.ok(await j.lire(() => jeu.partie.revenu() > 0));
+  assert.ok(await j.lire(() => window.pad.secousses > 8), 'la manette vibre à chaque pièce posée');
+
+  await j.bouton('options');
+  assert.equal(await j.lire(() => jeu.mode), 'menu');
+  await j.bouton('rond');
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+  await j.lire(() => { window.padBranche = false; });
+  await j.avancer(0.1);
+  assert.equal(await j.lire(() => jeu.mode), 'menu', 'une manette éteinte met en pause');
+  assert.match(await j.page.textContent('#menu-note'), /déconnectée/);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('au doigt, on touche directement les objets', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: 0.4, y: 3.2, z: -8.8, cap: 0, tangage: 0 } });
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  const toucher = async (p) => {
+    await j.page.touchscreen.tap(...await j.ecran(p));
+    await j.avancer(1);
+    await j.page.waitForTimeout(320);
+    await j.avancer(0.2);
+  };
+  const placer = async (x, z, vers) => {
+    await j.page.evaluate(([a, b]) => jeu.joueur.placer({ x: a, y: 3.2, z: b }), [x, z]);
+    await j.avancer(0.2);
+    await j.viser(vers);
+  };
+  const laptop = { x: -0.35, y: 4.1, z: -7.72 };
+  await placer(1.9, -11, { x: 0.3, y: 4.2, z: -7.7 });
+  await toucher(laptop);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu', 'trop loin pour le laptop');
+  assert.match(await j.page.textContent('#messages'), /Approche-toi/);
+  await placer(0.4, -8.8, { x: 0.1, y: 4.3, z: -7.7 });
+  await toucher(laptop);
+  assert.equal(await j.lire(() => jeu.mode), 'ordi');
+  await j.page.tap('.appli-navigateur');
+  await j.page.tap('[data-pack="debutant"]');
+  await j.avancer(CONFIG.livraison.delai + 1);
+  await placer(1.6, -12.2, { x: 3.4, y: 4.2, z: -11.9 });
+  await toucher({ x: 3.4, y: 4.3, z: -12.5 });
+  await placer(2.7, -12.3, { x: 4.4, y: 3.8, z: -12.1 });
+  await toucher({ x: 4.35, y: 3.45, z: -12.45 });
+  assert.ok(await j.lire(() => jeu.partie.main?.colis), 'colis en main');
+  await placer(0.9, -10.6, { x: 0.6, y: 3.9, z: -12.6 });
+  await j.page.touchscreen.tap(215, 690);
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.partie.etat.pieces.length), CONFIG.montage.length, 'colis ouvert');
+  assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });
 
@@ -246,10 +360,31 @@ test('une sauvegarde abîmée laisse jouer, une nouvelle partie demande confirma
   await j.ctx.close();
 });
 
+test('sur iPhone, la partie suit le jeu jusqu’à l’écran d’accueil', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 4321 });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  // Comme dans Safari sur iPhone : pas de plein écran pour une page.
+  const avant = () => { for (const nom of ['requestFullscreen', 'webkitRequestFullscreen']) delete Element.prototype[nom]; };
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat, avant });
+  await j.page.tap('#bouton-menu');
+  await j.page.tap('#menu-plein');
+  assert.ok(await j.page.isVisible('#menu-plein-aide'), 'la marche à suivre s’affiche');
+  const url = j.page.url();
+  assert.match(url, /#partie=/);
+  await j.ctx.close();
+  // Un stockage tout neuf, comme celui de l'icône : la partie arrive par l'adresse.
+  const k = await ouvrir({ l: 390, h: 844, tactile: true, url, avant });
+  assert.ok(await k.lire(() => jeu.partie.etat.argent) >= 4321);
+  assert.equal(await k.lire(() => jeu.partie.etat.lieux.appart.emplacements[0].machine.marche), true);
+  assert.deepEqual(k.journal, []);
+  await k.ctx.close();
+});
+
 test('tout tient à l’écran, du petit téléphone au grand moniteur', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 1234567, main: { type: 'boitier', niveau: 0, qte: 1 }, joueur: { x: -0.28, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 } });
-  for (const [l, h, tactile] of [[360, 640, true], [390, 844, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) {
+  for (const [l, h, tactile] of [[360, 640, true], [375, 553, true], [390, 844, true], [667, 320, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) {
     const j = await ouvrir({ l, h, tactile, sauvegarde: etat });
     await j.avancer(0.5);
     const nom = `${l}x${h}`;

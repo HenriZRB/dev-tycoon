@@ -32,6 +32,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   const corps = $('portable-corps');
   const titre = $('portable-titre');
   let appli = 'accueil';
+  let precedente = null;
   let categorie = 'packs';
   // Partie data center de la boutique
   let rayon = 'pc';
@@ -312,6 +313,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   const ECRANS = { accueil: [accueil, 'Bureau'], navigateur: [boutique, 'Navigateur'], mail: [mail, 'Mail'], ia: [monIA, 'Mon IA'], lieux: [lieux, 'Déménager'] };
 
   function ouvrir(nom) {
+    if (nom !== appli) precedente = appli;
     const defile = nom === appli ? corps.firstElementChild?.scrollTop ?? 0 : 0;
     appli = nom;
     vivant = [];
@@ -331,6 +333,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       racine.hidden = false;
       // Sur la borne d'un hangar, la boutique s'ouvre au bon rayon.
       rayon = lieu() === 'appart' ? 'pc' : 'tour';
+      precedente = null;
+      appli = 'accueil';
       ouvrir(nom);
     },
     fermer() {
@@ -339,6 +343,17 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     },
     get ouvert() {
       return !racine.hidden;
+    },
+    /** Ce qui est affiché : change quand le contenu de la page change. */
+    get page() {
+      return [appli, rayon, categorie, categorieTour].join('/');
+    },
+    /** Premier bouton à proposer sur cette page, à la manette. */
+    depart: () => corps.querySelector(appli === 'accueil' ? `.appli-${precedente ?? 'navigateur'}` : '.achat') ?? corps.querySelector('.lien, .onglets .actif') ?? $('portable-retour'),
+    /** Un cran en arrière : l'application, puis le laptop. */
+    reculer() {
+      if (appli === 'accueil') surFermer();
+      else ouvrir('accueil');
     },
     rendre() {
       if (racine.hidden) return;

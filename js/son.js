@@ -17,6 +17,11 @@ export class Sons {
     });
   }
 
+  /** Le navigateur laisse-t-il sortir du son ? Il faut parfois toucher l'écran une fois. */
+  get pret() {
+    return this.contexte?.state === 'running';
+  }
+
   #demarrer() {
     if (this.contexte) {
       if (this.contexte.state !== 'running' && !document.hidden) this.contexte.resume().catch(() => {});
@@ -144,6 +149,8 @@ export class Sons {
   }
 
   jouer(nom) {
+    // Les vibrations suivent les sons, même quand le son est coupé.
+    this.surJouer?.(nom);
     if (!this.contexte || this.muet || this.contexte.state !== 'running') return;
     this[`_${nom}`]?.();
   }

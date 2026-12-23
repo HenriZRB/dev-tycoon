@@ -87,20 +87,24 @@ export class Portables3D {
     camera.add(this.main);
     this.arrivee = 0;
 
-    // Halo au sol sous chaque pièce
+    // Sous chaque pièce : une ombre douce et un cercle fin, comme le repère de la consigne.
     const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 128;
+    c.width = 256;
+    c.height = 256;
     const x = c.getContext('2d');
-    const d = x.createRadialGradient(64, 64, 10, 64, 64, 62);
-    d.addColorStop(0, 'rgba(255,255,255,0.0)');
-    d.addColorStop(0.72, 'rgba(255,255,255,0.12)');
-    d.addColorStop(0.86, 'rgba(255,255,255,0.75)');
-    d.addColorStop(1, 'rgba(255,255,255,0)');
+    const d = x.createRadialGradient(128, 128, 0, 128, 128, 96);
+    d.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+    d.addColorStop(1, 'rgba(0, 0, 0, 0)');
     x.fillStyle = d;
-    x.fillRect(0, 0, 128, 128);
-    this.halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false });
-    this.plan = new PlaneGeometry(0.42, 0.42);
+    x.fillRect(0, 0, 256, 256);
+    x.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    x.lineWidth = 3;
+    x.beginPath();
+    x.arc(128, 128, 120, 0, 7);
+    x.stroke();
+    this.halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false });
+    this.halo.map.anisotropy = 8;
+    this.plan = new PlaneGeometry(0.36, 0.36);
     this.plan.rotateX(-Math.PI / 2);
 
     partie.sur('colis', ({ colis }) => this.#ajouter(`c${colis.id}`, colis, true));

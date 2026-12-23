@@ -1,30 +1,41 @@
 /**
- * Commandes : clavier et souris, ou deux pouces sur un écran tactile.
- * Moitié gauche : manche virtuel. Le reste de l'écran : regarder autour de soi.
- * Le dernier appareil utilisé décide de l'affichage (boutons tactiles ou touches du clavier).
+ * Commandes : deux pouces sur un écran tactile, une manette, ou clavier et souris.
+ * Au doigt, la partie gauche de l'écran est un manche virtuel, le reste sert à regarder autour de soi.
+ * Le dernier appareil utilisé décide de l'affichage : boutons tactiles, symboles de manette ou touches du clavier.
  */
+const ZONE_MANCHE = 0.42;
+const RAYON_MANCHE = 52;
+/** Vitesse du regard à la manette, en radians par seconde, stick à fond. */
+const REGARD = { cap: 2.7, elan: 1.5, tangage: 1.75 };
+
 export class Controles {
-  constructor(surface, { surAction, surPoser, surMode, surMenu }) {
+  constructor(surface, { surAction, surTouche, surPoser, surMode }) {
     this.surface = surface;
     this.surAction = surAction;
+    this.surTouche = surTouche;
     this.surPoser = surPoser;
     this.surMode = surMode;
-    this.surMenu = surMenu;
     this.touches = new Set();
     this.dCap = 0;
     this.dTangage = 0;
     this.saut = false;
+    this.courir = false;
+    this.elan = 0;
     this.manche = { id: null, x: 0, y: 0, vx: 0, vy: 0 };
-    this.vue = { id: null, x: 0, y: 0, depart: 0, bouge: 0 };
+    this.vue = { id: null, x: 0, y: 0 };
     this.actif = false;
     this.sensibilite = 1;
-    this.tactile = matchMedia('(pointer: coarse)').matches;
+    /** L'appareil est un téléphone ou une tablette, même si on y joue à la manette. */
+    this.ecranTactile = matchMedia('(pointer: coarse)').matches;
+    this.mode = this.ecranTactile ? 'tactile' : 'clavier';
     this.base = document.getElementById('manche');
     this.pouce = document.getElementById('manche-pouce');
     this.#clavier();
     this.#souris();
     this.#doigts();
-    document.body.dataset.mode = this.tactile ? 'tactile' : 'clavier';
+    document.body.dataset.mode = this.mode;
+    addEventListener('pointerdown', (e) => this.choisir(e.pointerType === 'mouse' ? 'clavier' : 'tactile'), { capture: true, passive: true });
+    addEventListener('keydown', () => this.choisir('clavier'), { capture: true, passive: true });
   }
 
   activer(oui) {
@@ -33,21 +44,22 @@ export class Controles {
       this.touches.clear();
       this.#lacherManche();
       this.vue.id = null;
+      this.courir = false;
       if (document.pointerLockElement) document.exitPointerLock();
     }
   }
 
-  #mode(tactile) {
-    if (tactile === this.tactile) return;
-    this.tactile = tactile;
-    document.body.dataset.mode = tactile ? 'tactile' : 'clavier';
-    this.surMode?.(tactile);
+  /** mode : 'tactile', 'manette' ou 'clavier'. */
+  choisir(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    document.body.dataset.mode = mode;
+    this.surMode?.(mode);
   }
 
   #clavier() {
     addEventListener('keydown', (e) => {
       if (!this.actif) return;
-      this.#mode(false);
       if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) this.saut = true;
@@ -64,7 +76,6 @@ export class Controles {
   #souris() {
     this.surface.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'mouse' || !this.actif) return;
-      this.#mode(false);
       if (document.pointerLockElement === this.surface) {
         if (e.button === 0) this.surAction();
         return;
@@ -92,29 +103,28 @@ export class Controles {
     const s = this.surface;
     s.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !this.actif) return;
-      this.#mode(true);
       e.preventDefault();
-      if (e.clientX < innerWidth * 0.42 && this.manche.id === null) {
-        this.manche.id = e.pointerId;
-        this.manche.x = Math.max(70, e.clientX);
-        this.manche.y = Math.min(innerHeight - 70, e.clientY);
+      const depart = { id: e.pointerId, x0: e.clientX, y0: e.clientY, debut: performance.now(), bouge: 0 };
+      if (e.clientX < innerWidth * ZONE_MANCHE && this.manche.id === null) {
+        // L'anneau reste entier à l'écran, mais le mouvement se compte depuis le doigt.
+        Object.assign(this.manche, depart, { x: Math.max(66, e.clientX), y: Math.min(innerHeight - 66, e.clientY) });
         this.#dessinerManche(0, 0, true);
       } else if (this.vue.id === null) {
-        Object.assign(this.vue, { id: e.pointerId, x: e.clientX, y: e.clientY, depart: performance.now(), bouge: 0 });
+        Object.assign(this.vue, depart, { x: e.clientX, y: e.clientY });
       }
     });
-    const bouger = (e) => {
+    addEventListener('pointermove', (e) => {
       if (e.pointerId === this.manche.id) {
-        const dx = e.clientX - this.manche.x;
-        const dy = e.clientY - this.manche.y;
+        const dx = e.clientX - this.manche.x0;
+        const dy = e.clientY - this.manche.y0;
         const d = Math.hypot(dx, dy);
-        const rayon = 52;
-        const k = d > rayon ? rayon / d : 1;
+        this.manche.bouge = Math.max(this.manche.bouge, d);
+        const k = d > RAYON_MANCHE ? RAYON_MANCHE / d : 1;
         this.#dessinerManche(dx * k, dy * k, true);
-        const force = Math.min(1, Math.max(0, (d - 6) / (rayon - 6)));
+        const force = Math.min(1, Math.max(0, (d - 6) / (RAYON_MANCHE - 6)));
         this.manche.vx = d ? (dx / d) * force : 0;
         this.manche.vy = d ? (dy / d) * force : 0;
-        this.manche.loin = d > rayon * 1.35;
+        this.manche.loin = d > RAYON_MANCHE * 1.35;
       } else if (e.pointerId === this.vue.id) {
         const dx = e.clientX - this.vue.x;
         const dy = e.clientY - this.vue.y;
@@ -123,30 +133,29 @@ export class Controles {
         this.vue.bouge += Math.abs(dx) + Math.abs(dy);
         this.#regarder(dx, dy, 0.0056);
       }
-    };
-    addEventListener('pointermove', bouger);
+    });
     const lever = (e) => {
-      if (e.pointerId === this.manche.id) this.#lacherManche();
-      if (e.pointerId === this.vue.id) {
-        // Un petit tap sur l'écran vaut une action sur ce qu'on vise.
-        if (e.type === 'pointerup' && this.actif && this.vue.bouge < 9 && performance.now() - this.vue.depart < 280) this.surAction(e.clientX, e.clientY);
-        this.vue.id = null;
-      }
+      const doigt = [this.manche, this.vue].find((d) => d.id === e.pointerId);
+      if (!doigt) return;
+      const bref = e.type === 'pointerup' && this.actif && doigt.bouge < 10 && performance.now() - doigt.debut < 280;
+      if (doigt === this.manche) this.#lacherManche();
+      else this.vue.id = null;
+      // Un petit tap vaut une action sur ce qu'on touche.
+      if (bref) this.surTouche(e.clientX, e.clientY);
     };
     addEventListener('pointerup', lever);
     addEventListener('pointercancel', lever);
-    // Safari : pas de zoom ni de défilement sur la surface de jeu.
+    // Safari : pas de zoom, de défilement ni de retour en arrière en glissant depuis le bord.
     s.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     s.addEventListener('contextmenu', (e) => e.preventDefault());
+    for (const geste of ['gesturestart', 'gesturechange']) document.addEventListener(geste, (e) => e.preventDefault(), { passive: false });
   }
 
   #dessinerManche(x, y, visible) {
     if (!this.base) return;
     this.base.classList.toggle('actif', visible);
-    if (visible) {
-      this.base.style.transform = `translate(${this.manche.x}px, ${this.manche.y}px)`;
-      this.pouce.style.transform = `translate(${x}px, ${y}px)`;
-    }
+    this.base.style.transform = visible ? `translate(${this.manche.x}px, ${this.manche.y}px)` : '';
+    this.pouce.style.transform = visible ? `translate(${x}px, ${y}px)` : '';
   }
 
   #lacherManche() {
@@ -154,8 +163,11 @@ export class Controles {
     this.#dessinerManche(0, 0, false);
   }
 
-  /** Lit et remet à zéro les commandes de l'image. */
-  lire() {
+  /**
+   * Lit et remet à zéro les commandes de l'image.
+   * frein : ralentit le regard à la manette quand on vise un objet, pour ne pas le dépasser.
+   */
+  lire(dt = 0, manette = null, frein = 1) {
     const t = this.touches;
     const oui = (...codes) => (codes.some((c) => t.has(c)) ? 1 : 0);
     let avant = oui('KeyW', 'ArrowUp') - oui('KeyS', 'ArrowDown');
@@ -165,11 +177,23 @@ export class Controles {
       avant /= n;
       cote /= n;
     }
+    if (manette?.branchee && this.actif) {
+      const { marche, regard } = manette;
+      avant -= marche.y;
+      cote += marche.x;
+      if (manette.appui('l3')) this.courir = !this.courir;
+      if (Math.hypot(marche.x, marche.y) < 0.25) this.courir = false;
+      // Stick à fond un moment : on tourne un peu plus vite.
+      this.elan = Math.abs(regard.x) > 0.96 ? Math.min(1, this.elan + dt * 2.4) : 0;
+      const vitesse = dt * frein * this.sensibilite;
+      this.dCap -= regard.x * (REGARD.cap + REGARD.elan * this.elan) * vitesse;
+      this.dTangage -= regard.y * REGARD.tangage * vitesse;
+    }
     const commandes = {
       avant: Math.max(-1, Math.min(1, avant - this.manche.vy)),
       cote: Math.max(-1, Math.min(1, cote + this.manche.vx)),
       saut: this.saut,
-      course: oui('ShiftLeft', 'ShiftRight') === 1 || this.manche.loin === true,
+      course: oui('ShiftLeft', 'ShiftRight') === 1 || this.manche.loin === true || this.courir,
       dCap: this.dCap,
       dTangage: this.dTangage,
     };

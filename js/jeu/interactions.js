@@ -12,6 +12,10 @@ import { entier, euros, nombre } from '../ui/dom.js';
  */
 
 const PORTEE = 2.7;
+/** Tolérance autour de l'objet, en radians : large au centre du regard, plus fine sous le doigt. */
+const MARGES = { regard: 0.16, doigt: 0.07 };
+/** Jusqu'où un objet touché du doigt répond « approche-toi ». */
+const PORTEE_DOIGT = 11;
 const versCible = new Vector3();
 const regard = new Vector3();
 
@@ -25,6 +29,13 @@ export const nomTenu = (main) => {
 export class Interactions {
   constructor({ partie, joueur, collisions, portables, porte, actions }) {
     Object.assign(this, { partie, joueur, collisions, portables, porte, actions });
+  }
+
+  /** Une dépense. Sans l'argent, on dit le prix et ce qui manque, sans proposer de bouton. */
+  #achat(prix, choix) {
+    const manque = prix - this.partie.etat.argent;
+    if (manque > 0) return { texte: choix.texte, detail: `${euros(prix)}, il te manque ${euros(Math.ceil(manque))}`, ok: false };
+    return { detail: euros(prix), achat: true, ...choix };
   }
 
   #candidats(lieu) {
@@ -66,7 +77,7 @@ export class Interactions {
         for (const [id, h] of Object.entries(HANGARS)) {
           if (partie.etat.lieux[id].achete) continue;
           const { nom, prix } = CONFIG.lieux[id];
-          ajouter(h.cx, 1.5, h.zf + h.vers * 0.05, 1.9, () => ({ texte: `Déménager ici : ${nom.toLowerCase()}`, detail: euros(prix), court: 'Acheter', agir: () => actions.acheterLieu(id) }));
+          ajouter(h.cx, 1.5, h.zf + h.vers * 0.05, 1.9, () => this.#achat(prix, { texte: `Déménager ici : ${nom.toLowerCase()}`, court: 'Acheter', agir: () => actions.acheterLieu(id) }));
         }
       }
       // Ouverte, la porte se vise sur son battant : l'ouverture reste libre pour le colis.
@@ -84,7 +95,7 @@ export class Interactions {
     if (!e.ouvert) {
       // Les mains prises, on ne propose pas d'achat par accident.
       if (main || (rang > 0 && !partie.emplacement(lieu, rang - 1).ouvert)) return null;
-      return { texte: 'Débloquer cet emplacement', detail: euros(CONFIG.lieux[lieu].emplacements[rang]), court: 'Débloquer', ok: true, agir: () => actions.debloquer(lieu, rang) };
+      return this.#achat(CONFIG.lieux[lieu].emplacements[rang], { texte: 'Débloquer cet emplacement', court: 'Débloquer', agir: () => actions.debloquer(lieu, rang) });
     }
     if (main) return main.colis ? null : this.#poser(lieu, rang, e);
     const m = e.machine;
@@ -132,38 +143,50 @@ export class Interactions {
   #tableau(lieu) {
     const suivante = this.partie.electriciteSuivante(lieu);
     if (!suivante) return { texte: 'Installation au maximum', detail: `${entier(this.partie.capacite(lieu))} W`, ok: false };
-    return { texte: `Passer à ${entier(suivante.watts)} W`, detail: euros(suivante.prix), court: 'Améliorer', agir: () => this.actions.electricite(lieu) };
+    return this.#achat(suivante.prix, { texte: `Passer à ${entier(suivante.watts)} W`, court: 'Améliorer', agir: () => this.actions.electricite(lieu) });
   }
 
   #bac() {
     const { main } = this.partie;
     if (main.colis) return { texte: 'Ouvre d’abord le colis', ok: false };
     if (main.cable) return { texte: 'Ranger le câble', court: 'Ranger', agir: () => this.actions.recycler() };
-    return { texte: `Revendre ${nomTenu(main)}`, detail: `+${euros(this.partie.valeurReprise())}`, court: 'Revendre', agir: () => this.actions.recycler() };
+    return { texte: `Revendre ${nomTenu(main)}`, detail: `+${euros(this.partie.valeurReprise())}`, court: 'Revendre', achat: true, agir: () => this.actions.recycler() };
   }
 
-  /** Meilleure cible du moment, ou null. */
-  choisir(lieu) {
+  /**
+   * Un choix : { texte, detail, court, ok, agir }. « achat » : l'argent bouge, il faut passer par le bouton.
+   * Meilleure cible du moment, ou null. « direction » : celle du doigt sur l'écran, sinon le centre du regard.
+   * Un objet touché de trop loin renvoie { loin: true }.
+   */
+  choisir(lieu, direction = null) {
     const { joueur, collisions, partie, actions } = this;
-    joueur.regard(regard);
+    if (direction) regard.copy(direction);
+    else joueur.regard(regard);
+    const marge = direction ? MARGES.doigt : MARGES.regard;
     let meilleur = null;
     let note = Infinity;
+    let loin = false;
     for (const c of this.#candidats(lieu)) {
       versCible.subVectors(c.point, joueur.yeux);
       const d = versCible.length();
-      if (d > PORTEE + c.rayon) continue;
+      const portee = d <= PORTEE + c.rayon;
+      if (!portee && (!direction || d > PORTEE_DOIGT)) continue;
       const angle = Math.acos(Math.min(1, Math.max(-1, versCible.dot(regard) / d)));
-      const tolerance = Math.atan(c.rayon / Math.max(0.3, d)) + 0.16;
+      const tolerance = Math.atan(c.rayon / Math.max(0.3, d)) + (portee ? marge : 0.02);
       if (angle > tolerance) continue;
       const score = angle / tolerance + d * 0.09 - c.bonus;
-      if (score >= note) continue;
+      if (portee && score >= note) continue;
       if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) continue;
       const choix = c.decrire();
       if (!choix) continue;
+      if (!portee) {
+        loin ||= Boolean(choix.agir);
+        continue;
+      }
       note = score;
       meilleur = { ok: true, ...choix, point: c.point };
     }
-    if (partie.main?.colis && !meilleur?.agir) return { ok: true, texte: 'Ouvrir le colis ici', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
-    return meilleur;
+    if (partie.main?.colis && !meilleur?.agir && !direction) return { ok: true, texte: 'Ouvrir le colis ici', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
+    return meilleur ?? (loin ? { loin: true } : null);
   }
 }

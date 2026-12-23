@@ -8,14 +8,20 @@ Jouer : https://henrizrb.github.io/dev-tycoon/
 
 ## Commandes
 
-| | Clavier et souris | Téléphone |
-| --- | --- | --- |
-| Marcher | ZQSD ou flèches (Maj pour courir) | pouce gauche |
-| Regarder | souris | pouce droit |
-| Agir | E ou clic | gros bouton, ou toucher l'écran |
-| Poser, éteindre | G | bouton « Poser » |
-| Sauter | Espace | bouton flèche |
-| Menu | M | bouton en haut à droite |
+Le jeu est pensé pour le téléphone, et se joue aussi à la manette (DualSense, DualShock, Xbox…) ou au clavier.
+Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
+
+| | Téléphone | Manette | Clavier et souris |
+| --- | --- | --- | --- |
+| Marcher | pouce gauche (loin pour courir) | stick gauche (enfoncé pour courir) | ZQSD ou flèches, Maj pour courir |
+| Regarder | pouce droit | stick droit | souris |
+| Agir | toucher l'objet, ou le gros bouton | carré ou R2 | E ou clic |
+| Poser, éteindre | bouton « Poser » | rond | G |
+| Sauter | bouton flèche | croix | Espace |
+| Menu | bouton en haut à droite | Options | M |
+| Laptop et menus | toucher | croix choisir, rond retour, L1 et R1 rayons, stick droit défiler | souris |
+
+Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi
 
@@ -46,4 +52,4 @@ Le vrai jeu dans un navigateur (demande Playwright, voir le début du fichier) :
 - `outils/` : ce qui sert à refaire ces fichiers (voir `outils/LISEZMOI.md`)
 
 Bibliothèque : [Three.js](https://threejs.org) (licence MIT), copiée dans `js/lib/`.
-Police : Rubik (Google Fonts, licence OFL).
+Police : [Barlow](https://github.com/jpt/barlow) (licence OFL), copiée dans `assets/police/`.

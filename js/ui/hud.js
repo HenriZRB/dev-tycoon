@@ -1,17 +1,18 @@
 import { MathUtils, Vector3 } from '../lib/three.js';
 import { $, cache, classe, creer, entier, euros, nombre, texte } from './dom.js';
-import { icone } from './icones.js';
+import { aideManette, icone, touche } from './icones.js';
 
 /** Affichage par-dessus la 3D : argent, consigne, invite d'action, messages. Que du texte, sans panneau. */
 
 const p = new Vector3();
 
-export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
+/** taille : { l, h } de l'image, tenue à jour par le moteur. */
+export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
   const elements = {
     argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
-    messages: $('messages'), info: $('info'),
+    messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), touches: $('touches'),
   };
   $('bouton-saut').append(icone('saut'));
   $('bouton-menu').append(icone('menu', 26));
@@ -33,11 +34,29 @@ export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
   function projeter(point, camera) {
     p.copy(point).project(camera);
     if (p.z > 1) return null;
-    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+    return { x: (p.x * 0.5 + 0.5) * taille.l, y: (-p.y * 0.5 + 0.5) * taille.h };
   }
+
+  let finAide = null;
 
   return {
     elements,
+
+    /** Symboles à l'écran selon ce que le joueur a en main. */
+    mode(mode, famille) {
+      const manette = mode === 'manette';
+      elements.touche.replaceChildren(manette ? touche('carre', famille, 22) : 'E');
+      elements.poserTouche.replaceChildren(...(manette ? [touche('rond', famille, 22)] : []));
+      elements.touches.classList.remove('sortie');
+      clearTimeout(finAide);
+      if (!manette) {
+        elements.touches.replaceChildren('ZQSD marcher, E agir, G poser, Espace sauter, M menu');
+        return;
+      }
+      elements.touches.replaceChildren(...aideManette([['stickGauche', 'marcher'], ['stickDroit', 'regarder'], ['carre', 'agir'], ['rond', 'poser'], ['croix', 'sauter'], ['options', 'menu']], famille));
+      // Le rappel des boutons s'efface une fois lu.
+      finAide = setTimeout(() => elements.touches.classList.add('sortie'), 22000);
+    },
 
     chiffres(partie, lieu, dt) {
       const { etat } = partie;
@@ -78,11 +97,11 @@ export function creerHud({ surSaut, surAction, surPoser, surMenu }) {
         x = ecran.x;
         y = ecran.y - 14;
       } else {
-        x = angle > 0 ? innerWidth : 0;
-        y = innerHeight * 0.5;
+        x = angle > 0 ? taille.l : 0;
+        y = taille.h * 0.5;
       }
-      const bx = MathUtils.clamp(x, marge, innerWidth - marge);
-      const by = MathUtils.clamp(y, 118, innerHeight - 150);
+      const bx = MathUtils.clamp(x, marge, taille.l - marge);
+      const by = MathUtils.clamp(y, 118, taille.h - 150);
       elements.repere.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px)`;
       elements.repere.style.opacity = d < 1.7 ? '0' : '1';
       texte(elements.repereTexte, `${Math.round(d)}\u00a0m`);

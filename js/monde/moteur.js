@@ -40,14 +40,33 @@ export class Moteur {
     this.cadence = null;
     this.repos = [];
     this.numero = 0;
+    /** Taille de l'image en pixels de page, partagée avec l'affichage. */
+    this.taille = { l: 0, h: 0, densite: 0 };
+    // Safari annonce parfois une rotation avant d'avoir la nouvelle taille : on suit la toile elle-même.
+    this.canvas = canvas;
     addEventListener('resize', () => this.tailler());
+    new ResizeObserver(() => this.tailler()).observe(canvas);
     this.tailler();
+    // Un téléphone peut reprendre la carte graphique au jeu, par exemple après un long moment en arrière-plan.
+    this.perdu = false;
+    canvas.addEventListener('webglcontextlost', () => {
+      this.perdu = true;
+      this.surPerte?.();
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.perdu = false;
+      this.surRetour?.();
+    });
   }
 
   tailler() {
-    const l = innerWidth;
-    const h = innerHeight;
-    this.rendu.setPixelRatio(Math.min(devicePixelRatio || 1, this.paliers[this.palier].densite));
+    const { taille } = this;
+    const l = this.canvas.clientWidth || innerWidth;
+    const h = this.canvas.clientHeight || innerHeight;
+    const densite = Math.min(devicePixelRatio || 1, this.paliers[this.palier].densite);
+    if (l === taille.l && h === taille.h && densite === taille.densite) return;
+    Object.assign(taille, { l, h, densite });
+    this.rendu.setPixelRatio(densite);
     this.rendu.setSize(l, h, false);
     const aspect = l / h;
     this.camera.aspect = aspect;
@@ -96,16 +115,21 @@ export class Moteur {
     this.tailler();
   }
 
+  /** Refait la carte d'ombre du soleil. */
+  ombrer() {
+    const { rendu } = this;
+    rendu.shadowMap.needsUpdate = true;
+    rendu.setRenderTarget(this.cibleOmbre);
+    rendu.render(this.scene, this.cameraOmbre);
+    rendu.setRenderTarget(null);
+  }
+
   dessiner() {
+    if (this.perdu) return;
     const { rendu, scene, camera } = this;
     this.numero += 1;
     rendu.info.reset();
-    if (this.numero % this.paliers[this.palier].cadence === 0) {
-      rendu.shadowMap.needsUpdate = true;
-      rendu.setRenderTarget(this.cibleOmbre);
-      rendu.render(scene, this.cameraOmbre);
-      rendu.setRenderTarget(null);
-    }
+    if (this.numero % this.paliers[this.palier].cadence === 0) this.ombrer();
     rendu.clear();
     camera.layers.set(0);
     rendu.render(scene, camera);

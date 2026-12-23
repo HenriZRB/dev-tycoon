@@ -45,15 +45,15 @@
     <div id="messages" role="status" aria-live="polite"></div>
 
     <div id="invite" hidden>
-      <kbd>E</kbd>
+      <kbd id="invite-touche">E</kbd>
       <span><b id="invite-texte"></b><small id="invite-detail"></small></span>
     </div>
 
     <div id="manche"><i id="manche-pouce"></i></div>
-    <button type="button" id="bouton-poser" hidden><span>Poser</span></button>
+    <button type="button" id="bouton-poser" hidden><i id="bouton-poser-touche"></i><span>Poser</span></button>
     <button type="button" id="bouton-action" hidden><b id="bouton-action-texte"></b></button>
     <button type="button" id="bouton-saut" aria-label="Sauter"></button>
-    <p id="touches">ZQSD marcher, E agir, G poser, Espace sauter, M menu</p>
+    <p id="touches"></p>
   </div>
 
   <section id="portable" role="dialog" aria-label="Laptop" hidden>
@@ -65,6 +65,7 @@
       <button type="button" id="portable-fermer" aria-label="Fermer le laptop"></button>
     </header>
     <div id="portable-corps"></div>
+    <footer id="portable-manette" class="aide-manette"></footer>
   </section>
 
   <div id="voile"></div>
@@ -72,11 +73,22 @@
   <section id="menu" role="dialog" aria-label="Menu" hidden>
     <div class="bloc-texte">
       <h2>Pause</h2>
-      <button type="button" id="menu-reprendre">Reprendre</button>
-      <div id="menu-lieux"></div>
-      <button type="button" id="menu-son">Son activé</button>
-      <label>Vitesse du regard <input type="range" id="menu-vitesse" min="0.4" max="2.4" step="0.1" value="1"></label>
-      <button type="button" id="menu-nouvelle">Nouvelle partie</button>
+      <p id="menu-note" hidden></p>
+      <div class="colonnes">
+        <div>
+          <button type="button" id="menu-reprendre">Reprendre</button>
+          <div id="menu-lieux"></div>
+        </div>
+        <div>
+          <button type="button" id="menu-plein" hidden>Plein écran</button>
+          <p id="menu-plein-aide" hidden>Touche le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Le jeu s’ouvrira en plein écran depuis son icône, avec ta partie.</p>
+          <button type="button" id="menu-son">Son activé</button>
+          <button type="button" id="menu-vibrations" hidden>Vibrations activées</button>
+          <label>Vitesse du regard <input type="range" id="menu-vitesse" min="0.4" max="2.4" step="0.1" value="1"></label>
+          <button type="button" id="menu-nouvelle">Nouvelle partie</button>
+        </div>
+      </div>
+      <p id="menu-manette" class="aide-manette"></p>
     </div>
   </section>
 
@@ -86,7 +98,8 @@
       <p>Tu as un laptop et 900 €. Monte ton premier PC, laisse ton IA gagner de l’argent, puis achète la ville.</p>
       <button type="button" id="jouer" disabled><span>Chargement</span><i id="charge"></i></button>
       <p class="message-panne">La 3D n’a pas pu démarrer. Mets ton navigateur à jour, ou ouvre le jeu dans Safari ou Chrome, puis recharge la page.</p>
-      <p class="aide aide-tactile">Pouce gauche pour marcher, pouce droit pour regarder.</p>
+      <p class="aide aide-tactile">Pouce gauche pour marcher, pouce droit pour regarder. Touche un objet pour t’en servir. Une manette Bluetooth marche aussi.</p>
+      <p id="accueil-manette" class="aide aide-manette"></p>
       <p class="aide aide-clavier">ZQSD pour marcher, souris pour regarder, E ou clic pour agir, Espace pour sauter.</p>
     </div>
   </section>
