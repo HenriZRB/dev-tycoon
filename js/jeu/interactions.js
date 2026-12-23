@@ -1,7 +1,7 @@
 import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
-import { APPART as A, EMPLACEMENTS, HANGARS, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, EMPLACEMENTS, HANGARS, LIT, OBJETS, PORTE } from '../monde/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre } from '../ui/dom.js';
 
@@ -23,12 +23,13 @@ export const nomTenu = (main) => {
   if (main.cable) return CABLES[main.cable].toLowerCase();
   if (main.colis) return 'colis';
   if (main.pc) return 'PC monté';
+  if (main.boisson) return CONFIG.boissons.liste[main.boisson];
   return nomPiece(main.type, main.niveau) + (main.qte > 1 ? ` ×${main.qte}` : '');
 };
 
 export class Interactions {
-  constructor({ partie, joueur, collisions, portables, porte, actions }) {
-    Object.assign(this, { partie, joueur, collisions, portables, porte, actions });
+  constructor({ partie, joueur, collisions, portables, porte, frigo, actions }) {
+    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, actions });
   }
 
   /** Une dépense. Sans l'argent, on dit le prix et ce qui manque, sans proposer de bouton. */
@@ -62,11 +63,15 @@ export class Interactions {
       }
       ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => ({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
       ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#tableau(lieu));
-    } else {
+    } else if (!main.boisson) {
       ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
     }
     if (appart) {
       if (!main) {
+        ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);
+        const { ouvert, cibles } = this.frigo;
+        ajouter(cibles.porte.x, cibles.porte.y, cibles.porte.z, ouvert ? 0.26 : 0.4, () => ({ texte: ouvert ? 'Fermer le frigo' : 'Ouvrir le frigo', court: ouvert ? 'Fermer' : 'Frigo', agir: () => actions.frigo() }), ouvert ? -0.3 : -0.1);
+        for (const b of cibles.boissons) ajouter(b.x, b.y, b.z, 0.04, () => ({ texte: `Prendre ${CONFIG.boissons.liste[b.genre]}`, court: 'Prendre', agir: () => actions.prendreBoisson(b.place) }), 0.12);
         for (const [cable, dx] of [['courant', -0.115], ['reseau', 0.115]]) {
           ajouter(cables.x + dx, cables.y, cables.z + 0.05, 0.13, () => {
             const bon = partie.bonCable(cable);
@@ -160,6 +165,7 @@ export class Interactions {
    */
   choisir(lieu, direction = null) {
     const { joueur, collisions, partie, actions } = this;
+    if (partie.main?.boisson) return { ok: true, texte: 'Boire', detail: CONFIG.boissons.liste[partie.main.boisson], court: 'Boire', agir: () => actions.boire(), point: null };
     if (direction) regard.copy(direction);
     else joueur.regard(regard);
     const marge = direction ? MARGES.doigt : MARGES.regard;
@@ -174,11 +180,12 @@ export class Interactions {
       const angle = Math.acos(Math.min(1, Math.max(-1, versCible.dot(regard) / d)));
       const tolerance = Math.atan(c.rayon / Math.max(0.3, d)) + (portee ? marge : 0.02);
       if (angle > tolerance) continue;
-      const score = angle / tolerance + d * 0.09 - c.bonus;
-      if (portee && score >= note) continue;
-      if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) continue;
       const choix = c.decrire();
       if (!choix) continue;
+      // Ce qui se fait passe avant ce qui ne fait qu'informer.
+      const score = angle / tolerance + d * 0.09 - c.bonus + (choix.agir ? 0 : 0.22);
+      if (portee && score >= note) continue;
+      if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) continue;
       if (!portee) {
         loin ||= Boolean(choix.agir);
         continue;

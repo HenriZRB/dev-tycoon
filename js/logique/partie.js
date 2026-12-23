@@ -270,6 +270,12 @@ export class Partie {
     return true;
   }
 
+  prendreBoisson(boisson) {
+    if (this.etat.main || !Object.hasOwn(CONFIG.boissons.liste, boisson)) return false;
+    this.#prendre({ boisson });
+    return true;
+  }
+
   /* Montage */
 
   emplacement(lieu, rang) {
@@ -288,7 +294,7 @@ export class Partie {
   /** Peut-on poser cette pièce ici (par défaut, celle qu'on tient) ? Même réponse que « monter », sans rien changer. */
   verifier(lieu, rang, palette = null, main = this.etat.main) {
     const e = this.emplacement(lieu, rang);
-    if (!main) return { ok: false, raison: '' };
+    if (!main || main.boisson) return { ok: false, raison: '' };
     if (!e.ouvert) return { ok: false, raison: 'Débloque d’abord cet emplacement.' };
     const genre = CONFIG.lieux[lieu].machine;
     if (main.colis) return { ok: false, raison: 'Pose le colis et ouvre-le.' };

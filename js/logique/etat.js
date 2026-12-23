@@ -127,7 +127,10 @@ export function restaurerEtat(brut) {
     if (brut.main) {
       if (estObjet(brut.main) && brut.main.cable && ['courant', 'reseau'].includes(brut.main.cable)) e.main = { cable: brut.main.cable };
       else if (Array.isArray(brut.main?.colis)) e.main = { colis: brut.main.colis.map(lireArticle) };
-      else if (brut.main?.pc) e.main = { pc: lireMachine(brut.main.pc, 'pc') };
+      else if (brut.main.boisson) {
+        exiger(Object.hasOwn(CONFIG.boissons.liste, brut.main.boisson));
+        e.main = { boisson: brut.main.boisson };
+      } else if (brut.main?.pc) e.main = { pc: lireMachine(brut.main.pc, 'pc') };
       else e.main = lirePiece(brut.main);
     }
 

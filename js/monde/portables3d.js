@@ -1,12 +1,16 @@
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
 import { DE_PRES, ECHELLE_PC } from './machines3d.js';
+import { boisson, FORMES } from './maison/boissons.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
 
 /** Colis et pièces posés dans le monde, et ce que le joueur tient en main. */
 
+const lisse = (t) => t * t * (3 - 2 * t);
+
 /** Tenue en main : position devant la caméra, rotation, échelle. */
 const TENUES = {
+  boisson: [0.12, -0.21, -0.38, 0.12, 0.35, 0.06, 1.1],
   boitier: [0.3, -0.52, -0.86, 0.16, -0.62, 0, 0.8],
   carteMere: [0.13, -0.17, -0.5, -0.35, -0.45, 0.08, 1],
   processeur: [0.11, -0.1, -0.3, -0.45, -0.35, 0.1, 1.5],
@@ -59,6 +63,7 @@ function pile(type, niveau, qte = 1) {
 
 function objetDe(chose) {
   if (chose.cable) return rouleau(chose.cable);
+  if (chose.boisson) return boisson(chose.boisson);
   if (chose.colis) return modeleColis(...tailleColis(chose.colis));
   if (chose.pc) return modele('boitier', chose.pc.pieces.boitier);
   return pile(chose.type, chose.niveau, chose.type === 'palette' ? 1 : chose.qte);
@@ -66,6 +71,7 @@ function objetDe(chose) {
 
 const typeDe = (chose) => {
   if (chose.cable) return 'cable';
+  if (chose.boisson) return 'boisson';
   if (chose.colis) return tailleColis(chose.colis)[0] > 0.9 ? 'colisLourd' : 'colis';
   return chose.pc ? 'boitier' : chose.type;
 };
@@ -157,6 +163,7 @@ export class Portables3D {
 
   #rafraichirMain() {
     this.main.clear();
+    this.geste = null;
     const { main } = this.partie.etat;
     this.objetMain = null;
     if (!main) return;
@@ -178,12 +185,62 @@ export class Portables3D {
     this.main.add(support);
     this.support = support;
     this.objetMain = objet;
-    this.poseMain = { x, y, z };
+    this.poseMain = { x, y, z, rx, ry, rz, e };
     this.arrivee = 0;
   }
 
   get tient() {
     return this.objetMain !== null;
+  }
+
+  /**
+   * Boire ce qu'on tient : on ouvre, on porte à la bouche, on penche, puis on jette.
+   * surTemps(nom) prévient à chaque temps fort : 'ouvre', 'gorgee', 'fini'.
+   */
+  boire(surTemps) {
+    const { boisson: genre } = this.partie.etat.main ?? {};
+    if (!genre || this.geste) return false;
+    this.geste = { t: 0, forme: FORMES[genre], surTemps, temps: [[0.42, 'ouvre'], [1.3, 'gorgee'], [1.72, 'gorgee'], [2.14, 'gorgee'], [2.56, 'gorgee'], [3.35, 'fini']] };
+    return true;
+  }
+
+  /** De combien la tête se penche en arrière pour boire. */
+  get tete() {
+    if (!this.geste) return 0;
+    const { t, forme } = this.geste;
+    const k = lisse(Math.min(1, Math.max(0, (t - 0.85) / 0.6))) * (1 - lisse(Math.min(1, Math.max(0, (t - 2.75) / 0.45))));
+    return k * (forme.incline ? 0.3 : 0.05);
+  }
+
+  /** Pose de l'objet à un instant du geste. */
+  #poserGeste(dt) {
+    const { geste, poseMain: p, objetMain } = this;
+    geste.t += dt;
+    const { t, forme } = geste;
+    while (geste.temps.length && geste.temps[0][0] <= t) {
+      const [, nom] = geste.temps.shift();
+      geste.surTemps(nom);
+      if (this.geste !== geste) return;
+    }
+    const repos = [p.x, p.y, p.z, p.rx, p.ry, p.rz];
+    // On regarde le dessus en ouvrant.
+    const ouvrir = [0.015, -0.135, -0.33, 0.62, -0.15, 0];
+    const gorgee = Math.max(0, Math.sin((t - 1.05) * 7.5)) * 0.004;
+    const bouche = (angle) => {
+      // À la paille : la brique reste devant soi, un peu penchée.
+      if (!forme.incline) return [-0.016, -0.208 + gorgee, -0.236 - angle * 0.02, 0.34, -0.12, 0];
+      const l = forme.h * p.e;
+      return [0, -0.078 + l * Math.sin(angle) + gorgee, -0.098 - l * Math.cos(angle), Math.PI / 2 + angle, 0.25, 0];
+    };
+    const jeter = [0.2, -0.55, -0.4, 0.9, 0.5, 0.6];
+    const etapes = [[0, repos], [0.34, ouvrir], [0.72, ouvrir], [1.2, bouche(0.06)], [2.7, bouche(0.78)], [3.0, ouvrir], [3.35, jeter]];
+    let i = 0;
+    while (i < etapes.length - 2 && etapes[i + 1][0] < t) i += 1;
+    const [[t0, a], [t1, b]] = [etapes[i], etapes[i + 1]];
+    const k = lisse(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))));
+    const pose = a.map((v, n) => v + (b[n] - v) * k);
+    this.support.position.set(pose[0], pose[1], pose[2]);
+    objetMain.rotation.set(pose[3], pose[4], pose[5]);
   }
 
   /** Repère monde de l'objet tenu, point de départ des vols. */
@@ -221,7 +278,9 @@ export class Portables3D {
         vue.pivot.rotation.y += dt * 0.7;
       }
     }
-    if (this.support) {
+    if (this.support && this.geste) {
+      this.#poserGeste(dt);
+    } else if (this.support) {
       this.arrivee = Math.min(1, this.arrivee + dt * 5);
       const k = 1 - (1 - this.arrivee) ** 3;
       const { x, y, z } = this.poseMain;

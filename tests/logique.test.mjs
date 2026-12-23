@@ -369,3 +369,14 @@ test('le mur donne le câble qui manque', () => {
   partie.emplacement('appart', 0).machine.reseau = false;
   assert.equal(partie.bonCable('reseau'), 'reseau');
 });
+
+test('une boisson se prend les mains libres, et suit la sauvegarde', () => {
+  const partie = nouvelle();
+  assert.equal(partie.prendreBoisson('inconnue'), false);
+  assert.ok(partie.prendreBoisson('cola'));
+  assert.equal(partie.prendreBoisson('eau'), false, 'une seule à la fois');
+  assert.equal(partie.verifier('appart', 0).ok, false, 'une canette ne se monte pas dans un PC');
+  const relue = restaurerEtat(JSON.parse(JSON.stringify(partie.etat)));
+  assert.deepEqual(relue.main, { boisson: 'cola' });
+  assert.equal(restaurerEtat({ ...JSON.parse(JSON.stringify(partie.etat)), main: { boisson: 'poison' } }), null);
+});

@@ -157,6 +157,16 @@ export const CONFIG = {
   livraison: { delai: 6 },
 
   // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
+  /* Boissons du frigo : on marche tant de fois plus vite, pendant tant de secondes. */
+  boissons: {
+    elan: 1.3,
+    duree: 60,
+    liste: { cola: 'un cola', limonade: 'une limonade', the: 'un thé glacé', eau: 'une bouteille d’eau', jus: 'un jus de pomme', energie: 'une boisson énergisante' },
+  },
+
+  /* Allongé sur le lit, le temps passe tant de fois plus vite : gains, contrats, livraisons, tout suit. */
+  lit: { vitesse: 2 },
+
   secours: { delai: 20, arrondi: 50 },
 
   chaleur: {

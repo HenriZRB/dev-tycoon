@@ -1,4 +1,4 @@
-import { CanvasTexture, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
+import { CanvasTexture, CircleGeometry, CylinderGeometry, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
 
 /**
  * Tous les petits textes et autocollants du jeu dans une seule image.
@@ -93,5 +93,23 @@ export class Etiquettes {
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) ? r.u1 : r.u0, uv.getY(i) ? r.v1 : r.v0);
     return g;
+  }
+
+  #coller(g, cle) {
+    const r = this.rects.get(cle);
+    if (!r) throw new Error(`Étiquette inconnue : ${cle}`);
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, r.u0 + (r.u1 - r.u0) * uv.getX(i), r.v0 + (r.v1 - r.v0) * uv.getY(i));
+    return g;
+  }
+
+  /** Étiquette enroulée autour d'un cylindre debout. « part » : portion du tour couverte. « face » : quel point du dessin regarde +z, de 0 à 1. */
+  tube(cle, rayon, hauteur, { haut = rayon, segments = 32, part = 1, face = 0.5 } = {}) {
+    return this.#coller(new CylinderGeometry(haut, rayon, hauteur, segments, 1, true, -Math.PI * 2 * part * face, Math.PI * 2 * part), cle);
+  }
+
+  /** Étiquette ronde, face vers +z. */
+  disque(cle, rayon, segments = 40) {
+    return this.#coller(new CircleGeometry(rayon, segments), cle);
   }
 }

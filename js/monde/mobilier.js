@@ -1,6 +1,6 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
 import { adresseFond, adresseIcone, APPLIS, imageDe } from '../bureau.js';
-import { APPART as A, ETABLI, PORTE } from './plan.js';
+import { APPART as A, ETABLI, LIT, PORTE } from './plan.js';
 import { atelier, etiquettes, finir, libre } from './objets.js';
 import { rouleau } from './pieces/cables.js';
 
@@ -200,6 +200,68 @@ export function boxEtMultiprise() {
   g.add(finir(c));
   g.userData = { box: { x: xb, y: yb + 0.02, z: zb - 0.08 }, multiprise: { x: cx - 1.2, pas: 0.218, y: ym + 0.0275, z: zm + 0.0195 } };
   return g;
+}
+
+/**
+ * La couette quand on est dessous : le buste, les jambes et les pieds la soulèvent, et le drap est rabattu dessus.
+ * Elle recouvre toute celle du lit, et s'aplatit quand on se relève (échelle verticale).
+ */
+export function corpsSousCouette() {
+  const l = 1.15;
+  const bosse = (x, z, cx, cz, rx, rz, h) => {
+    const d = ((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2;
+    return d < 1 ? h * (1 - d) ** 0.7 : 0;
+  };
+  // z local : 0 aux pieds du lit, 1,5 sous le menton
+  const relief = (x, z) => {
+    const corps = [
+      bosse(x, z, 0, 1.5, 0.3, 0.6, 0.15), bosse(x, z, 0, 1.0, 0.25, 0.48, 0.125),
+      bosse(x, z, -0.095, 0.55, 0.14, 0.66, 0.1), bosse(x, z, 0.1, 0.57, 0.14, 0.66, 0.108),
+      bosse(x, z, -0.085, 0.16, 0.13, 0.17, 0.155), bosse(x, z, 0.095, 0.17, 0.13, 0.17, 0.165),
+    ];
+    // Réunion douce : le tissu se tend entre les formes.
+    const tendu = corps.reduce((s, h) => s + h ** 2.4, 0) ** (1 / 2.4);
+    const plis = 0.004 * Math.sin(x * 27 + z * 9 + Math.sin(z * 7) * 2.2) + 0.003 * Math.sin(z * 21 - x * 15);
+    const bord = Math.min(1, (l / 2 - Math.abs(x)) / 0.1) * Math.min(1, z / 0.09);
+    return tendu + plis * (0.6 + tendu * 5) * bord + 0.004;
+  };
+  /** Bande de tissu entre deux distances. « epaisseur » la décolle du corps, « ourlet » arrondit son bord vers le visage. */
+  const drap = (de, a, epaisseur, ourlet, pas) => {
+    const [nx, nz] = [46, Math.round((a - de) / pas)];
+    const hauteur = (x, z) => {
+      const t = Math.max(0, (z - (a - ourlet)) / ourlet);
+      const rond = Math.sqrt(Math.max(0, 1 - t * t));
+      return (relief(x, z) + epaisseur) * (0.25 + 0.75 * rond) - (1 - rond) * 0.05;
+    };
+    const g = new BufferGeometry();
+    const [positions, normales, uv, index] = [[], [], [], []];
+    for (let j = 0; j <= nz; j += 1) {
+      for (let i = 0; i <= nx; i += 1) {
+        const x = (i / nx - 0.5) * l;
+        const z = de + (j / nz) * (a - de);
+        const e = 0.004;
+        const n = [hauteur(x - e, z) - hauteur(x + e, z), 2 * e, hauteur(x, z - e) - hauteur(x, z + e)];
+        const d = Math.hypot(...n);
+        positions.push(x, hauteur(x, z), z);
+        normales.push(...n.map((v) => v / d));
+        uv.push(x * 1.4, z * 1.4);
+        if (i < nx && j < nz) {
+          const k = j * (nx + 1) + i;
+          index.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2);
+        }
+      }
+    }
+    for (const [nom, liste, taille] of [['position', positions, 3], ['normal', normales, 3], ['uv', uv, 2]]) g.setAttribute(nom, new BufferAttribute(new Float32Array(liste), taille));
+    g.setIndex(index);
+    return g;
+  };
+  const c = atelier();
+  c.forme('tissu', drap(0, 1.3, 0.007, 0.01, 0.021), 0, 0, 0, { uvMonde: false, teinte: '#bb573a' });
+  c.forme('tissu', drap(1.16, 1.57, 0.036, 0.05, 0.012), 0, 0, 0, { uvMonde: false, teinte: '#f1ebe0' });
+  const groupe = finir(c);
+  groupe.position.set(LIT.x + 0.015, A.y + 0.5, LIT.z - 1.02);
+  groupe.visible = false;
+  return groupe;
 }
 
 const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';

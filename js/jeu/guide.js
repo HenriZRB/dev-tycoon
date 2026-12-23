@@ -23,6 +23,7 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     return null;
   };
 
+  if (main?.boisson) return { phrase: '', cible: null };
   if (main?.colis) {
     const tour = main.colis.some((a) => deTour(a.type));
     const place = chercher((e, id) => e.ouvert && !e.machine && (id !== 'appart') === tour) ?? { id: 'appart', rang: 1 };

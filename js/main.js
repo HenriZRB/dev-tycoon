@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3 } from './lib/three.js';
+import { BoxGeometry, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3 } from './lib/three.js';
 import { fondDe } from './bureau.js';
 import { CONFIG } from './config.js';
 import { Partie } from './logique/partie.js';
@@ -12,6 +12,9 @@ import { construireAppartement } from './monde/appartement.js';
 import { construireVille } from './monde/ville.js';
 import { Ciel } from './monde/ciel.js';
 import { preparerObjets } from './monde/objets.js';
+import { FORMES } from './monde/maison/boissons.js';
+import { Frigo } from './monde/maison/frigo.js';
+import { preparerMaison } from './monde/maison/planche.js';
 import * as mobilier from './monde/mobilier.js';
 import { Machines3D } from './monde/machines3d.js';
 import { Tours3D } from './monde/tours3d.js';
@@ -21,7 +24,7 @@ import { Particules } from './monde/particules.js';
 import { Reflets } from './monde/reflets.js';
 import { Lumiere } from './monde/lumiere.js';
 import { Visibilite } from './monde/visibilite.js';
-import { APPART, ARRIVEES, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
+import { APPART, ARRIVEES, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
 import { Collisions, Joueur } from './jeu/joueur.js';
 import { Controles } from './jeu/controles.js';
 import { Manette } from './jeu/manette.js';
@@ -52,6 +55,7 @@ const moteur = new Moteur($('jeu'));
 const { scene, camera } = moteur;
 const { matieres, gestionnaire } = creerMatieres();
 preparerObjets(matieres);
+preparerMaison(matieres);
 const constructeur = new Constructeur(matieres);
 construireAppartement(constructeur);
 construireVille(constructeur);
@@ -92,6 +96,8 @@ decorAppart.add(laptop, tableau, box, mobilier.placer(mobilier.bacRecyclage(), p
 scene.add(battant);
 collisions.ajouter([{ x0: placeBac.x - 0.24, x1: placeBac.x + 0.24, y0: placeBac.y, y1: placeBac.y + 0.6, z0: placeBac.z - 0.22, z1: placeBac.z + 0.22 }]);
 
+const frigo = new Frigo({ parent: decorAppart, collisions });
+
 const porte = {
   ouverte: false,
   angle: 0,
@@ -114,10 +120,12 @@ const joueur = new Joueur(collisions, partie.etat.joueur ?? DEPART);
 let lieu = lieuDe(joueur.position);
 let mode = 'accueil';
 let choix = null;
+/** Secondes d'énergie qui restent après une boisson. */
+let forme = 0;
 const dedans = () => dansAppart(joueur.position);
 
 const agir = () => {
-  if (mode === 'jeu' && choix?.agir) choix.agir();
+  if ((mode === 'jeu' || mode === 'lit') && choix?.agir) choix.agir();
 };
 
 /** Le doigt touche un endroit précis : ce qui est dessous passe avant ce qui est au centre. */
@@ -142,6 +150,13 @@ const poser = () => {
   const { main } = partie;
   if (!main) {
     choix?.eteindre?.();
+    return;
+  }
+  if (main.boisson) {
+    if (portables.geste) return;
+    partie.viderMain();
+    frigo.ranger(main.boisson);
+    sons.jouer('poser');
     return;
   }
   const p = devant(main.colis || main.pc ? 0.9 : 0.8);
@@ -203,6 +218,11 @@ function piloter(dt) {
     veille.bouger();
   }
   if (controles.mode !== 'manette') return;
+  if (mode === 'lit') {
+    if (manette.appui('options', 'pave')) ouvrirMenu(true);
+    else if (manette.appui('carre', 'r2', 'rond', 'croix')) seLever();
+    return;
+  }
   if (mode === 'jeu') {
     if (manette.appui('options', 'pave')) ouvrirMenu(true);
     else if (manette.appui('carre', 'r2')) agir();
@@ -269,10 +289,32 @@ const avecSon = (son, action) => (...arguments_) => {
 };
 
 const actions = {
+  lit: () => sAllonger(),
   ordi: (l) => entrerOrdi(l === 'appart' ? laptop : hangars.vues.get(l).ordi),
   porte: () => {
     porte.ouverte = !porte.ouverte;
     sons.jouer('porte');
+  },
+  frigo: () => {
+    frigo.basculer();
+    sons.jouer('frigo');
+  },
+  prendreBoisson: (place) => {
+    if (!partie.prendreBoisson(frigo.places[place].genre)) return;
+    frigo.prendre(place);
+    sons.jouer('prendre');
+  },
+  boire: () => {
+    const { incline } = FORMES[partie.main.boisson];
+    portables.boire((temps) => {
+      if (temps === 'ouvre') sons.jouer(incline ? 'canette' : 'prendre');
+      else if (temps === 'gorgee') sons.jouer(incline ? 'gorgee' : 'paille');
+      else {
+        partie.viderMain();
+        forme = CONFIG.boissons.duree;
+        hud.message('Ça fait du bien ! Tu marches plus vite pendant une minute.', 'bonne');
+      }
+    });
   },
   prendreColis: avecSon('prendre', (id) => partie.prendreColis(id)),
   prendrePiece: avecSon('prendre', (id) => partie.prendrePiece(id)),
@@ -361,7 +403,7 @@ function ecarter(l, r) {
   joueur.placer({ x: place.x + Math.sin(place.cap) * 1.15, y: joueur.position.y, z: place.z + Math.cos(place.cap) * 1.15 });
 }
 
-const interactions = new Interactions({ partie, joueur, collisions, portables, porte, actions });
+const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, actions });
 
 /* Laptop et bornes */
 
@@ -412,6 +454,80 @@ function quitterOrdi() {
   document.body.dataset.ecran = 'jeu';
   navigation.lacher();
   controles.activer(true);
+}
+
+/*
+ * Lit : on s'allonge, on regarde autour de soi, et le temps passe plus vite.
+ * Le joueur attend debout à côté : c'est là qu'il se relève.
+ */
+const lit = { t: 0, sens: 0, de: new Vector3(), deQ: new Quaternion(), versP: new Vector3(), versQ: new Quaternion(), milieu: new Vector3() };
+const couette = mobilier.corpsSousCouette();
+decorAppart.add(couette);
+
+const vue = (cap, tangage) => new Quaternion().setFromEuler(new Euler(tangage, Math.PI + cap, 0, 'YXZ'));
+
+function sAllonger() {
+  if (mode !== 'jeu' || partie.main) return;
+  mode = 'lit';
+  const { tete, lever } = LIT;
+  lit.de.copy(camera.position);
+  lit.deQ.copy(camera.quaternion);
+  lit.versP.set(tete.x, tete.y, tete.z);
+  lit.versQ.copy(vue(tete.cap, tete.tangage));
+  lit.milieu.set(tete.x + 0.35, tete.y + 0.62, tete.z - 0.15);
+  lit.t = 0;
+  lit.sens = 1;
+  joueur.placer({ ...lever, cap: tete.cap, tangage: tete.tangage });
+  document.body.dataset.repos = 'lit';
+  sons.jouer('lit');
+  hud.message(`Le temps passe ${CONFIG.lit.vitesse} fois plus vite.`, 'bonne');
+}
+
+/** direct : sans se lever doucement, par exemple pour ouvrir le menu. */
+function seLever(direct = false) {
+  if (mode !== 'lit' || lit.sens < 0) return;
+  delete document.body.dataset.repos;
+  joueur.placer(LIT.lever);
+  if (direct) {
+    lit.sens = 0;
+    lit.t = 0;
+    mode = 'jeu';
+    return;
+  }
+  lit.de.copy(camera.position);
+  lit.deQ.copy(camera.quaternion);
+  joueur.avancer(0, {});
+  lit.versP.copy(joueur.yeux);
+  lit.versQ.copy(vue(joueur.cap, joueur.tangage));
+  lit.t = 0;
+  lit.sens = -1;
+  sons.jouer('lit');
+}
+
+/** Place la caméra sur le lit, ou en chemin. */
+function cadrerLit(dt) {
+  lit.t = Math.min(1, lit.t + dt / (lit.sens > 0 ? 1.15 : 0.75));
+  const k = lit.t * lit.t * (3 - 2 * lit.t);
+  couette.scale.y = MathUtils.clamp(lit.sens > 0 ? k * 1.8 - 0.8 : 1 - k * 2.2, 0.001, 1);
+  couette.visible = couette.scale.y > 0.002;
+  if (lit.sens > 0 && lit.t === 1) {
+    const { tete } = LIT;
+    // On ne tourne que la tête : pas de quoi regarder dans son dos.
+    joueur.cap = tete.cap + MathUtils.clamp(MathUtils.euclideanModulo(joueur.cap - tete.cap + Math.PI, Math.PI * 2) - Math.PI, -1.35, 1.1);
+    joueur.tangage = MathUtils.clamp(joueur.tangage, -0.75, 1.35);
+    // La respiration
+    camera.position.set(tete.x, tete.y + Math.sin(partie.etat.temps * 0.75) * 0.004, tete.z);
+    camera.rotation.set(joueur.tangage, Math.PI + joueur.cap, 0);
+    return;
+  }
+  // Un arc : on se penche, puis on descend.
+  const [a, b, c] = [(1 - k) * (1 - k), 2 * k * (1 - k), k * k];
+  camera.position.set(0, 0, 0).addScaledVector(lit.de, a).addScaledVector(lit.milieu, b).addScaledVector(lit.versP, c);
+  camera.quaternion.slerpQuaternions(lit.deQ, lit.versQ, k);
+  if (lit.sens < 0 && lit.t === 1) {
+    lit.sens = 0;
+    mode = 'jeu';
+  }
 }
 
 /* Signaux de la partie */
@@ -479,6 +595,7 @@ partie.sur('nouvelle-partie', () => {
 
 /** note : une phrase à afficher sous le titre, par exemple si la manette s'est éteinte. */
 function ouvrirMenu(oui, note = '') {
+  if (oui && mode === 'lit') seLever(true);
   if (oui && mode !== 'jeu') return;
   if (oui) {
     // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
@@ -572,7 +689,7 @@ addEventListener('keydown', (e) => {
     if (mode === 'ordi') quitterOrdi();
     else if (mode === 'menu') ouvrirMenu(false);
   }
-  if (e.code === 'KeyM' && mode === 'jeu') ouvrirMenu(true);
+  if (e.code === 'KeyM' && (mode === 'jeu' || mode === 'lit')) ouvrirMenu(true);
 });
 
 /* Sauvegarde */
@@ -610,7 +727,8 @@ function pointDeVue(ici) {
 function image(maintenant) {
   requestAnimationFrame(image);
   // Écrans tactiles à 120 images par seconde : une sur deux suffit, et le téléphone chauffe moins.
-  if (controles.ecranTactile && maintenant - dernier < 10) return;
+  // Allongé sur le lit, on peut rester longtemps : trente images par seconde.
+  if (controles.ecranTactile && maintenant - dernier < (mode === 'lit' && lit.t === 1 ? 25 : 10)) return;
   if (chaud) animer(maintenant);
 }
 
@@ -618,11 +736,12 @@ function animer(maintenant) {
   const brut = Math.max(0, maintenant - dernier) / 1000;
   dernier = maintenant;
   const dt = Math.min(brut, 0.05);
-  if (mode !== 'accueil') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax));
+  const vitesse = mode === 'lit' ? CONFIG.lit.vitesse : 1;
+  if (mode !== 'accueil') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax) * vitesse);
   AMBIANCE.uTemps.value += dt;
 
   piloter(dt);
-  veille.avancer(brut, mode !== 'accueil');
+  veille.avancer(brut, mode !== 'accueil', mode === 'lit');
   bouger(dt);
   const { position } = joueur;
   lieu = lieuDe(position);
@@ -632,6 +751,8 @@ function animer(maintenant) {
   porte.angle += ((porte.ouverte ? -1.75 : 0) - porte.angle) * Math.min(1, dt * 7);
   battant.rotation.y = porte.angle;
   porte.boite.active = !porte.ouverte;
+  // Le frigo se referme derrière soi.
+  if (frigo.avancer(dt, camera) > 2.5 && frigo.ouvert) actions.frigo();
 
   cadrer(dt, maintenant);
 
@@ -665,17 +786,23 @@ function animer(maintenant) {
     const { fantome = null } = choix ?? {};
     machines.montrerFantome(fantome?.lieu === 'appart' ? fantome : null);
     tours.montrerFantome(fantome && fantome.lieu !== 'appart' ? fantome : null);
-    hud.invite(choix, partie.main !== null || Boolean(choix?.eteindre), partie.main !== null);
+    if (portables.geste) choix = null;
+    hud.invite(choix, (partie.main !== null && !portables.geste) || Boolean(choix?.eteindre), partie.main && (partie.main.boisson ? 'Ranger' : 'Poser'));
     const but = guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() });
     hud.objectif(but.phrase);
     hud.repere(but.cible, camera, position);
+  } else if (mode === 'lit') {
+    choix = lit.sens > 0 && lit.t > 0.6 ? { ok: true, texte: 'Te lever', court: 'Te lever', agir: () => seLever() } : null;
+    hud.invite(choix, false);
+    hud.objectif('');
+    hud.repere(null, camera, position);
   } else {
     machines.montrerFantome(null);
     tours.montrerFantome(null);
     hud.invite(null, false);
     hud.repere(null, camera, position);
   }
-  hud.chiffres(partie, lieu, dt);
+  hud.chiffres(partie, lieu, dt, vitesse);
   portable.rendre();
 
   // Écran du laptop et compteur de l'appartement
@@ -702,13 +829,21 @@ function animer(maintenant) {
 
 function bouger(dt) {
   const commandes = controles.lire(dt, manette, choix?.ok ? 0.68 : 1);
+  if (mode === 'lit') {
+    if (lit.sens < 0) return;
+    if (lit.t === 1) joueur.tourner(commandes.dCap, commandes.dTangage);
+    // Vouloir marcher ou sauter, c'est vouloir se lever.
+    if (lit.t > 0.6 && (commandes.saut || Math.hypot(commandes.avant, commandes.cote) > 0.6)) seLever();
+    return;
+  }
   if (mode !== 'jeu') {
     joueur.avancer(dt, {});
     return;
   }
   joueur.tourner(commandes.dCap, commandes.dTangage);
   const avant = Math.floor(joueur.pas * 2);
-  joueur.avancer(dt, commandes);
+  forme = Math.max(0, forme - dt);
+  joueur.avancer(dt, { ...commandes, elan: forme > 0 ? CONFIG.boissons.elan : 1 });
   if (Math.floor(joueur.pas * 2) !== avant && joueur.auSol) sons.jouer('pas');
   if (joueur.aSaute) sons.jouer('saut');
   joueur.aSaute = false;
@@ -721,6 +856,8 @@ function cadrer(dt, maintenant) {
     const t = maintenant / 1000;
     camera.position.set(1.7 + Math.sin(t * 0.11) * 0.35, APPART.y + 1.62, -11 + Math.cos(t * 0.09) * 0.25);
     camera.rotation.set(-0.05 + Math.sin(t * 0.13) * 0.012, Math.PI - 0.58 + Math.sin(t * 0.1) * 0.07, 0);
+  } else if (mode === 'lit') {
+    cadrerLit(dt);
   } else if (zoom.actif) {
     zoom.t = Math.min(1, zoom.t + dt * 2.8);
     const k = zoom.t * zoom.t * (3 - 2 * zoom.t);
@@ -728,7 +865,7 @@ function cadrer(dt, maintenant) {
     camera.quaternion.slerpQuaternions(zoom.deQ, zoom.versQ, k);
   } else {
     camera.position.copy(joueur.yeux);
-    camera.rotation.set(joueur.tangage, Math.PI + joueur.cap, 0);
+    camera.rotation.set(Math.min(1.5, joueur.tangage + portables.tete), Math.PI + joueur.cap, 0);
   }
   camera.updateMatrixWorld();
 }

@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, frigo, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -360,6 +360,69 @@ test('un contrat s’accepte depuis le mail et rapporte à la fin', async () => 
   await j.avancer(heures * CONFIG.temps.secondesParHeure + 1);
   assert.ok(await j.lire(() => jeu.partie.etat.argent) >= avant + paie);
   assert.equal(await j.lire(() => jeu.partie.etat.stats.contrats), 1);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('allongé sur le lit, tout va deux fois plus vite', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: -1.6, y: 3.2, z: -9.5, cap: -Math.PI / 2, tangage: -0.35 } });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.contrats.prochain = 500;
+  for (const manette of [false, true]) {
+    const j = await ouvrir({ l: 844, h: 390, tactile: true, manette, sauvegarde: etat });
+    await j.avancer(0.2);
+    assert.equal(await j.lire(() => jeu.choix?.texte), 'T’allonger');
+    if (manette) await j.bouton('carre');
+    else await j.page.tap('#bouton-action');
+    await j.avancer(1.5);
+    assert.equal(await j.lire(() => jeu.mode), 'lit');
+    const mesurer = () => j.lire(() => {
+      const { temps, argent } = jeu.partie.etat;
+      window.avancer(4);
+      return { temps: jeu.partie.etat.temps - temps, gains: (jeu.partie.etat.argent - argent) / jeu.partie.revenu() };
+    });
+    const couche = await mesurer();
+    assert.ok(Math.abs(couche.temps - 8) < 0.1 && Math.abs(couche.gains - 8) < 0.1, `8 secondes attendues : ${JSON.stringify(couche)}`);
+    assert.match(await j.page.textContent('#revenu'), /temps ×2/);
+    // On se lève avec le bouton, ou en poussant le stick.
+    if (manette) await j.lire(() => { window.pad.axes[1] = -1; window.avancer(0.1); window.pad.axes[1] = 0; });
+    else await j.page.tap('#bouton-action');
+    await j.avancer(1.2);
+    assert.equal(await j.lire(() => jeu.mode), 'jeu');
+    const debout = await mesurer();
+    assert.ok(Math.abs(debout.temps - 4) < 0.1);
+    assert.doesNotMatch(await j.page.textContent('#revenu'), /×2/);
+    assert.deepEqual(j.journal, []);
+    await j.ctx.close();
+  }
+});
+
+test('ouvrir le frigo, prendre une canette et la boire', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: -1.0, y: 3.2, z: -11.9, cap: Math.PI, tangage: 0 } });
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  const toucher = async (p) => {
+    await j.page.touchscreen.tap(...await j.ecran(p));
+    await j.avancer(1.2);
+  };
+  const porte = await j.lire(() => jeu.frigo.cibles.porte);
+  await j.viser(porte);
+  await toucher(porte);
+  assert.equal(await j.lire(() => jeu.frigo.ouvert), true);
+  const the = await j.lire(() => jeu.frigo.cibles.boissons.find((b) => b.genre === 'the'));
+  await j.viser(the);
+  await toucher(the);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { boisson: 'the' });
+  assert.equal(await j.lire(() => jeu.choix.texte), 'Boire');
+  await j.page.tap('#bouton-action');
+  await j.avancer(4);
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  assert.match(await j.page.textContent('#messages'), /plus vite/);
+  // On s'éloigne : la porte se referme toute seule.
+  await j.page.evaluate(() => jeu.joueur.placer({ x: 1.5, y: 3.2, z: -10 }));
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.frigo.ouvert), false);
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });

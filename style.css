@@ -219,6 +219,14 @@ body[data-mode="tactile"] #bouton-action { right: calc(20px + var(--droite)); bo
 
 #bouton-poser { right: calc(94px + var(--droite)); bottom: calc(26px + var(--bas)); width: 60px; height: 60px; font-size: 13.5px; }
 
+/* Allongé sur le lit : on ne marche pas, l'image se repose. */
+
+body[data-repos="lit"] :is(#manche, #bouton-saut, #viseur, #touches) { visibility: hidden; }
+
+#hud::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 78% 82% at 50% 46%, transparent 55%, rgba(6, 8, 12, 0.62)); opacity: 0; transition: opacity 0.9s; }
+
+body[data-repos="lit"] #hud::after { opacity: 1; }
+
 /* Fondu au noir pendant un changement de lieu */
 
 #voile { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }

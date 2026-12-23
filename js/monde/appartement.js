@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, Shape, ExtrudeGeometry } from '../lib/three.js';
-import { APPART as A, ESCALIER, ETABLI, OBJETS, PALIER, PORTE } from './plan.js';
+import { APPART as A, ESCALIER, ETABLI, FRIGO, OBJETS, PALIER, PORTE } from './plan.js';
 
 /** L'appartement de départ : un studio sous les toits, avec vue sur la rue. */
 
@@ -273,15 +273,31 @@ function cuisine(c) {
   c.cylindre('metal', de + 0.45, y + 1.08, z0 + 0.17, 0.01, 0.15, { teinte: '#d5dadd', rx: Math.PI / 2, solide: false });
   c.boite('laque', a - 0.38, y + 0.9, z0 + 0.32, 0.52, 0.008, 0.46, { teinte: '#17191c', solide: false, arrondi: 0.003 });
   c.cylindre('metal', a - 0.5, y + 0.91, z0 + 0.24, 0.085, 0.1, { teinte: '#c4553d', solide: false });
-  // Frigo
-  const fx = a + 0.36;
-  c.boite('laque', fx, y + 0.03, z0 + 0.33, 0.62, 1.72, 0.62, { teinte: '#d8553f', arrondi: 0.05, segments: 2 });
-  c.boite('mat', fx, y + 1.18, z0 + 0.641, 0.6, 0.008, 0.004, { teinte: '#7f2c20', solide: false });
-  c.boite('metal', fx - 0.24, y + 1.26, z0 + 0.665, 0.022, 0.3, 0.03, { teinte: '#e6e8e8', solide: false, arrondi: 0.008 });
-  c.boite('metal', fx - 0.24, y + 0.74, z0 + 0.665, 0.022, 0.34, 0.03, { teinte: '#e6e8e8', solide: false, arrondi: 0.008 });
-  for (const [dx, dy, teinte] of [[0.1, 1.45, '#ffd35c'], [0.18, 1.35, '#7fd0ff'], [0.02, 1.32, '#f4f2ee']]) {
-    c.boite('peint', fx + dx, y + dy, z0 + 0.645, 0.07, 0.09, 0.004, { teinte, solide: false, rz: dx - 0.1 });
-  }
+  frigo(c);
+}
+
+/** Caisse du frigo et congélateur du bas. La porte du haut et l'intérieur bougent : voir maison/frigo.js. */
+function frigo(c) {
+  const { y, z0 } = A;
+  const { x, l, h } = FRIGO;
+  const rouge = { teinte: '#d8553f', solide: false };
+  const p = 0.525;
+  const zc = z0 + 0.02 + p / 2;
+  const zf = z0 + 0.02 + p;
+  for (const s of [-1, 1]) c.boite('laque', x + s * (l / 2 - 0.0225), y + 0.05, zc, 0.045, h - 0.05, p, { ...rouge, arrondi: 0.01 });
+  c.boite('laque', x, y + h - 0.045, zc, l, 0.045, p, { ...rouge, arrondi: 0.014 });
+  c.boite('laque', x, y + 0.05, zc, l - 0.08, 0.54, p - 0.01, { ...rouge, arrondi: 0 });
+  c.boite('laque', x, y + 0.59, z0 + 0.03, l - 0.08, h - 0.63, 0.02, { teinte: '#f3f7f9', solide: false });
+  // Porte du congélateur, sa poignée et la plinthe
+  c.boite('laque', x, y + 0.058, zf + 0.034, l - 0.008, 0.502, 0.06, { ...rouge, arrondi: 0.018, segments: 4 });
+  c.boite('metal', x, y + 0.5, zf + 0.09, 0.3, 0.017, 0.017, { teinte: '#e6eaec', solide: false, arrondi: 0.008, segments: 3 });
+  for (const s of [-1, 1]) c.boite('metal', x + s * 0.135, y + 0.5, zf + 0.075, 0.02, 0.017, 0.03, { teinte: '#d5dadd', solide: false, arrondi: 0.005 });
+  c.boite('mat', x, y + 0.012, zf - 0.02, l - 0.03, 0.045, 0.05, { teinte: '#1c1e21', solide: false });
+  for (let i = 0; i < 16; i += 1) c.boite('mat', x - 0.255 + i * 0.034, y + 0.018, zf + 0.0056, 0.02, 0.032, 0.002, { teinte: '#3a3e43', solide: false });
+  for (const s of [-1, 1]) for (const dz of [-0.2, 0.2]) c.cylindre('mat', x + s * 0.25, y, zc + dz, 0.02, 0.05, { teinte: '#101113', solide: false, segments: 12 });
+  // Le haut est creux : la porte a sa propre boîte, qui disparaît quand elle s'ouvre.
+  c.mur(x, y, z0 + 0.307, l, 0.59, 0.614);
+  c.mur(x, y + 0.59, z0 + 0.18, l, h - 0.59, 0.36);
 }
 
 function salon(c) {

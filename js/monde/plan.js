@@ -19,6 +19,16 @@ export const ETABLI = { x0: -0.72, x1: 2.72, z: -13.0, y: 4.0, profondeur: 0.78 
 
 export const RUE = { x0: -47, x1: 46, chaussee: 4, trottoir: 7 };
 
+/** Frigo, contre le mur nord, à gauche de l'établi. */
+export const FRIGO = { x: -1.26, l: 0.62, h: 1.75 };
+
+/** Lit : son centre, où se trouvent les yeux quand on est allongé, et où l'on se relève. */
+export const LIT = {
+  x: -2.78, z: -9.35,
+  tete: { x: -2.74, y: 3.98, z: -8.66, cap: Math.PI - 0.4, tangage: -0.2 },
+  lever: { x: -1.86, y: 3.2, z: -9.1, cap: Math.PI - 0.75, tangage: -0.08 },
+};
+
 /** Une tour de data center : largeur, hauteur, profondeur. */
 export const TOUR = { l: 1.2, h: 2.3, p: 0.82 };
 
@@ -86,7 +96,7 @@ export const OBJETS = {
     ordi: { x: -0.35, y: 3.98, z: -7.72, cap: 0 },
     tableau: { x: 3.36, y: 4.75, z: -11.35, cap: -D },
     bac: { x: 3.0, y: 3.2, z: -10.65, cap: -D },
-    cables: { x: -0.95, y: 4.62, z: -13.33, cap: 0 },
+    cables: { x: -0.715, y: 4.88, z: -13.33, cap: 0 },
   },
   ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, {
     ordi: h.point(...h.borne, 0),

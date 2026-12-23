@@ -246,6 +246,37 @@ export class Sons {
     this.#souffle(0.32, 0.1, { volume: 0.13, frequence: 260 });
   }
 
+  _frigo() {
+    this.#souffle(0, 0.07, { volume: 0.2, frequence: 340, q: 0.8 });
+    this.#souffle(0.05, 0.3, { volume: 0.05, frequence: 700, vers: 1300, q: 0.7 });
+    this.#note(96, 0.02, 0.16, { volume: 0.12, vers: 66, forme: 'triangle' });
+    [0.1, 0.16, 0.21].forEach((t, i) => this.#note(2100 + i * 260, t, 0.09, { volume: 0.012 }));
+  }
+
+  /** « Clac », puis le gaz qui s'échappe. */
+  _canette() {
+    this.#souffle(0, 0.025, { volume: 0.34, frequence: 3400, q: 1.6 });
+    this.#note(1500, 0, 0.05, { volume: 0.07, vers: 700, forme: 'triangle' });
+    this.#souffle(0.03, 0.42, { volume: 0.2, frequence: 6200, vers: 3800, q: 0.5 });
+  }
+
+  _gorgee() {
+    this.#note(210, 0, 0.1, { volume: 0.13, vers: 420 });
+    this.#note(330, 0.075, 0.09, { volume: 0.09, vers: 170 });
+    this.#souffle(0, 0.09, { volume: 0.035, frequence: 640, q: 2.4 });
+  }
+
+  _paille() {
+    this.#souffle(0, 0.34, { volume: 0.07, frequence: 1500, vers: 2300, q: 3.2 });
+    this.#note(170, 0.02, 0.28, { volume: 0.02, vers: 240, forme: 'sawtooth' });
+  }
+
+  /** Le froissement de la couette. */
+  _lit() {
+    this.#souffle(0, 0.5, { volume: 0.09, frequence: 520, vers: 260, q: 0.6 });
+    this.#souffle(0.28, 0.55, { volume: 0.11, frequence: 340, vers: 180, q: 0.7 });
+  }
+
   _clavier() {
     this.#souffle(0, 0.03, { volume: 0.1, frequence: 2300, q: 1.6 });
   }

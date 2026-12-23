@@ -62,14 +62,15 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
       finAide = setTimeout(() => elements.touches.classList.add('sortie'), 22000);
     },
 
-    chiffres(partie, lieu, dt) {
+    /** vitesse : combien de fois plus vite passe le temps. */
+    chiffres(partie, lieu, dt, vitesse = 1) {
       const { etat } = partie;
       // Le compteur glisse vers la vraie somme : c'est plus agréable quand ça tombe.
       if (argentAffiche === null || Math.abs(etat.argent - argentAffiche) < 0.5) argentAffiche = etat.argent;
       else argentAffiche = MathUtils.lerp(argentAffiche, etat.argent, Math.min(1, dt * 9));
       texte(elements.argent, euros(argentAffiche));
       const revenu = partie.revenu();
-      texte(elements.revenu, `+${nombre(revenu)}\u00a0€/s`);
+      texte(elements.revenu, `+${nombre(revenu * vitesse)}\u00a0€/s${vitesse > 1 ? `, temps ×${vitesse}` : ''}`);
       texte(elements.puissance, `${nombre(partie.puissance())}\u00a0TF`);
       const charge = partie.charge(lieu);
       const capacite = partie.capacite(lieu);
@@ -111,13 +112,13 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
       texte(elements.repereTexte, `${Math.round(d)}\u00a0m`);
     },
 
-    /** Invite d'action près de l'objet visé. choix : { texte, detail, ok, point } ou null. */
+    /** Invite d'action près de l'objet visé. choix : { texte, detail, ok, point } ou null. tient : ce que fait le second bouton, les mains prises. */
     invite(choix, second, tient) {
       const visible = Boolean(choix);
       cache(elements.invite, !visible);
       cache(elements.action, !(visible && choix.ok));
       cache(elements.poser, !second);
-      if (second) texte(elements.poserTexte, tient ? 'Poser' : 'Éteindre');
+      if (second) texte(elements.poserTexte, tient || 'Éteindre');
       classe(elements.viseur, 'actif', visible && choix.ok);
       if (!visible) return;
       // Au doigt, l'anneau dit déjà « FIT » : on n'écrit que le nom de la pièce.

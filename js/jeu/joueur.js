@@ -140,9 +140,10 @@ export class Joueur {
   }
 
   /** commandes : { avant, cote } de -1 à 1, saut, course. */
-  avancer(dt, { avant = 0, cote = 0, saut = false, course = false }) {
+  /** « elan » : tant de fois plus vite, après une bonne boisson. */
+  avancer(dt, { avant = 0, cote = 0, saut = false, course = false, elan = 1 }) {
     const force = Math.min(1, Math.hypot(avant, cote));
-    const allure = course ? 5.4 : 3.5;
+    const allure = (course ? 5.4 : 3.5) * elan;
     const sin = Math.sin(this.cap);
     const cos = Math.cos(this.cap);
     // cap 0 regarde vers +z ; la droite du joueur est alors -x.
