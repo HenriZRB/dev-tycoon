@@ -1,0 +1,201 @@
+/**
+ * Sons fabriqués à la volée avec Web Audio : aucun fichier à charger.
+ * Le contexte n'est créé qu'après un premier geste, comme l'exigent les navigateurs.
+ */
+export class Sons {
+  constructor(muet) {
+    this.muet = muet;
+    this.contexte = null;
+    this.ronron = null;
+    const reveil = () => this.#demarrer();
+    for (const geste of ['pointerup', 'keydown', 'touchend']) addEventListener(geste, reveil, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!this.contexte) return;
+      if (document.hidden) this.contexte.suspend().catch(() => {});
+      else this.contexte.resume().catch(() => {});
+    });
+  }
+
+  #demarrer() {
+    if (this.contexte) {
+      if (this.contexte.state !== 'running' && !document.hidden) this.contexte.resume().catch(() => {});
+      return;
+    }
+    const Contexte = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Contexte) return;
+    try {
+      this.contexte = new Contexte();
+    } catch {
+      return;
+    }
+    const c = this.contexte;
+    this.sortie = c.createGain();
+    this.sortie.gain.value = this.muet ? 0 : 0.8;
+    const compresseur = c.createDynamicsCompressor();
+    this.sortie.connect(compresseur).connect(c.destination);
+    const n = c.sampleRate * 2;
+    this.bruit = c.createBuffer(1, n, c.sampleRate);
+    const d = this.bruit.getChannelData(0);
+    for (let i = 0; i < n; i += 1) d[i] = Math.random() * 2 - 1;
+    this.#ventilateurs();
+  }
+
+  regler(muet) {
+    this.muet = muet;
+    if (this.sortie) this.sortie.gain.setTargetAtTime(muet ? 0 : 0.8, this.contexte.currentTime, 0.03);
+  }
+
+  #note(frequence, debut, duree, { volume = 0.2, forme = 'sine', vers = null, attaque = 0.004 } = {}) {
+    const c = this.contexte;
+    const t = c.currentTime + debut;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = forme;
+    o.frequency.setValueAtTime(frequence, t);
+    if (vers) o.frequency.exponentialRampToValueAtTime(vers, t + duree);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(volume, t + attaque);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    o.connect(g).connect(this.sortie);
+    o.start(t);
+    o.stop(t + duree + 0.02);
+  }
+
+  #souffle(debut, duree, { volume = 0.2, frequence = 1200, q = 0.8, type = 'bandpass', vers = null } = {}) {
+    const c = this.contexte;
+    const t = c.currentTime + debut;
+    const s = c.createBufferSource();
+    s.buffer = this.bruit;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(frequence, t);
+    if (vers) f.frequency.exponentialRampToValueAtTime(vers, t + duree);
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    s.connect(f).connect(g).connect(this.sortie);
+    s.start(t, Math.random());
+    s.stop(t + duree + 0.02);
+  }
+
+  /** Ronron des ventilateurs, selon le nombre de machines et la distance. */
+  #ventilateurs() {
+    const c = this.contexte;
+    const s = c.createBufferSource();
+    s.buffer = this.bruit;
+    s.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 420;
+    const g = c.createGain();
+    g.gain.value = 0;
+    s.connect(f).connect(g).connect(this.sortie);
+    s.start();
+    this.ronron = { gain: g.gain, filtre: f.frequency };
+  }
+
+  ambiance(volume, intensite) {
+    if (!this.ronron) return;
+    const t = this.contexte.currentTime;
+    this.ronron.gain.setTargetAtTime(volume * 0.075, t, 0.25);
+    this.ronron.filtre.setTargetAtTime(320 + intensite * 420, t, 0.4);
+  }
+
+  jouer(nom) {
+    if (!this.contexte || this.muet || this.contexte.state !== 'running') return;
+    this[`_${nom}`]?.();
+  }
+
+  _pas() {
+    this.#souffle(0, 0.09, { volume: 0.05, frequence: 260 + Math.random() * 120, q: 1.2 });
+  }
+
+  _saut() {
+    this.#souffle(0, 0.13, { volume: 0.05, frequence: 500, vers: 900 });
+  }
+
+  _atterrir() {
+    this.#souffle(0, 0.14, { volume: 0.13, frequence: 170, q: 0.9 });
+  }
+
+  _prendre() {
+    this.#souffle(0, 0.07, { volume: 0.1, frequence: 1700 });
+    this.#note(420, 0, 0.09, { volume: 0.06, vers: 640, forme: 'triangle' });
+  }
+
+  _poser() {
+    this.#souffle(0, 0.1, { volume: 0.16, frequence: 300 });
+  }
+
+  /** Le « clac » d'une pièce qui s'enclenche. */
+  _fit() {
+    this.#souffle(0, 0.03, { volume: 0.32, frequence: 2600, q: 1.4 });
+    this.#souffle(0.035, 0.06, { volume: 0.26, frequence: 900, q: 1.1 });
+    this.#note(180, 0.03, 0.09, { volume: 0.2, vers: 90, forme: 'triangle' });
+    this.#note(880, 0.07, 0.16, { volume: 0.07 });
+    this.#note(1320, 0.11, 0.2, { volume: 0.055 });
+  }
+
+  _cable() {
+    this.#souffle(0, 0.05, { volume: 0.2, frequence: 1500 });
+    this.#note(520, 0.04, 0.1, { volume: 0.08, forme: 'triangle' });
+    this.#note(780, 0.12, 0.14, { volume: 0.08, forme: 'triangle' });
+  }
+
+  _allumer() {
+    this.#note(90, 0, 0.9, { volume: 0.12, vers: 240, forme: 'sawtooth', attaque: 0.3 });
+    this.#souffle(0, 1.4, { volume: 0.12, frequence: 260, vers: 900, q: 0.6 });
+    [523, 659, 784, 1047].forEach((f, i) => this.#note(f, 0.35 + i * 0.09, 0.5, { volume: 0.09 }));
+  }
+
+  _eteindre() {
+    this.#note(420, 0, 0.5, { volume: 0.1, vers: 80, forme: 'triangle' });
+  }
+
+  _sonnette() {
+    this.#note(784, 0, 0.9, { volume: 0.18 });
+    this.#note(1568, 0, 0.5, { volume: 0.05 });
+    this.#note(622, 0.42, 1.2, { volume: 0.18 });
+    this.#note(1244, 0.42, 0.6, { volume: 0.05 });
+  }
+
+  _carton() {
+    this.#souffle(0, 0.16, { volume: 0.24, frequence: 700, vers: 1900, q: 0.7 });
+    this.#souffle(0.14, 0.12, { volume: 0.2, frequence: 420 });
+  }
+
+  _argent() {
+    this.#note(1046, 0, 0.12, { volume: 0.09, forme: 'square' });
+    this.#note(1568, 0.07, 0.28, { volume: 0.08, forme: 'square' });
+  }
+
+  _mail() {
+    this.#note(880, 0, 0.16, { volume: 0.09 });
+    this.#note(1175, 0.1, 0.3, { volume: 0.09 });
+  }
+
+  _refus() {
+    this.#note(220, 0, 0.12, { volume: 0.12, forme: 'square' });
+    this.#note(165, 0.1, 0.2, { volume: 0.12, forme: 'square' });
+  }
+
+  _disjoncte() {
+    this.#souffle(0, 0.3, { volume: 0.4, frequence: 3000, vers: 300, q: 0.5 });
+    this.#note(60, 0, 0.5, { volume: 0.3, forme: 'sawtooth', vers: 35 });
+  }
+
+  _porte() {
+    this.#souffle(0, 0.05, { volume: 0.2, frequence: 1100 });
+    this.#note(130, 0.05, 0.4, { volume: 0.05, vers: 170, forme: 'sawtooth' });
+    this.#souffle(0.32, 0.1, { volume: 0.13, frequence: 260 });
+  }
+
+  _clavier() {
+    this.#souffle(0, 0.03, { volume: 0.1, frequence: 2300, q: 1.6 });
+  }
+
+  _victoire() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.#note(f, i * 0.1, 0.5, { volume: 0.12, forme: 'triangle' }));
+  }
+}

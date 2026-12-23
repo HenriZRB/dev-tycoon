@@ -1,0 +1,219 @@
+import { MathUtils, Vector3 } from '../lib/three.js';
+
+/** Le joueur : une boîte debout qui marche, monte les marches et saute. */
+
+const RAYON = 0.27;
+const TAILLE = 1.74;
+const YEUX = 1.62;
+const MARCHE = 0.38;
+const GRAVITE = 19;
+const SAUT = 6.3;
+const CELLULE = 4;
+
+/** Grille de collisions : on ne teste que les boîtes proches. */
+export class Collisions {
+  constructor() {
+    this.cellules = new Map();
+    this.mobiles = new Set();
+  }
+
+  ajouter(boites) {
+    for (const b of boites) {
+      for (let i = Math.floor(b.x0 / CELLULE); i <= Math.floor(b.x1 / CELLULE); i += 1) {
+        for (let j = Math.floor(b.z0 / CELLULE); j <= Math.floor(b.z1 / CELLULE); j += 1) {
+          const cle = `${i},${j}`;
+          if (!this.cellules.has(cle)) this.cellules.set(cle, []);
+          this.cellules.get(cle).push(b);
+        }
+      }
+    }
+  }
+
+  /** Boîte dont « active » peut changer : porte, rideau de hangar. */
+  mobile(boite) {
+    this.mobiles.add(boite);
+    return boite;
+  }
+
+  * autour(x0, x1, z0, z1) {
+    const vues = new Set();
+    for (let i = Math.floor(x0 / CELLULE); i <= Math.floor(x1 / CELLULE); i += 1) {
+      for (let j = Math.floor(z0 / CELLULE); j <= Math.floor(z1 / CELLULE); j += 1) {
+        for (const b of this.cellules.get(`${i},${j}`) ?? []) {
+          if (!vues.has(b)) {
+            vues.add(b);
+            yield b;
+          }
+        }
+      }
+    }
+    for (const b of this.mobiles) if (b.active) yield b;
+  }
+
+  /** Hauteur du sol sous un point, ou null. */
+  sol(x, z, depuis, rayon = 0.05) {
+    let y = null;
+    for (const b of this.autour(x - rayon, x + rayon, z - rayon, z + rayon)) {
+      if (b.x1 > x - rayon && b.x0 < x + rayon && b.z1 > z - rayon && b.z0 < z + rayon && b.y1 <= depuis + 0.01 && (y === null || b.y1 > y)) y = b.y1;
+    }
+    return y;
+  }
+
+  /** Un segment traverse-t-il un obstacle ? Sert à ne pas viser à travers un mur. */
+  coupe(a, b, marge = 0.12) {
+    const d = new Vector3().subVectors(b, a);
+    const long = d.length();
+    if (long < 1e-4) return false;
+    d.divideScalar(long);
+    const fin = long - marge;
+    for (const c of this.autour(Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z))) {
+      let t0 = 0.02;
+      let t1 = fin;
+      for (const [axe, min, max] of [['x', c.x0, c.x1], ['y', c.y0, c.y1], ['z', c.z0, c.z1]]) {
+        if (Math.abs(d[axe]) < 1e-7) {
+          if (a[axe] < min || a[axe] > max) { t0 = 1; t1 = 0; break; }
+        } else {
+          const u = (min - a[axe]) / d[axe];
+          const v = (max - a[axe]) / d[axe];
+          t0 = Math.max(t0, Math.min(u, v));
+          t1 = Math.min(t1, Math.max(u, v));
+        }
+      }
+      if (t0 < t1) return true;
+    }
+    return false;
+  }
+}
+
+export class Joueur {
+  constructor(collisions, depart) {
+    this.collisions = collisions;
+    this.position = new Vector3(depart.x, depart.y, depart.z);
+    this.vitesse = new Vector3();
+    this.cap = depart.cap;
+    this.tangage = depart.tangage ?? 0;
+    this.auSol = true;
+    this.lisseY = this.position.y;
+    this.pas = 0;
+    this.yeux = new Vector3();
+  }
+
+  placer({ x, y, z, cap, tangage }) {
+    this.position.set(x, y, z);
+    this.vitesse.set(0, 0, 0);
+    this.lisseY = y;
+    if (cap !== undefined) this.cap = cap;
+    if (tangage !== undefined) this.tangage = tangage;
+  }
+
+  #touche(x, y, z) {
+    for (const b of this.collisions.autour(x - RAYON, x + RAYON, z - RAYON, z + RAYON)) {
+      if (b.x1 > x - RAYON && b.x0 < x + RAYON && b.z1 > z - RAYON && b.z0 < z + RAYON && b.y1 > y + 0.001 && b.y0 < y + TAILLE) return b;
+    }
+    return null;
+  }
+
+  #glisser(axe, distance) {
+    const p = this.position;
+    const essai = { x: p.x, z: p.z };
+    essai[axe] += distance;
+    const obstacle = this.#touche(essai.x, p.y, essai.z);
+    if (!obstacle) {
+      p[axe] = essai[axe];
+      return;
+    }
+    // Petite marche : on monte dessus si la place est libre.
+    const hauteur = obstacle.y1 - p.y;
+    if (hauteur > 0 && hauteur <= MARCHE && (this.auSol || this.vitesse.y <= 0) && !this.#touche(essai.x, obstacle.y1, essai.z)) {
+      p.y = obstacle.y1;
+      p[axe] = essai[axe];
+      return;
+    }
+    // Sinon on s'arrête contre l'obstacle.
+    const bord = distance > 0 ? obstacle[`${axe}0`] - RAYON - 0.0005 : obstacle[`${axe}1`] + RAYON + 0.0005;
+    if ((bord - p[axe]) * distance >= 0 && Math.abs(bord - p[axe]) <= Math.abs(distance)) {
+      const garde = p[axe];
+      p[axe] = bord;
+      if (this.#touche(p.x, p.y, p.z)) p[axe] = garde;
+    }
+    this.vitesse[axe] = 0;
+  }
+
+  /** commandes : { avant, cote } de -1 à 1, saut, course. */
+  avancer(dt, { avant = 0, cote = 0, saut = false, course = false }) {
+    const force = Math.min(1, Math.hypot(avant, cote));
+    const allure = course ? 5.4 : 3.5;
+    const sin = Math.sin(this.cap);
+    const cos = Math.cos(this.cap);
+    // cap 0 regarde vers +z ; la droite du joueur est alors -x.
+    const vx = (sin * avant - cos * cote) * allure;
+    const vz = (cos * avant + sin * cote) * allure;
+    const prise = 1 - Math.exp(-dt * (this.auSol ? 13 : 3.2));
+    this.vitesse.x += (vx - this.vitesse.x) * prise;
+    this.vitesse.z += (vz - this.vitesse.z) * prise;
+    if (saut && this.auSol) {
+      this.vitesse.y = SAUT;
+      this.auSol = false;
+      this.aSaute = true;
+    }
+
+    const pas = Math.max(1, Math.ceil((Math.hypot(this.vitesse.x, this.vitesse.z) * dt) / 0.12));
+    for (let i = 0; i < pas; i += 1) {
+      this.#glisser('x', (this.vitesse.x * dt) / pas);
+      this.#glisser('z', (this.vitesse.z * dt) / pas);
+    }
+
+    this.vitesse.y = Math.max(-30, this.vitesse.y - GRAVITE * dt);
+    let y = this.position.y + this.vitesse.y * dt;
+    const { x, z } = this.position;
+    let porte = false;
+    if (this.vitesse.y <= 0) {
+      const sol = this.#sous(x, z, this.position.y, y);
+      if (sol !== null) {
+        y = sol;
+        this.vitesse.y = 0;
+        porte = true;
+      }
+    } else {
+      const plafond = this.#touche(x, y, z);
+      if (plafond) {
+        y = this.position.y;
+        this.vitesse.y = 0;
+      }
+    }
+    this.atterrit = porte && !this.auSol;
+    this.auSol = porte;
+    this.position.y = y;
+    if (y < -20) this.placer({ x: 1.9, y: 3.3, z: -10.9 });
+
+    // La vue lisse les marches et balance légèrement en marchant.
+    this.lisseY = Math.abs(this.position.y - this.lisseY) > 0.9 ? this.position.y : MathUtils.lerp(this.lisseY, this.position.y, 1 - Math.exp(-dt * 16));
+    const allureReelle = Math.hypot(this.vitesse.x, this.vitesse.z);
+    if (this.auSol && allureReelle > 0.4) this.pas += dt * (1.1 + allureReelle * 0.42) * force;
+    const balance = this.auSol ? Math.min(1, allureReelle / 3.5) : 0;
+    this.balance = MathUtils.lerp(this.balance ?? 0, balance, 1 - Math.exp(-dt * 8));
+    this.yeux.set(x, this.lisseY + YEUX + Math.sin(this.pas * Math.PI * 2) * 0.022 * this.balance, z);
+  }
+
+  /** Sol le plus haut entre l'ancienne et la nouvelle hauteur, avec un peu de tolérance pour descendre les marches. */
+  #sous(x, z, avant, apres) {
+    const r = RAYON - 0.03;
+    let sol = null;
+    const tolerance = this.auSol ? MARCHE : 0;
+    for (const b of this.collisions.autour(x - r, x + r, z - r, z + r)) {
+      if (b.x1 > x - r && b.x0 < x + r && b.z1 > z - r && b.z0 < z + r && b.y1 <= avant + 0.01 && b.y1 >= apres - tolerance && (sol === null || b.y1 > sol)) sol = b.y1;
+    }
+    return sol;
+  }
+
+  tourner(dCap, dTangage) {
+    this.cap = MathUtils.euclideanModulo(this.cap + dCap + Math.PI, Math.PI * 2) - Math.PI;
+    this.tangage = MathUtils.clamp(this.tangage + dTangage, -1.45, 1.45);
+  }
+
+  /** Direction du regard. */
+  regard(sortie = new Vector3()) {
+    const c = Math.cos(this.tangage);
+    return sortie.set(Math.sin(this.cap) * c, Math.sin(this.tangage), Math.cos(this.cap) * c);
+  }
+}

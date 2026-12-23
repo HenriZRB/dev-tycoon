@@ -3,91 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Dev Tycoon : de la chambre à l'empire</title>
-  <meta name="description" content="Code des applis dans ta chambre, vends-les et finis par lancer ton propre OS.">
-  <meta name="theme-color" content="#07070b">
+  <title>IA Factory</title>
+  <meta name="description" content="Monte des PC dans ton appart, fais tourner ton IA et construis ton empire. Jeu 3D à la première personne.">
+  <meta name="theme-color" content="#16343c">
   <link rel="icon" type="image/png" href="assets/icone.png">
+  <link rel="apple-touch-icon" href="assets/icone.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="style.css">
-  <script id="script-phaser" async src="https://cdn.jsdelivr.net/npm/phaser@4.3.0/dist/phaser.min.js"
-    onerror="this.dataset.echec = 'oui'"></script>
+  <link rel="modulepreload" href="js/lib/three.js">
   <script type="module" src="js/main.js"></script>
 </head>
-<body>
-  <div id="jeu">
-    <div id="chambre" aria-hidden="true"></div>
-    <h1 class="hors-ecran">Dev Tycoon : de la chambre à l'empire</h1>
+<body data-ecran="accueil">
+  <canvas id="jeu" tabindex="-1"></canvas>
 
-    <header id="barre" class="verre">
-      <div class="portefeuille">
-        <strong id="argent">0&nbsp;€</strong>
-        <span id="revenu">+0&nbsp;€/s</span>
-      </div>
-      <div class="jauges">
-        <div class="jauge" id="jauge-ram">
-          <span class="jauge-nom">RAM</span><span class="jauge-valeur">0&nbsp;/&nbsp;4&nbsp;Go</span>
-          <div class="crans"><i></i></div>
-        </div>
-        <div class="jauge" id="jauge-cpu">
-          <span class="jauge-nom">CPU</span><span class="jauge-valeur">0&nbsp;/&nbsp;100</span>
-          <div class="crans"><i></i></div>
-        </div>
-      </div>
-      <div class="outils">
-        <button type="button" id="bouton-nouvelle" class="outil" aria-label="Nouvelle partie" title="Nouvelle partie"></button>
-      </div>
-    </header>
+  <div id="hud">
+    <div id="viseur"></div>
 
-    <nav id="onglets" class="verre" role="tablist" aria-label="Écrans du jeu">
-      <button type="button" role="tab" id="onglet-chambre" data-onglet="chambre" aria-controls="ecran-chambre" aria-selected="true"><span>Chambre</span></button>
-      <button type="button" role="tab" id="onglet-editeur" data-onglet="editeur" aria-controls="ecran-editeur" aria-selected="false"><span>Éditeur</span></button>
-      <button type="button" role="tab" id="onglet-boutique" data-onglet="boutique" aria-controls="ecran-boutique" aria-selected="false"><span>Boutique</span></button>
-    </nav>
+    <div class="coin coin-gauche">
+      <strong id="argent">0 €</strong>
+      <span id="revenu">+0 €/s</span>
+    </div>
 
-    <div id="libre" aria-hidden="true"></div>
+    <div class="coin coin-droite">
+      <span class="mesure" id="heure">17:10</span>
+      <span class="mesure"><i id="puissance-icone"></i><b id="puissance">0 TF</b></span>
+      <span class="mesure"><i id="courant-icone"></i><b id="courant">0 W</b></span>
+      <button type="button" id="bouton-menu" aria-label="Menu"></button>
+    </div>
 
-    <main id="ecrans">
-      <section id="ecran-chambre" class="ecran" role="tabpanel" aria-labelledby="onglet-chambre"></section>
-
-      <section id="ecran-editeur" class="ecran" role="tabpanel" aria-labelledby="onglet-editeur" hidden>
-        <div id="editeur" class="verre">
-          <div class="editeur-titre"><span id="editeur-fichier"></span><span id="editeur-langage"></span></div>
-          <div id="editeur-code" aria-hidden="true"></div>
-        </div>
-      </section>
-
-      <section id="ecran-boutique" class="ecran" role="tabpanel" aria-labelledby="onglet-boutique" hidden>
-        <ul id="boutique" class="verre"></ul>
-      </section>
-    </main>
-
-    <section id="projet" class="verre" aria-label="Projet en cours">
-      <div class="projet-tete">
-        <h2 id="projet-nom"></h2>
-        <span id="projet-compte"></span>
-      </div>
-      <div class="crans crans-projet" id="projet-barre" role="progressbar" aria-label="Avancement" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-      <p id="projet-note" hidden></p>
-      <div class="projet-actions">
-        <button type="button" id="bouton-coder" class="touche"><b>Coder</b><small></small></button>
-        <button type="button" id="bouton-publier" class="touche"><b>Publier</b><small></small></button>
-      </div>
-    </section>
-
+    <p id="objectif" role="status" hidden><span id="objectif-texte"></span></p>
+    <div id="repere" hidden><i id="repere-icone"></i><span id="repere-distance"></span></div>
     <div id="messages" role="status" aria-live="polite"></div>
-    <div id="envolees" aria-hidden="true"></div>
+
+    <div id="invite" hidden>
+      <kbd>E</kbd>
+      <span><b id="invite-texte"></b><small id="invite-detail"></small></span>
+    </div>
+
+    <div id="manche"><i id="manche-pouce"></i></div>
+    <button type="button" id="bouton-poser" hidden><span>Poser</span></button>
+    <button type="button" id="bouton-action" hidden><b id="bouton-action-texte"></b></button>
+    <button type="button" id="bouton-saut" aria-label="Sauter"></button>
+    <p id="touches">ZQSD bouger, souris regarder, E ou clic agir, G poser, Espace sauter, M menu</p>
   </div>
 
-  <dialog id="dialogue" class="verre" aria-labelledby="dialogue-titre">
-    <h2 id="dialogue-titre"></h2>
-    <p id="dialogue-texte"></p>
-    <div class="dialogue-actions">
-      <button type="button" class="touche" id="dialogue-non"></button>
-      <button type="button" class="touche touche-accent" id="dialogue-oui"></button>
+  <section id="portable" role="dialog" aria-label="Laptop" hidden>
+    <header>
+      <button type="button" id="portable-retour" aria-label="Retour au bureau"></button>
+      <h2 id="portable-titre">Bureau</h2>
+      <span id="portable-argent"></span>
+      <span id="portable-heure"></span>
+      <button type="button" id="portable-fermer" aria-label="Fermer le laptop"></button>
+    </header>
+    <div id="portable-corps"></div>
+  </section>
+
+  <section id="menu" role="dialog" aria-label="Menu" hidden>
+    <div class="carte">
+      <h2>Pause</h2>
+      <button type="button" class="gros" id="menu-reprendre">Reprendre</button>
+      <button type="button" id="menu-son">Son activé</button>
+      <label>Vitesse du regard <input type="range" id="menu-vitesse" min="0.4" max="2.4" step="0.1" value="1"></label>
+      <button type="button" class="danger" id="menu-nouvelle">Nouvelle partie</button>
     </div>
-  </dialog>
+  </section>
+
+  <section id="accueil">
+    <div class="carte-accueil">
+      <h1>IA Factory</h1>
+      <p>Monte des PC dans ton appart, branche-les, et laisse ton IA gagner de l’argent.</p>
+      <button type="button" class="gros" id="jouer" disabled>Chargement…</button>
+      <div class="barre-charge"><i id="charge"></i></div>
+      <p class="aide aide-tactile">Pouce gauche pour marcher, pouce droit pour regarder. Tourne ton téléphone pour voir plus large.</p>
+      <p class="aide aide-clavier">ZQSD pour marcher, la souris pour regarder, E ou clic pour agir, Espace pour sauter.</p>
+    </div>
+  </section>
 
   <noscript><p class="secours">Ce jeu a besoin de JavaScript pour démarrer.</p></noscript>
 </body>

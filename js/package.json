@@ -1,5 +1,1 @@
-{
-  "description": "Sert seulement aux tests : dit à Node que les fichiers .js de ce dossier sont des modules ES. Le navigateur ne le lit pas.",
-  "private": true,
-  "type": "module"
-}
+{ "description": "Sert seulement aux tests : les fichiers .js sont des modules ES.", "private": true, "type": "module" }

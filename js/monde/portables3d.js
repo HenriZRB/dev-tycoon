@@ -1,0 +1,204 @@
+import { CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, TorusGeometry, Vector3 } from '../lib/three.js';
+import { ECHELLE_PC } from './machines3d.js';
+import { atelier, colis as modeleColis, finir, libre, modele } from './objets.js';
+
+/** Colis et pièces posés dans le monde, et ce que le joueur tient en main. */
+
+/** Tenue en main : position devant la caméra, rotation, échelle. */
+const TENUES = {
+  boitier: [0.3, -0.52, -0.86, 0.16, -0.62, 0, 0.8],
+  carteMere: [0.13, -0.17, -0.5, -0.35, -0.45, 0.08, 1],
+  processeur: [0.11, -0.1, -0.3, -0.45, -0.35, 0.1, 1.5],
+  ventirad: [0.15, -0.16, -0.46, -0.2, -0.9, 0.1, 1],
+  memoire: [0.13, -0.13, -0.4, -0.1, -1.0, 0.25, 1.15],
+  carteGraphique: [0.14, -0.15, -0.48, -1.15, 0.3, 0.12, 1.05],
+  alimentation: [0.15, -0.21, -0.52, 0.45, -0.5, 0, 1],
+  ventilateurs: [0.15, -0.17, -0.5, -0.1, -0.45, 0.05, 1.05],
+  colis: [0, -0.6, -0.86, 0.14, 0.12, 0, 0.8],
+  cable: [0.13, -0.14, -0.42, -0.1, -0.5, 0.2, 1],
+};
+
+/** Orientation d'une pièce posée, pour bien la montrer. */
+const PRESENTATION = {
+  boitier: [0, 0, 0], carteMere: [-0.35, 0, 0], processeur: [-0.5, 0, 0], ventirad: [-0.2, 0.5, 0], memoire: [0, 0.7, 0.3],
+  carteGraphique: [-1.1, 0, 0], alimentation: [0.35, 0.4, 0], ventilateurs: [0, 0.3, 0],
+};
+const HAUTEURS = { boitier: 0.02, colis: 0 };
+
+function cableEnMain(genre) {
+  const c = atelier();
+  const teinte = genre === 'courant' ? '#1b1d20' : '#2f7de0';
+  for (let i = 0; i < 4; i += 1) c.forme('mat', new TorusGeometry(0.07 + (i % 2) * 0.006, 0.0062, 8, 36), 0, 0, i * 0.009, { teinte, sy: 1.15, rz: i * 0.5 });
+  c.boite('plastique', 0.03, 0.06, 0.02, 0.022, 0.05, 0.03, libre({ teinte: genre === 'courant' ? '#2b2f34' : '#e9eef2', arrondi: 0.004 }));
+  if (genre === 'courant') for (const dx of [-0.005, 0.005]) c.cylindre('metal', 0.03 + dx, 0.11, 0.035, 0.002, 0.014, libre({ teinte: '#d5dadd', segments: 8 }));
+  else c.boite('verreFume', 0.03, 0.108, 0.029, 0.013, 0.02, 0.011, libre({ teinte: '#ffffff' }));
+  return finir(c);
+}
+
+export const tailleColis = (articles) => {
+  const gros = articles.some((a) => a.pc || a.type === 'boitier' || a.type === 'tour');
+  if (gros) return [0.66, 0.5, 0.46];
+  return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
+};
+
+function objetDe(chose) {
+  if (chose.cable) return cableEnMain(chose.cable);
+  if (chose.colis) return modeleColis(...tailleColis(chose.colis));
+  if (chose.pc) return modele('boitier', chose.pc.pieces.boitier);
+  return modele(chose.type, chose.niveau);
+}
+
+const typeDe = (chose) => (chose.cable ? 'cable' : chose.colis ? 'colis' : chose.pc ? 'boitier' : chose.type);
+
+export class Portables3D {
+  constructor(scene, camera, partie) {
+    this.scene = scene;
+    this.camera = camera;
+    this.partie = partie;
+    this.vues = new Map();
+    this.temps = 0;
+    this.main = new Group();
+    camera.add(this.main);
+    this.arrivee = 0;
+
+    // Halo au sol sous chaque pièce
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const x = c.getContext('2d');
+    const d = x.createRadialGradient(64, 64, 10, 64, 64, 62);
+    d.addColorStop(0, 'rgba(255,255,255,0.0)');
+    d.addColorStop(0.72, 'rgba(255,255,255,0.12)');
+    d.addColorStop(0.86, 'rgba(255,255,255,0.75)');
+    d.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = d;
+    x.fillRect(0, 0, 128, 128);
+    this.halo = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false, color: new Color('#ffb35c') });
+    this.plan = new PlaneGeometry(0.42, 0.42);
+    this.plan.rotateX(-Math.PI / 2);
+
+    partie.sur('colis', ({ colis }) => this.#ajouter(`c${colis.id}`, colis, true));
+    partie.sur('piece-posee', ({ piece }) => this.#ajouter(`p${piece.id}`, piece, false));
+    partie.sur('main', () => this.#rafraichirMain());
+    partie.sur('nouvelle-partie', () => this.synchroniser());
+    this.synchroniser();
+  }
+
+  synchroniser() {
+    for (const cle of [...this.vues.keys()]) this.#retirer(cle);
+    for (const colis of this.partie.etat.colis) this.#ajouter(`c${colis.id}`, colis, true);
+    for (const piece of this.partie.etat.pieces) this.#ajouter(`p${piece.id}`, piece, false);
+    this.#rafraichirMain();
+  }
+
+  #ajouter(cle, chose, estColis) {
+    const groupe = new Group();
+    const objet = estColis ? modeleColis(...tailleColis(chose.articles)) : modele(chose.type, chose.niveau);
+    const pivot = new Group();
+    pivot.add(objet);
+    if (!estColis) {
+      const [rx, ry, rz] = PRESENTATION[chose.type] ?? [0, 0, 0];
+      objet.rotation.set(rx, ry, rz);
+      const halo = new Mesh(this.plan, this.halo);
+      halo.position.y = 0.03;
+      groupe.add(halo);
+    }
+    objet.traverse((o) => { if (o.isMesh) o.castShadow = estColis; });
+    groupe.add(pivot);
+    groupe.position.set(chose.x, chose.y, chose.z);
+    groupe.rotation.y = chose.cap ?? 0;
+    this.scene.add(groupe);
+    const base = estColis ? 0 : HAUTEURS[chose.type] ?? 0.36;
+    this.vues.set(cle, { groupe, pivot, chose, estColis, base, age: 0, vitesse: 0 });
+  }
+
+  #retirer(cle) {
+    this.vues.get(cle)?.groupe.removeFromParent();
+    this.vues.delete(cle);
+  }
+
+  /** Point à viser et taille d'un objet posé. */
+  cibles() {
+    const vivants = new Set([...this.partie.etat.colis.map((c) => `c${c.id}`), ...this.partie.etat.pieces.map((p) => `p${p.id}`)]);
+    for (const cle of [...this.vues.keys()]) if (!vivants.has(cle)) this.#retirer(cle);
+    return [...this.vues.values()].map(({ groupe, chose, estColis, base }) => {
+      const h = estColis ? tailleColis(chose.articles)[1] : 0;
+      return { chose, estColis, point: new Vector3(groupe.position.x, groupe.position.y + (estColis ? h / 2 : base + (chose.type === 'boitier' ? 0.24 : 0)), groupe.position.z), rayon: estColis || chose.type === 'boitier' ? 0.3 : 0.2 };
+    });
+  }
+
+  #rafraichirMain() {
+    this.main.clear();
+    const { main } = this.partie.etat;
+    this.objetMain = null;
+    if (!main) return;
+    const type = typeDe(main);
+    const [x, y, z, rx, ry, rz, e] = TENUES[type];
+    const objet = objetDe(main);
+    const support = new Group();
+    support.position.set(x, y, z);
+    objet.rotation.set(rx, ry, rz);
+    objet.scale.multiplyScalar(e);
+    if (type === 'colis' || type === 'boitier') objet.position.y = 0;
+    support.add(objet);
+    support.traverse((o) => {
+      o.layers.set(1);
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
+    this.main.add(support);
+    this.support = support;
+    this.objetMain = objet;
+    this.poseMain = { x, y, z };
+    this.arrivee = 0;
+  }
+
+  get tient() {
+    return this.objetMain !== null;
+  }
+
+  /** Repère monde de l'objet tenu, point de départ des vols. */
+  depart() {
+    if (!this.objetMain) {
+      const position = this.camera.localToWorld(new Vector3(0.12, -0.15, -0.5));
+      return { position, quaternion: this.camera.getWorldQuaternion(new Quaternion()), echelle: ECHELLE_PC };
+    }
+    this.objetMain.updateWorldMatrix(true, false);
+    return {
+      position: this.objetMain.getWorldPosition(new Vector3()),
+      quaternion: this.objetMain.getWorldQuaternion(new Quaternion()),
+      echelle: this.objetMain.scale.x,
+    };
+  }
+
+  avancer(dt, joueur) {
+    this.temps += dt;
+    for (const vue of this.vues.values()) {
+      vue.age += dt;
+      if (vue.estColis) {
+        // Petit rebond à la livraison
+        const t = Math.min(1, vue.age / 0.5);
+        vue.pivot.position.y = Math.abs(Math.cos(t * Math.PI * 1.5)) * (1 - t) * 0.35;
+        continue;
+      }
+      const t = Math.min(1, vue.age / 0.35);
+      vue.pivot.scale.setScalar(0.2 + 0.8 * (1 - (1 - t) ** 3));
+      if (vue.chose.type === 'boitier') {
+        vue.pivot.position.y = vue.base;
+      } else {
+        vue.pivot.position.y = vue.base + Math.sin(this.temps * 1.8 + vue.chose.id) * 0.025;
+        vue.pivot.rotation.y += dt * 0.7;
+      }
+    }
+    if (this.support) {
+      this.arrivee = Math.min(1, this.arrivee + dt * 5);
+      const k = 1 - (1 - this.arrivee) ** 3;
+      const { x, y, z } = this.poseMain;
+      const b = joueur.balance ?? 0;
+      const p = joueur.pas * Math.PI * 2;
+      this.support.position.set(x + Math.sin(p) * 0.012 * b, y - (1 - k) * 0.3 + Math.abs(Math.cos(p)) * 0.012 * b, z);
+    }
+  }
+}

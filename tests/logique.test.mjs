@@ -1,113 +1,239 @@
-// Tests de la logique, sans navigateur : node --test tests/logique.test.mjs
-import test from 'node:test';
+// Règles du jeu, sans affichage : node --test tests/logique.test.mjs
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { CONFIG } from '../js/config.js';
+import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
+import { allure, nouveauPC, pieceManquante, puissance, temperature, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
-import { nouvelEtat, restaurerEtat, niveauMax } from '../js/logique/etat.js';
-import * as eco from '../js/logique/economie.js';
 import { charger, enregistrer } from '../js/sauvegarde.js';
-import { FAUX_CODE, lignesDe } from '../js/faux-code.js';
 
-const faussePartie = (modif = {}) => new Partie({ etat: Object.assign(nouvelEtat(), modif) });
-const stockage = (contenu = null) => {
-  const donnees = new Map(contenu === null ? [] : [[CONFIG.sauvegarde.cle, contenu]]);
-  return { getItem: (c) => donnees.get(c) ?? null, setItem: (c, v) => donnees.set(c, String(v)) };
+/** Hasard reproductible. */
+const alea = (graine) => () => {
+  graine = (graine * 1664525 + 1013904223) >>> 0;
+  return graine / 4294967296;
 };
 
-test('un clic ajoute une ligne de code', () => {
-  const partie = faussePartie();
-  assert.equal(partie.coder().lignes, 1);
-  assert.equal(partie.etat.lignesProjet, 1);
-});
+function nouvelle(argent = CONFIG.depart.argent) {
+  const partie = new Partie({ alea: alea(7) });
+  partie.etat.argent = argent;
+  partie.livrees = [];
+  partie.refus = [];
+  partie.sur('livraison', ({ articles }) => partie.livrees.push(...articles));
+  partie.sur('refus', ({ raison }) => partie.refus.push(raison));
+  return partie;
+}
 
-test('publier demande une jauge pleine, donne la prime puis un revenu passif', () => {
-  const partie = faussePartie();
-  const [bot] = CONFIG.projets;
-  assert.equal(partie.publier(), false);
-  for (let i = 0; i < bot.lignes; i += 1) partie.coder();
-  assert.equal(partie.coder().lignes, 0, 'une jauge pleine ne déborde pas');
-  assert.equal(partie.publier(), true);
-  assert.equal(partie.etat.argent, bot.prime);
-  partie.avancer(10);
-  assert.ok(Math.abs(partie.etat.argent - (bot.prime + 10 * bot.revenu)) < 1e-6);
-});
+const tenir = (partie, objet) => { partie.etat.main = objet && { qte: 1, ...objet }; };
 
-test('chaque niveau de chaise ajoute une ligne par clic', () => {
-  const partie = faussePartie({ argent: 1e6 });
-  for (let niveau = 1; niveau <= niveauMax('chaise'); niveau += 1) {
-    assert.ok(partie.acheter('chaise'));
-    assert.equal(eco.lignesParClic(partie.etat), 1 + niveau);
+function monterPack(partie, id, rang) {
+  const pack = CONFIG.packs.find((p) => p.id === id);
+  for (const type of CONFIG.montage) {
+    tenir(partie, { type, niveau: pack.pieces[type] });
+    assert.ok(partie.monter('appart', rang), `${type} doit s’emboîter`);
   }
-  assert.equal(partie.acheter('chaise'), false, 'pas de niveau au-delà du maximum');
-});
-
-test('un achat trop cher est refusé et l’argent ne devient jamais négatif', () => {
-  const partie = faussePartie({ argent: 29 });
-  for (const article of ['ram', 'cpu', 'chaise', 'ecran', 'codeur']) assert.equal(partie.acheter(article), false);
-  assert.equal(partie.etat.argent, 29);
-});
-
-test('le café double la production 30 s, se recharge en 120 s et coûte 20 s de revenu', () => {
-  const partie = faussePartie({ argent: 100 });
-  assert.equal(eco.prixCafe(partie.etat), 15);
-  assert.ok(partie.acheter('cafe'));
-  assert.equal(partie.etat.argent, 85);
-  assert.equal(eco.lignesParClic(partie.etat), 2);
-  assert.equal(partie.acheter('cafe'), false, 'recharge en cours');
-  partie.avancer(30.05);
-  assert.equal(eco.lignesParClic(partie.etat), 1);
-  partie.avancer(90);
-  assert.ok(partie.acheter('cafe'));
-});
-
-test('premier achat en moins de 2 minutes à 2 clics par seconde', () => {
-  const partie = faussePartie();
-  let temps = 0;
-  while (!partie.acheter('chaise')) {
-    partie.avancer(0.5);
-    temps += 0.5;
-    partie.coder();
-    partie.publier();
-    assert.ok(temps < 120, 'premier achat trop tardif');
+  for (const cable of ['courant', 'reseau']) {
+    partie.etat.main = null;
+    assert.ok(partie.prendreCable(cable));
+    assert.ok(partie.monter('appart', rang));
   }
-  console.log(`  premier achat après ${temps} s`);
+}
+
+test('l’argent de départ suffit pour le premier PC', () => {
+  const partie = nouvelle();
+  assert.ok(partie.prixPack(CONFIG.packs[0]) <= CONFIG.depart.argent);
+  assert.ok(partie.commanderPack('appart', CONFIG.packs[0], false));
+  assert.ok(partie.etat.argent >= 0);
 });
 
-test('une sauvegarde rechargée est identique', () => {
-  const memoire = stockage();
-  const partie = faussePartie({ argent: 5000 });
-  for (const article of ['ram', 'cpu', 'chaise', 'ecran', 'codeur', 'cafe']) partie.acheter(article);
-  for (let i = 0; i < 7; i += 1) partie.coder();
-  partie.avancer(3.3);
-  assert.ok(enregistrer(partie.etat, memoire));
-  assert.deepEqual(charger(memoire), partie.etat);
+test('la commande arrive après le délai, avec les bonnes pièces', () => {
+  const partie = nouvelle();
+  partie.commanderPack('appart', CONFIG.packs[0], false);
+  partie.avancer(CONFIG.livraison.delai - 0.5);
+  assert.equal(partie.livrees.length, 0);
+  partie.avancer(1);
+  assert.deepEqual(partie.livrees.map((a) => a.type), CONFIG.montage);
 });
 
-test('une sauvegarde corrompue relance une partie sans planter', () => {
-  const bon = nouvelEtat();
-  const abimees = [
-    '', '{', 'null', '42', '"texte"', '[]', '{}',
-    JSON.stringify({ ...bon, version: 999 }),
-    JSON.stringify({ ...bon, argent: -5 }),
-    JSON.stringify({ ...bon, argent: 'beaucoup' }),
-    JSON.stringify({ ...bon, argent: null }),
-    JSON.stringify({ ...bon, publies: 1.5 }),
-    JSON.stringify({ ...bon, publies: 99 }),
-    JSON.stringify({ ...bon, lignesProjet: 1e9 }),
-    JSON.stringify({ ...bon, materiel: { ...bon.materiel, ram: 12 } }),
-    JSON.stringify({ ...bon, materiel: null }),
-    JSON.stringify({ ...bon, cafe: { effet: 5000, recharge: 0 } }),
-    JSON.stringify({ ...bon, stats: { clics: 'mille' } }),
-  ];
-  for (const texte of abimees) assert.equal(charger(stockage(texte)), null, texte);
-  assert.equal(charger({ getItem() { throw new Error('bloqué'); } }), null);
-  assert.equal(enregistrer(bon, { setItem() { throw new Error('plein'); } }), false);
-  assert.equal(restaurerEtat(undefined), null);
+test('montage complet, câbles, allumage et premiers gains', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  const { machine } = partie.emplacement('appart', 0);
+  assert.equal(pieceManquante(machine), null);
+  assert.ok(partie.allumer('appart', 0));
+  assert.equal(partie.puissance(), 10);
+  const avant = partie.etat.argent;
+  partie.avancer(4);
+  assert.ok(Math.abs(partie.etat.argent - avant - partie.revenuPlein() * 4) < 1e-6);
 });
 
-test('le faux code tient sur un petit écran : 40 caractères par ligne au plus', () => {
-  for (const [id, source] of Object.entries(FAUX_CODE)) {
-    for (const ligne of source.split('\n')) assert.ok(ligne.length <= 40, `${id} : « ${ligne} » (${ligne.length})`);
-    assert.ok(lignesDe(id).every((l) => l.morceaux.map(([, t]) => t).join('').length === l.longueur));
+test('une pièce refuse de se monter sans son support', () => {
+  const partie = nouvelle();
+  tenir(partie, { type: 'processeur', niveau: 0 });
+  assert.equal(partie.monter('appart', 0), false);
+  tenir(partie, { type: 'boitier', niveau: 0 });
+  partie.monter('appart', 0);
+  tenir(partie, { type: 'processeur', niveau: 0 });
+  assert.equal(partie.monter('appart', 0), false);
+  assert.match(partie.refus.at(-1), /carte mère/);
+  assert.equal(partie.etat.main.type, 'processeur', 'la pièce reste en main');
+});
+
+test('sans câble, le PC ne s’allume pas', () => {
+  const partie = nouvelle();
+  const pack = CONFIG.packs[0];
+  for (const type of CONFIG.montage) {
+    tenir(partie, { type, niveau: pack.pieces[type] });
+    partie.monter('appart', 0);
   }
+  assert.equal(partie.allumer('appart', 0), false);
+});
+
+test('une meilleure carte remplace l’ancienne, qui revient en main', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  partie.allumer('appart', 0);
+  tenir(partie, { type: 'carteGraphique', niveau: 2 });
+  assert.ok(partie.monter('appart', 0));
+  assert.deepEqual(partie.etat.main, { type: 'carteGraphique', niveau: 0, qte: 1 });
+  assert.equal(partie.puissance(), 27);
+  assert.equal(partie.emplacement('appart', 0).machine.marche, true, 'le PC reste allumé');
+  const valeur = partie.valeurReprise();
+  assert.equal(valeur, Math.floor(CONFIG.pieces.carteGraphique.modeles[0].prix * CONFIG.reprise));
+});
+
+test('l’alimentation limite les grosses cartes', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  tenir(partie, { type: 'carteGraphique', niveau: 4 });
+  assert.equal(partie.monter('appart', 0), false);
+  assert.match(partie.refus.at(-1), /Alimentation trop faible/);
+});
+
+test('la maison disjoncte au-delà de sa puissance, puis tient après amélioration', () => {
+  const partie = nouvelle(1e6);
+  let disjonctions = 0;
+  partie.sur('disjoncte', () => { disjonctions += 1; });
+  for (let rang = 1; rang < 4; rang += 1) assert.ok(partie.debloquer('appart', rang));
+  monterPack(partie, 'monstre', 0);
+  monterPack(partie, 'monstre', 1);
+  assert.ok(partie.allumer('appart', 0));
+  assert.equal(partie.allumer('appart', 1), false);
+  assert.equal(disjonctions, 1);
+  assert.ok(partie.ameliorerElectricite('appart'));
+  assert.ok(partie.allumer('appart', 1));
+  assert.ok(partie.charge('appart') <= partie.capacite('appart'));
+});
+
+test('un PC mal refroidi ralentit sans tomber en panne', () => {
+  const pc = nouveauPC(0);
+  Object.assign(pc.pieces, { carteMere: 0, processeur: 3, ventirad: 0, memoire: 0, alimentation: 2, ventilateurs: 0 });
+  pc.gpu = [4];
+  assert.ok(temperature(pc) > CONFIG.chaleur.seuil);
+  assert.ok(allure(pc) < 1 && allure(pc) >= CONFIG.chaleur.ralentiMin);
+  const chaud = puissance(pc);
+  pc.pieces.boitier = 2;
+  pc.pieces.ventirad = 2;
+  pc.pieces.ventilateurs = 2;
+  assert.ok(puissance(pc) > chaud);
+});
+
+test('chaque pack vendu fonctionne : assez de courant et pas de surchauffe', () => {
+  for (const pack of CONFIG.packs) {
+    const partie = nouvelle(1e6);
+    monterPack(partie, pack.id, 0);
+    const { machine } = partie.emplacement('appart', 0);
+    assert.ok(partie.allumer('appart', 0), pack.nom);
+    assert.equal(allure(machine), 1, `${pack.nom} chauffe trop : ${temperature(machine).toFixed(0)} °C`);
+    assert.ok(watts(machine) <= CONFIG.pieces.alimentation.modeles[machine.pieces.alimentation].watts);
+  }
+});
+
+test('les contrats arrivent, réservent la puissance et paient à la fin', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  partie.allumer('appart', 0);
+  partie.avancer(CONFIG.contrats.premier + 1);
+  const [offre] = partie.etat.contrats.offres;
+  assert.ok(offre, 'un premier mail arrive vite');
+  assert.ok(offre.paie >= CONFIG.contrats.paieMin);
+  assert.ok(partie.accepterContrat(offre.id));
+  assert.equal(partie.partReservee(), offre.part);
+  assert.ok(Math.abs(partie.revenu() - partie.revenuPlein() * (1 - offre.part / 100)) < 1e-9);
+  let paye = 0;
+  partie.sur('contrat-fini', ({ contrat }) => { paye = contrat.paie; });
+  partie.avancer(offre.heures * CONFIG.temps.secondesParHeure + 1);
+  assert.equal(paye, offre.paie);
+  assert.equal(partie.partReservee(), 0);
+});
+
+test('un contrat attend quand tout est éteint', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  partie.allumer('appart', 0);
+  partie.avancer(CONFIG.contrats.premier + 1);
+  const { id } = partie.etat.contrats.offres[0];
+  partie.accepterContrat(id);
+  partie.eteindre('appart', 0);
+  const reste = partie.etat.contrats.actifs[0].reste;
+  partie.avancer(30);
+  assert.equal(partie.etat.contrats.actifs[0].reste, reste);
+});
+
+test('entraîner l’IA augmente les gains', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'debutant', 0);
+  assert.equal(partie.entrainerIA(), false, 'impossible sans machine allumée');
+  partie.allumer('appart', 0);
+  partie.etat.argent = CONFIG.ia.versions[1].prix;
+  const avant = partie.revenuPlein();
+  assert.ok(partie.entrainerIA());
+  partie.avancer(CONFIG.ia.versions[1].travail / partie.puissance() + 1);
+  assert.equal(partie.etat.ia.version, 1);
+  assert.ok(partie.revenuPlein() > avant * 1.3);
+});
+
+test('une tour reçoit quatre palettes et enfile un lot de cartes', () => {
+  const partie = nouvelle(1e8);
+  assert.ok(partie.acheterLieu('petitHangar'));
+  tenir(partie, { type: 'tour', niveau: 0 });
+  assert.ok(partie.monter('petitHangar', 0));
+  tenir(partie, { type: 'palette', niveau: 0, qte: 5 });
+  for (let i = 0; i < 4; i += 1) assert.ok(partie.monter('petitHangar', 0));
+  assert.equal(partie.monter('petitHangar', 0), false, 'pas de cinquième palette');
+  tenir(partie, { type: 'carteGraphique', niveau: 5, qte: 16 });
+  assert.ok(partie.monter('petitHangar', 0));
+  const { machine } = partie.emplacement('petitHangar', 0);
+  assert.equal(machine.palettes.reduce((s, p) => s + p.gpu.length, 0), 16);
+  assert.equal(partie.etat.main, null);
+  assert.ok(watts(machine) <= CONFIG.pieces.tour.modeles[0].watts);
+  for (const cable of ['courant', 'reseau']) {
+    partie.prendreCable(cable);
+    partie.monter('petitHangar', 0);
+  }
+  assert.ok(partie.allumer('petitHangar', 0));
+  assert.equal(partie.puissance(), 16 * 320 * 2);
+});
+
+test('la sauvegarde rend exactement la même partie', () => {
+  const memoire = new Map();
+  const stockage = { getItem: (k) => memoire.get(k) ?? null, setItem: (k, v) => memoire.set(k, v) };
+  const partie = nouvelle(5000);
+  monterPack(partie, 'debutant', 0);
+  partie.allumer('appart', 0);
+  partie.commanderPack('appart', CONFIG.packs[1], true);
+  partie.poserPiece({ type: 'memoire', niveau: 2, qte: 1 }, { x: 1, y: 3.2, z: -10, cap: 0 });
+  partie.poserColis([{ type: 'boitier', niveau: 1, qte: 1 }], { x: 4, y: 3.2, z: -12, cap: 0 });
+  partie.avancer(9);
+  assert.ok(enregistrer(partie.etat, stockage));
+  assert.deepEqual(charger(stockage), JSON.parse(JSON.stringify(partie.etat)));
+});
+
+test('une sauvegarde abîmée repart de zéro sans planter', () => {
+  const lire = (texte) => charger({ getItem: () => texte });
+  for (const texte of ['', '{', 'null', '[]', '{"version":1}', '{"version":99}', JSON.stringify({ ...nouvelEtat(), argent: 'beaucoup' }),
+    JSON.stringify({ ...nouvelEtat(), argent: null }), JSON.stringify({ ...nouvelEtat(), lieux: 3 })]) assert.equal(lire(texte), null, texte.slice(0, 40));
+  const etat = nouvelEtat();
+  etat.lieux.appart.emplacements[0].machine = { ...nouveauPC(0), gpu: [0, 0, 0] };
+  assert.equal(restaurerEtat(JSON.parse(JSON.stringify(etat))), null, 'trois cartes dans un petit boîtier');
+  assert.equal(charger({ getItem: () => { throw new Error('bloqué'); } }), null);
 });

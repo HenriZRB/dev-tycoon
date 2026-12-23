@@ -1,41 +1,41 @@
-/** Textes du jeu, tout en français. */
+/** Textes du jeu. Clients et marques sont inventés. */
 
-export const MATERIEL = {
-  ram: {
-    nom: 'Mémoire vive',
-    niveaux: ['Barrette de récup’', 'Barrette neuve', 'Kit de 16 Go', 'Kit de 32 Go', 'Kit de 64 Go'],
-    achat: (n) => `${n} Go de RAM installés. Le PC respire.`,
-  },
-  cpu: {
-    nom: 'Processeur',
-    niveaux: ['Patate 100', 'Patate Pro 200', 'Volcan 400', 'Réacteur 800'],
-    achat: (n) => `${n} installé. Il chauffe déjà la pièce.`,
-  },
-  chaise: {
-    nom: 'Chaise',
-    niveaux: ['Tabouret de cuisine', 'Chaise d’occasion', 'Siège ergonomique', 'Fauteuil gamer', 'Fauteuil de PDG', 'Trône du code'],
-    achat: (n) => `${n} : ton dos te remercie.`,
-  },
-  ecran: {
-    nom: 'Deuxième écran',
-    niveaux: ['Un seul écran', 'Écran vertical'],
-    achat: () => 'Deuxième écran branché. Tu ne reviendras jamais en arrière.',
-  },
-  codeur: {
-    nom: 'Codeur IA',
-    niveaux: ['Personne', 'Stagiaire virtuel', 'Robot junior', 'Robot confirmé', 'Robot senior', 'Architecte cosmique'],
-    achat: (n) => `${n} embauché. Il code, tu regardes.`,
-  },
-  cafe: {
-    nom: 'Café serré',
-    achat: () => 'Café avalé. Tes doigts vont plus vite que toi.',
-  },
-};
+export const CLIENTS = [
+  ['Météo Côte Sud', 'Prévoir la pluie avant qu’elle tombe', 'Nos modèles météo tournent trop lentement. On a besoin d’un coup de main.'],
+  ['Boulangerie Martin', 'Une IA pour les croissants', 'On veut savoir combien de croissants cuire demain matin.'],
+  ['Studio Nébula', 'Rendu de notre film', 'Il nous reste 400 images à calculer et le festival est lundi.'],
+  ['Clinique du Parc', 'Analyse de radios', 'Nos médecins attendent les résultats. Tu peux aider ?'],
+  ['Banque Rivage', 'Détection de fraude', 'On passe toutes les transactions du mois au peigne fin.'],
+  ['Kubo Games', 'Personnages plus malins', 'On entraîne les adversaires de notre prochain jeu.'],
+  ['Transports Vega', 'Tournées de livraison', 'Trouver le meilleur trajet pour 600 camions, c’est long.'],
+  ['Université du Lac', 'Projet de recherche', 'On simule des protéines. Notre salle serveur est en travaux.'],
+  ['Agence Lumen', 'Images pour une campagne', 'Il nous faut 2 000 visuels, et le client a déjà changé d’avis.'],
+  ['Ferme des Tilleuls', 'Santé des tomates', 'Nos drones photographient les champs, à toi de repérer les malades.'],
+  ['Radio Boréale', 'Sous-titres en direct', 'On transcrit toutes nos émissions depuis 1986.'],
+  ['Orbite 9', 'Images satellite', 'On cartographie les forêts. Il y en a beaucoup.'],
+  ['Mairie de Valmont', 'Feux de circulation', 'On veut des feux rouges un peu moins longs.'],
+  ['Maison Aubert', 'Traduction du catalogue', 'Douze langues, 8 000 produits, une seule stagiaire.'],
+  ['Énergie Delta', 'Prévision de consommation', 'Tout le monde allume son four à la même heure.'],
+  ['Musée Océan', 'Chants de baleines', 'On classe 40 ans d’enregistrements sous-marins.'],
+  ['Atelier Noro', 'Test de chaussures', 'On simule 10 000 pas avant de fabriquer la semelle.'],
+  ['Festival Pulsar', 'Mur d’images', 'La scène fait 60 mètres et rien n’est prêt.'],
+  ['Pharma Isis', 'Recherche de molécules', 'On trie un milliard de candidats. Littéralement.'],
+  ['Taxi Lune', 'Conduite autonome', 'Notre voiture confond encore les plots et les poubelles. À corriger.'],
+];
 
-export const PROJETS = {
-  bot: {
-    fichier: 'bot_discord.py',
-    langage: 'Python',
-    publication: 'Ton bot dit bonjour à tout le monde. Même la nuit.',
-  },
-};
+export const client = (numero) => CLIENTS[numero % CLIENTS.length];
+
+export const CATEGORIES = [
+  ['packs', 'Packs'],
+  ['carteGraphique', 'Cartes graphiques'],
+  ['processeur', 'Processeurs'],
+  ['carteMere', 'Cartes mères'],
+  ['memoire', 'Mémoire'],
+  ['ventirad', 'Refroidisseurs CPU'],
+  ['alimentation', 'Alimentations'],
+  ['ventilateurs', 'Ventilateurs'],
+  ['boitier', 'Boîtiers'],
+];
+
+/** Ce que tient le joueur, en deux mots. */
+export const CABLES = { courant: 'Câble de courant', reseau: 'Câble Ethernet' };

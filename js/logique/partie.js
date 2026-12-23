@@ -1,19 +1,20 @@
 import { CONFIG } from '../config.js';
 import { nouvelEtat } from './etat.js';
-import * as eco from './economie.js';
+import {
+  allure, avecArticle, complete, essayer, infos, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, watts,
+} from './machines.js';
 
 /**
- * Une partie : l'état, le temps qui passe et les actions du joueur.
- * Aucune référence à l'affichage : l'interface et les tests s'abonnent aux signaux.
+ * Une partie d'IA Factory : l'état, le temps qui passe et les actions du joueur.
+ * Aucune référence à l'affichage : la 3D, l'interface et les tests s'abonnent aux signaux.
  */
 export class Partie {
   #abonnes = new Map();
 
-  constructor({ etat = nouvelEtat() } = {}) {
+  constructor({ etat = nouvelEtat(), alea = Math.random } = {}) {
     this.etat = etat;
+    this.alea = alea;
   }
-
-  /* Signaux */
 
   sur(signal, fonction) {
     if (!this.#abonnes.has(signal)) this.#abonnes.set(signal, new Set());
@@ -23,6 +24,44 @@ export class Partie {
 
   emettre(signal, detail = {}) {
     this.#abonnes.get(signal)?.forEach((fonction) => fonction(detail));
+  }
+
+  /* Mesures */
+
+  machines(lieu = null) {
+    return Object.entries(this.etat.lieux)
+      .filter(([id]) => lieu === null || id === lieu)
+      .flatMap(([, l]) => l.emplacements.map((e) => e.machine).filter(Boolean));
+  }
+
+  /** Puissance totale des machines allumées, en TF. */
+  puissance(lieu = null) {
+    return this.machines(lieu).reduce((s, m) => s + (m.marche ? puissance(m) : 0), 0);
+  }
+
+  charge(lieu) {
+    return this.machines(lieu).reduce((s, m) => s + (m.marche ? watts(m) : 0), 0);
+  }
+
+  capacite(lieu) {
+    return CONFIG.lieux[lieu].electricite[this.etat.lieux[lieu].electricite].watts;
+  }
+
+  partReservee() {
+    return this.etat.contrats.actifs.reduce((s, c) => s + c.part, 0);
+  }
+
+  bonusIA() {
+    return CONFIG.ia.versions[this.etat.ia.version].bonus;
+  }
+
+  /** Ce que l'IA gagnerait avec toute la puissance, en euros par seconde. */
+  revenuPlein() {
+    return this.puissance() * CONFIG.ia.tauxParTF * this.bonusIA();
+  }
+
+  revenu() {
+    return this.revenuPlein() * (1 - this.partReservee() / 100);
   }
 
   /* Temps */
@@ -39,100 +78,445 @@ export class Partie {
   #pas(dt) {
     const { etat } = this;
     etat.temps += dt;
-    this.#gagner(eco.revenuPassif(etat) * dt);
-    this.#produire(eco.lignesAuto(etat) * dt);
-
-    const { cafe } = etat;
-    cafe.recharge = Math.max(0, cafe.recharge - dt);
-    if (cafe.effet > 0) {
-      cafe.effet = Math.max(0, cafe.effet - dt);
-      if (cafe.effet === 0) this.emettre('cafe-fini');
-    }
+    etat.heure += dt / CONFIG.temps.secondesParHeure;
+    this.#gagner(this.revenu() * dt);
+    this.#entrainer(dt);
+    this.#livrer(dt);
+    this.#contrats(dt);
   }
-
-  /* Argent et code */
 
   #gagner(montant) {
     this.etat.argent += montant;
     this.etat.stats.gagne += montant;
   }
 
-  #payer(prix) {
-    if (this.etat.argent < prix) return false;
+  payer(prix) {
+    if (this.etat.argent < prix) {
+      this.emettre('refus', { raison: `Il te manque ${Math.ceil(prix - this.etat.argent).toLocaleString('fr-FR')} €.` });
+      return false;
+    }
     this.etat.argent -= prix;
     return true;
   }
 
-  /** Verse des lignes dans le projet en cours. Renvoie les lignes réellement utiles. */
-  #produire(lignes) {
-    const { etat } = this;
-    const projet = eco.projetCourant(etat);
-    if (!projet || lignes <= 0) return 0;
-    const utiles = Math.min(lignes, projet.lignes - etat.lignesProjet);
-    if (utiles <= 0) return 0;
-    etat.lignesProjet += utiles;
-    etat.stats.lignes += utiles;
-    if (eco.projetPret(etat)) {
-      etat.lignesProjet = projet.lignes;
-      this.emettre('projet-pret', { projet });
-    }
-    return utiles;
+  /* IA */
+
+  versionSuivante() {
+    return CONFIG.ia.versions[this.etat.ia.version + 1] ?? null;
   }
 
-  /* Actions du joueur */
-
-  coder() {
-    const { etat } = this;
-    etat.stats.clics += 1;
-    const lignes = this.#produire(eco.lignesParClic(etat));
-    const resultat = { lignes, raison: lignes > 0 ? null : this.#raisonSansCode() };
-    this.emettre('clic', resultat);
-    return resultat;
-  }
-
-  #raisonSansCode() {
-    return eco.projetCourant(this.etat) ? 'plein' : 'rien';
-  }
-
-  publier() {
-    const { etat } = this;
-    if (!eco.projetPret(etat)) return false;
-    const projet = eco.projetCourant(etat);
-    this.#gagner(projet.prime);
-    etat.publies += 1;
-    etat.lignesProjet = 0;
-    this.emettre('publication', { projet });
-    return true;
-  }
-
-  /** Achète le niveau suivant de « ram », « cpu », « chaise », « ecran » ou « codeur ». */
-  acheter(article) {
-    if (article === 'cafe') return this.#acheterCafe();
-    const { etat } = this;
-    const prix = eco.prixSuivant(etat, article);
-    if (prix === null) return false;
-    if (!this.#payer(prix)) {
-      this.emettre('refus', { raison: 'argent', article, prix });
+  entrainerIA() {
+    const suivante = this.versionSuivante();
+    if (!suivante || this.etat.ia.travail !== null) return false;
+    if (this.puissance() <= 0) {
+      this.emettre('refus', { raison: 'Allume d’abord un PC : l’IA s’entraîne dessus.' });
       return false;
     }
-    etat.materiel[article] += 1;
-    this.emettre('achat', { article, niveau: etat.materiel[article], prix });
+    if (!this.payer(suivante.prix)) return false;
+    this.etat.ia.travail = 0;
+    this.emettre('entrainement', { version: suivante });
     return true;
   }
 
-  #acheterCafe() {
+  #entrainer(dt) {
+    const { ia } = this.etat;
+    if (ia.travail === null) return;
+    ia.travail += this.puissance() * dt;
+    const suivante = this.versionSuivante();
+    if (!suivante || ia.travail >= suivante.travail) {
+      ia.travail = null;
+      if (suivante) {
+        ia.version += 1;
+        this.emettre('ia-amelioree', { version: suivante });
+      }
+    }
+  }
+
+  /* Boutique et livraisons */
+
+  /** articles : [{ type, niveau, qte }] ou [{ pc }] pour un PC déjà monté. */
+  commander(lieu, articles, prix) {
+    if (!articles.length || !this.etat.lieux[lieu].achete || !this.payer(prix)) return false;
+    this.etat.enRoute.push({ lieu, reste: CONFIG.livraison.delai, articles: structuredClone(articles) });
+    this.emettre('commande', { lieu, articles, prix });
+    return true;
+  }
+
+  prixPack(pack) {
+    return Object.entries(pack.pieces).reduce((s, [type, niveau]) => s + prixPiece(type, niveau), 0);
+  }
+
+  commanderPack(lieu, pack, monte) {
+    const prix = this.prixPack(pack);
+    if (!monte) {
+      const articles = CONFIG.montage.map((type) => ({ type, niveau: pack.pieces[type], qte: 1 }));
+      return this.commander(lieu, articles, prix);
+    }
+    const pc = nouveauPC(pack.pieces.boitier);
+    for (const [type, niveau] of Object.entries(pack.pieces)) {
+      if (type === 'carteGraphique') pc.gpu.push(niveau);
+      else pc.pieces[type] = niveau;
+    }
+    return this.commander(lieu, [{ pc }], Math.round(prix * (1 + CONFIG.montageInclus)));
+  }
+
+  #livrer(dt) {
     const { etat } = this;
-    if (etat.cafe.recharge > 0) return false;
-    const prix = eco.prixCafe(etat);
-    if (!this.#payer(prix)) {
-      this.emettre('refus', { raison: 'argent', article: 'cafe', prix });
+    for (const c of etat.enRoute) c.reste -= dt;
+    const arrives = etat.enRoute.filter((c) => c.reste <= 0);
+    if (!arrives.length) return;
+    etat.enRoute = etat.enRoute.filter((c) => c.reste > 0);
+    for (const { lieu, articles } of arrives) this.emettre('livraison', { lieu, articles });
+  }
+
+  /** Pose un colis dans le monde (la 3D choisit l'endroit). */
+  poserColis(articles, position) {
+    const colis = { id: this.etat.numero, articles, ...position };
+    this.etat.numero += 1;
+    this.etat.colis.push(colis);
+    this.emettre('colis', { colis });
+    return colis;
+  }
+
+  poserPiece(piece, position) {
+    const objet = { id: this.etat.numero, type: piece.type, niveau: piece.niveau, qte: piece.qte, ...position };
+    this.etat.numero += 1;
+    this.etat.pieces.push(objet);
+    this.emettre('piece-posee', { piece: objet });
+    return objet;
+  }
+
+  /* Mains */
+
+  get main() {
+    return this.etat.main;
+  }
+
+  #prendre(objet) {
+    this.etat.main = objet;
+    this.emettre('main', { main: objet });
+  }
+
+  viderMain() {
+    const { main } = this.etat;
+    this.#prendre(null);
+    return main;
+  }
+
+  prendreColis(id) {
+    if (this.etat.main) return false;
+    const colis = this.etat.colis.find((c) => c.id === id);
+    if (!colis) return false;
+    this.etat.colis = this.etat.colis.filter((c) => c !== colis);
+    // Un PC déjà monté se porte tel quel.
+    this.#prendre(colis.articles.length === 1 && colis.articles[0].pc ? { pc: colis.articles[0].pc } : { colis: colis.articles });
+    return true;
+  }
+
+  prendrePiece(id) {
+    if (this.etat.main) return false;
+    const piece = this.etat.pieces.find((p) => p.id === id);
+    if (!piece) return false;
+    this.etat.pieces = this.etat.pieces.filter((p) => p !== piece);
+    this.#prendre({ type: piece.type, niveau: piece.niveau, qte: piece.qte });
+    this.emettre('piece-prise', { piece });
+    return true;
+  }
+
+  prendreCable(cable) {
+    if (this.etat.main) return false;
+    this.#prendre({ cable });
+    return true;
+  }
+
+  /* Montage */
+
+  emplacement(lieu, rang) {
+    return this.etat.lieux[lieu].emplacements[rang];
+  }
+
+  debloquer(lieu, rang) {
+    const e = this.emplacement(lieu, rang);
+    if (e.ouvert || (rang > 0 && !this.emplacement(lieu, rang - 1).ouvert)) return false;
+    if (!this.payer(CONFIG.lieux[lieu].emplacements[rang])) return false;
+    e.ouvert = true;
+    this.emettre('emplacement', { lieu, rang });
+    return true;
+  }
+
+  /** Peut-on poser ce qu'on tient ici ? Même réponse que « monter », sans rien changer. */
+  verifier(lieu, rang, palette = null) {
+    const { main } = this.etat;
+    const e = this.emplacement(lieu, rang);
+    if (!main) return { ok: false, raison: '' };
+    if (!e.ouvert) return { ok: false, raison: 'Débloque d’abord cet emplacement.' };
+    const genre = CONFIG.lieux[lieu].machine;
+    if (main.colis) return { ok: false, raison: 'Pose le colis et ouvre-le.' };
+    if (main.cable) {
+      if (!e.machine) return { ok: false, raison: 'Il n’y a pas de machine à brancher.' };
+      if (e.machine[main.cable]) return { ok: false, raison: 'Ce câble est déjà branché.' };
+      return { ok: true, cable: main.cable };
+    }
+    if (main.pc) {
+      if (genre !== 'pc') return { ok: false, raison: 'Un PC se pose dans l’appartement.' };
+      return e.machine ? { ok: false, raison: 'Cet emplacement est déjà pris.' } : { ok: true, base: true };
+    }
+    if (!e.machine) {
+      const base = genre === 'pc' ? 'boitier' : 'tour';
+      if (main.type === base) return { ok: true, base: true };
+      if (main.type === 'boitier' || main.type === 'tour') return { ok: false, raison: genre === 'pc' ? 'Une tour va dans un hangar.' : 'Un boîtier va dans l’appartement.' };
+      return { ok: false, raison: `Pose d’abord ${avecArticle(base)}.` };
+    }
+    // Un meilleur boîtier remplace l'ancien et reprend toutes les pièces.
+    if (main.type === 'boitier' && e.machine.genre === 'pc') {
+      if (main.niveau <= e.machine.pieces.boitier) return { ok: false, raison: 'Ce boîtier est déjà aussi bien.' };
+      return { ok: true, echange: 'boitier', remplace: e.machine.pieces.boitier };
+    }
+    if (main.type === 'tour' && e.machine.genre === 'tour') {
+      if (main.niveau <= e.machine.niveau) return { ok: false, raison: 'Cette tour est déjà aussi bien.' };
+      return { ok: true, echange: 'tour', remplace: e.machine.niveau };
+    }
+    return essayer(e.machine, main, palette);
+  }
+
+  /**
+   * FIT : monte la pièce tenue. Un lot de cartes s'enfile d'un coup.
+   * La pièce remplacée revient en main.
+   */
+  monter(lieu, rang, palette = null) {
+    const essai = this.verifier(lieu, rang, palette);
+    if (!essai.ok) {
+      if (essai.raison) this.emettre('refus', { raison: essai.raison });
       return false;
     }
-    const { duree, recharge } = CONFIG.boutique.cafe;
-    etat.cafe = { effet: duree, recharge };
-    etat.stats.cafes += 1;
-    this.emettre('achat', { article: 'cafe', niveau: 0, prix });
+    const e = this.emplacement(lieu, rang);
+    const { main } = this.etat;
+    const tournait = e.machine?.marche ?? false;
+    const poses = [];
+
+    if (essai.cable) {
+      e.machine[essai.cable] = true;
+      this.#prendre(null);
+      this.emettre('cable', { lieu, rang, cable: essai.cable });
+      this.emettre('machine', { lieu, rang });
+      return true;
+    }
+    if (main.pc) {
+      e.machine = main.pc;
+      this.etat.stats.machines += 1;
+      this.#prendre(null);
+      this.emettre('monte', { lieu, rang, poses: [{ type: 'boitier', niveau: main.pc.pieces.boitier, place: 0 }] });
+      this.emettre('machine', { lieu, rang });
+      return true;
+    }
+    if (essai.base) {
+      e.machine = main.type === 'tour' ? nouvelleTour(main.niveau) : nouveauPC(main.niveau);
+      this.etat.stats.machines += 1;
+      poses.push({ type: main.type, niveau: main.niveau, place: 0 });
+      this.#consommer(1);
+    } else if (essai.echange) {
+      if (essai.echange === 'boitier') e.machine.pieces.boitier = main.niveau;
+      else e.machine.niveau = main.niveau;
+      poses.push({ type: main.type, niveau: main.niveau, place: 0 });
+      this.#rendre(main, essai.remplace);
+    } else if (e.machine.genre === 'pc') {
+      if (main.type === 'carteGraphique') e.machine.gpu[essai.place] = main.niveau;
+      else e.machine.pieces[main.type] = main.niveau;
+      poses.push({ type: main.type, niveau: main.niveau, place: essai.place });
+      if (essai.remplace === null) this.#consommer(1);
+      else this.#rendre(main, essai.remplace);
+    } else if (main.type === 'palette') {
+      const ancienne = e.machine.palettes[essai.place];
+      e.machine.palettes[essai.place] = { niveau: main.niveau, gpu: ancienne ? ancienne.gpu : [] };
+      poses.push({ type: 'palette', niveau: main.niveau, place: essai.place });
+      if (essai.remplace === null) this.#consommer(1);
+      else this.#rendre(main, essai.remplace);
+    } else {
+      // Cartes graphiques d'une tour : on enfile tout ce qui rentre.
+      const { type, niveau } = main;
+      let cible = essai;
+      while (cible.ok && this.etat.main?.type === type && this.etat.main.niveau === niveau && cible.remplace === null) {
+        e.machine.palettes[cible.place].gpu[cible.rang] = niveau;
+        poses.push({ type, niveau, place: cible.place, rang: cible.rang });
+        this.#consommer(1);
+        if (!this.etat.main) break;
+        cible = this.verifier(lieu, rang, palette);
+      }
+      if (!poses.length) {
+        e.machine.palettes[essai.place].gpu[essai.rang] = niveau;
+        poses.push({ type, niveau, place: essai.place, rang: essai.rang });
+        this.#rendre(main, essai.remplace);
+      }
+    }
+    this.etat.stats.pieces += poses.length;
+    if (tournait && !this.#peutTourner(lieu, e.machine)) e.machine.marche = false;
+    this.emettre('monte', { lieu, rang, poses });
+    this.emettre('machine', { lieu, rang });
     return true;
+  }
+
+  #consommer(n) {
+    const { main } = this.etat;
+    main.qte -= n;
+    this.#prendre(main.qte > 0 ? main : null);
+  }
+
+  /** Remplace une pièce tenue par l'ancienne. S'il reste un lot, l'ancienne est reprise à moitié prix. */
+  #rendre(main, ancienNiveau) {
+    if (main.qte > 1) {
+      main.qte -= 1;
+      this.#gagner(prixPiece(main.type, ancienNiveau) * CONFIG.reprise);
+      this.#prendre(main);
+    } else {
+      this.#prendre({ type: main.type, niveau: ancienNiveau, qte: 1 });
+    }
+  }
+
+  /* Électricité et marche */
+
+  #peutTourner(lieu, machine) {
+    if (!prete(machine)) return false;
+    const autres = this.charge(lieu) - (machine.marche ? watts(machine) : 0);
+    return autres + watts(machine) <= this.capacite(lieu);
+  }
+
+  allumer(lieu, rang) {
+    const { machine } = this.emplacement(lieu, rang);
+    if (!machine || machine.marche || !prete(machine)) return false;
+    if (!this.#peutTourner(lieu, machine)) {
+      const besoin = this.charge(lieu) + watts(machine);
+      this.emettre('disjoncte', { lieu, rang, besoin, capacite: this.capacite(lieu) });
+      this.emettre('refus', { raison: `Ça disjoncte ! Il faut ${besoin.toLocaleString('fr-FR')} W, tu en as ${this.capacite(lieu).toLocaleString('fr-FR')}.` });
+      return false;
+    }
+    machine.marche = true;
+    this.emettre('allumage', { lieu, rang, machine });
+    this.emettre('machine', { lieu, rang });
+    return true;
+  }
+
+  eteindre(lieu, rang) {
+    const { machine } = this.emplacement(lieu, rang);
+    if (!machine?.marche) return false;
+    machine.marche = false;
+    this.emettre('extinction', { lieu, rang });
+    this.emettre('machine', { lieu, rang });
+    return true;
+  }
+
+  electriciteSuivante(lieu) {
+    return CONFIG.lieux[lieu].electricite[this.etat.lieux[lieu].electricite + 1] ?? null;
+  }
+
+  ameliorerElectricite(lieu) {
+    const suivante = this.electriciteSuivante(lieu);
+    if (!suivante || !this.payer(suivante.prix)) return false;
+    this.etat.lieux[lieu].electricite += 1;
+    this.emettre('electricite', { lieu, watts: suivante.watts });
+    return true;
+  }
+
+  acheterLieu(id) {
+    const lieu = this.etat.lieux[id];
+    if (lieu.achete || !this.payer(CONFIG.lieux[id].prix)) return false;
+    lieu.achete = true;
+    this.emettre('lieu-achete', { lieu: id });
+    return true;
+  }
+
+  /* Reprise */
+
+  valeurReprise(objet = this.etat.main) {
+    if (!objet || objet.cable || objet.colis) return 0;
+    const pieces = objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau]];
+    return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * CONFIG.reprise * (objet.qte ?? 1));
+  }
+
+  recycler() {
+    const { main } = this.etat;
+    if (!main) return false;
+    if (main.colis) {
+      this.emettre('refus', { raison: 'Ouvre d’abord le colis.' });
+      return false;
+    }
+    const valeur = this.valeurReprise(main);
+    this.#prendre(null);
+    if (valeur > 0) this.#gagner(valeur);
+    this.emettre('recyclage', { valeur });
+    return true;
+  }
+
+  /* Contrats */
+
+  #contrats(dt) {
+    const { contrats } = this.etat;
+    const heures = dt / CONFIG.temps.secondesParHeure;
+    if (this.puissance() > 0) {
+      contrats.prochain -= dt;
+      if (contrats.prochain <= 0) {
+        const { delaiMin, delaiMax, offresMax } = CONFIG.contrats;
+        contrats.prochain = delaiMin + this.alea() * (delaiMax - delaiMin);
+        if (contrats.offres.length < offresMax) this.#nouvelleOffre();
+      }
+    }
+    for (const offre of contrats.offres) offre.reste -= heures;
+    if (contrats.offres.some((o) => o.reste <= 0)) contrats.offres = contrats.offres.filter((o) => o.reste > 0);
+
+    // Un contrat n'avance que si l'usine tourne.
+    if (!contrats.actifs.length || this.puissance() <= 0) return;
+    for (const contrat of contrats.actifs) contrat.reste -= heures;
+    const finis = contrats.actifs.filter((c) => c.reste <= 0);
+    if (!finis.length) return;
+    contrats.actifs = contrats.actifs.filter((c) => c.reste > 0);
+    for (const contrat of finis) {
+      this.#gagner(contrat.paie);
+      this.etat.stats.contrats += 1;
+      this.emettre('contrat-fini', { contrat });
+    }
+  }
+
+  #nouvelleOffre() {
+    const { contrats } = this.etat;
+    const { parts, heures, margeMin, margeMax, paieMin, validiteHeures } = CONFIG.contrats;
+    const tirer = (liste) => liste[Math.floor(this.alea() * liste.length)];
+    const part = tirer(parts);
+    const duree = tirer(heures);
+    const marge = margeMin + this.alea() * (margeMax - margeMin);
+    const brut = this.revenuPlein() * (part / 100) * duree * CONFIG.temps.secondesParHeure * marge;
+    const offre = {
+      id: contrats.numero,
+      client: Math.floor(this.alea() * 100),
+      part,
+      heures: duree,
+      paie: Math.max(paieMin, arrondir(brut)),
+      reste: validiteHeures,
+      lu: false,
+    };
+    contrats.numero += 1;
+    contrats.offres.push(offre);
+    this.emettre('mail', { offre });
+  }
+
+  accepterContrat(id) {
+    const { contrats } = this.etat;
+    const offre = contrats.offres.find((o) => o.id === id);
+    if (!offre) return false;
+    if (this.partReservee() + offre.part > CONFIG.contrats.partMax) {
+      this.emettre('refus', { raison: 'Tu n’as plus assez de puissance libre pour ce contrat.' });
+      return false;
+    }
+    contrats.offres = contrats.offres.filter((o) => o !== offre);
+    offre.reste = offre.heures;
+    contrats.actifs.push(offre);
+    this.emettre('contrat-accepte', { contrat: offre });
+    return true;
+  }
+
+  refuserContrat(id) {
+    const { contrats } = this.etat;
+    const avant = contrats.offres.length;
+    contrats.offres = contrats.offres.filter((o) => o.id !== id);
+    return contrats.offres.length < avant;
   }
 
   recommencer() {
@@ -140,3 +524,11 @@ export class Partie {
     this.emettre('nouvelle-partie');
   }
 }
+
+/** Arrondit à deux chiffres significatifs, au multiple de 5 près. */
+export function arrondir(n) {
+  const unite = Math.max(5, 10 ** (Math.floor(Math.log10(Math.max(1, n))) - 1));
+  return Math.round(n / unite) * unite;
+}
+
+export { allure, complete, infos };

@@ -1,58 +1,234 @@
 /**
- * Toutes les valeurs d'équilibrage du jeu sont ici, et nulle part ailleurs.
- * Unités : argent en euros, durées en secondes, mémoire en Go.
+ * Toutes les valeurs d'équilibrage du jeu sont ici.
+ * Argent en euros, puissance de calcul en TF, électricité en watts, durées en secondes réelles
+ * sauf quand le nom dit « heures » (heures du jeu).
  */
 export const CONFIG = {
-  sauvegarde: {
-    cle: 'dev-tycoon:partie',
-    version: 1,
-    intervalle: 5,
-  },
+  sauvegarde: { cle: 'ia-factory:partie', version: 1, intervalle: 5 },
 
   temps: {
-    // Pas de calcul maximal de la logique.
-    pasMax: 0.1,
-    // Temps réel maximal pris en compte d'un coup : pas de gains hors ligne.
+    // Une heure du jeu dure tant de secondes : une journée fait 8 minutes.
+    secondesParHeure: 20,
+    // Le jeu commence en fin d'après-midi.
+    heureDepart: 17.2,
+    pasMax: 0.25,
+    // Temps réel maximal pris en compte d'un coup : pas de gains page fermée.
     rattrapageMax: 0.5,
   },
 
-  depart: { argent: 0 },
+  depart: { argent: 900 },
 
-  clic: { lignes: 1 },
+  /*
+   * Pièces détachées. L'ordre des modèles est celui des niveaux.
+   * bonus : multiplie la puissance des cartes graphiques de la machine.
+   * froid : chaleur évacuée, en watts. watts : consommation (ou capacité pour une alimentation et une tour).
+   */
+  pieces: {
+    boitier: {
+      nom: 'Boîtier',
+      modeles: [
+        { nom: 'Boîtier S', prix: 69, gpu: 1, froid: 60 },
+        { nom: 'Boîtier M', prix: 129, gpu: 1, froid: 130 },
+        { nom: 'Boîtier L', prix: 219, gpu: 2, froid: 220 },
+      ],
+    },
+    carteMere: {
+      nom: 'Carte mère',
+      modeles: [
+        { nom: 'Carte mère B6', prix: 119, bonus: 1, watts: 20 },
+        { nom: 'Carte mère Z9', prix: 329, bonus: 1.15, watts: 30 },
+      ],
+    },
+    processeur: {
+      nom: 'Processeur',
+      modeles: [
+        { nom: 'Processeur C3', prix: 119, bonus: 1, watts: 45 },
+        { nom: 'Processeur C5', prix: 209, bonus: 1.2, watts: 65 },
+        { nom: 'Processeur C7', prix: 379, bonus: 1.45, watts: 105 },
+        { nom: 'Processeur C9', prix: 599, bonus: 1.75, watts: 160 },
+      ],
+    },
+    ventirad: {
+      nom: 'Refroidisseur CPU',
+      modeles: [
+        { nom: 'Air 120', prix: 35, froid: 120 },
+        { nom: 'Air Duo', prix: 89, froid: 260 },
+        { nom: 'Eau 360', prix: 169, froid: 520 },
+      ],
+    },
+    memoire: {
+      nom: 'Mémoire',
+      modeles: [
+        { nom: '16 Go', prix: 59, bonus: 1, watts: 5 },
+        { nom: '32 Go', prix: 109, bonus: 1.1, watts: 8 },
+        { nom: '64 Go', prix: 219, bonus: 1.22, watts: 10 },
+        { nom: '128 Go', prix: 449, bonus: 1.36, watts: 15 },
+      ],
+    },
+    carteGraphique: {
+      nom: 'Carte graphique',
+      modeles: [
+        { nom: 'GX 50', prix: 299, tf: 10, watts: 115 },
+        { nom: 'GX 60', prix: 449, tf: 16, watts: 160 },
+        { nom: 'GX 70', prix: 679, tf: 27, watts: 220 },
+        { nom: 'GX 80', prix: 1199, tf: 50, watts: 320 },
+        { nom: 'GX 90', prix: 2399, tf: 105, watts: 450 },
+        { nom: 'N100', prix: 9900, tf: 320, watts: 400, pro: true },
+        { nom: 'N200', prix: 27900, tf: 1000, watts: 700, pro: true },
+        { nom: 'N300', prix: 44900, tf: 2200, watts: 1000, pro: true },
+      ],
+    },
+    alimentation: {
+      nom: 'Alimentation',
+      modeles: [
+        { nom: 'Alim 500 W', prix: 59, watts: 500 },
+        { nom: 'Alim 750 W', prix: 109, watts: 750 },
+        { nom: 'Alim 1200 W', prix: 229, watts: 1200 },
+      ],
+    },
+    ventilateurs: {
+      nom: 'Ventilateurs',
+      modeles: [
+        { nom: 'Trio 120', prix: 29, froid: 150 },
+        { nom: 'Trio RGB', prix: 69, froid: 280 },
+        { nom: 'Trio Pro', prix: 119, froid: 500 },
+      ],
+    },
+    /* Centre de données : une tour reçoit quatre palettes, une palette reçoit des cartes graphiques. */
+    tour: {
+      nom: 'Tour',
+      modeles: [
+        { nom: 'Tour 10 kW', prix: 2900, watts: 10000 },
+        { nom: 'Tour 20 kW', prix: 7900, watts: 20000 },
+        { nom: 'Tour 40 kW', prix: 19900, watts: 40000 },
+      ],
+    },
+    palette: {
+      nom: 'Palette',
+      modeles: [
+        { nom: 'Palette 4 GPU', prix: 3900, gpu: 4, bonus: 2, watts: 300 },
+        { nom: 'Palette 6 GPU', prix: 9900, gpu: 6, bonus: 2.5, watts: 500 },
+        { nom: 'Palette 8 GPU', prix: 24900, gpu: 8, bonus: 3.2, watts: 800 },
+      ],
+    },
+  },
 
-  // Publiés une seule fois, dans cet ordre.
-  projets: [
-    { id: 'bot', nom: 'Bot Discord', lignes: 60, prime: 40, revenu: 1, ram: 1, cpu: 20, ramMin: 4 },
+  palettesParTour: 4,
+
+  // Ordre de montage conseillé d'un PC.
+  montage: ['boitier', 'carteMere', 'processeur', 'ventirad', 'memoire', 'carteGraphique', 'alimentation', 'ventilateurs'],
+
+  /* Packs : niveaux de chaque pièce. */
+  packs: [
+    {
+      id: 'debutant', nom: 'Mon premier PC', texte: 'Tout ce qu’il faut pour lancer ton IA.',
+      pieces: { boitier: 0, carteMere: 0, processeur: 0, ventirad: 0, memoire: 0, carteGraphique: 0, alimentation: 0, ventilateurs: 0 },
+    },
+    {
+      id: 'gaming', nom: 'PC gaming', texte: 'Deux fois plus puissant que le premier.',
+      pieces: { boitier: 0, carteMere: 0, processeur: 1, ventirad: 0, memoire: 1, carteGraphique: 1, alimentation: 0, ventilateurs: 0 },
+    },
+    {
+      id: 'extreme', nom: 'PC gaming extrême', texte: 'RGB partout, donc plus rapide.',
+      pieces: { boitier: 1, carteMere: 0, processeur: 2, ventirad: 1, memoire: 2, carteGraphique: 2, alimentation: 1, ventilateurs: 1 },
+    },
+    {
+      id: 'monstre', nom: 'PC monstre', texte: 'Il chauffe l’appartement tout seul.',
+      pieces: { boitier: 2, carteMere: 1, processeur: 3, ventirad: 2, memoire: 3, carteGraphique: 4, alimentation: 2, ventilateurs: 2 },
+    },
   ],
+  // Supplément pour recevoir le PC déjà monté.
+  montageInclus: 0.2,
+  // Reprise d'une pièce au bac de recyclage.
+  reprise: 0.5,
 
-  boutique: {
-    // Le premier palier est le matériel de départ.
-    ram: [
-      { go: 4, prix: 0 },
-      { go: 8, prix: 400 },
-      { go: 16, prix: 3000 },
-      { go: 32, prix: 20000 },
-      { go: 64, prix: 60000 },
+  livraison: { delai: 6 },
+
+  chaleur: {
+    // Température = base + pente × chaleur produite / chaleur évacuée. Au-delà du seuil, la machine ralentit.
+    base: 32,
+    pente: 52,
+    seuil: 84,
+    ralentiMin: 0.4,
+  },
+
+  /* L'IA : euros par seconde et par TF, multipliés par sa version. */
+  ia: {
+    tauxParTF: 0.25,
+    versions: [
+      { nom: 'v1', bonus: 1, prix: 0, travail: 0 },
+      { nom: 'v2', bonus: 1.4, prix: 300, travail: 400 },
+      { nom: 'v3', bonus: 1.9, prix: 1500, travail: 2200 },
+      { nom: 'v4', bonus: 2.6, prix: 7000, travail: 12000 },
+      { nom: 'v5', bonus: 3.5, prix: 32000, travail: 70000 },
+      { nom: 'v6', bonus: 4.7, prix: 150000, travail: 400000 },
+      { nom: 'v7', bonus: 6.4, prix: 700000, travail: 2200000 },
+      { nom: 'v8', bonus: 9, prix: 3000000, travail: 12000000 },
     ],
-    cpu: [
-      { puissance: 100, prix: 0 },
-      { puissance: 200, prix: 900 },
-      { puissance: 400, prix: 12000 },
-      { puissance: 800, prix: 50000 },
-    ],
-    // Chaque niveau ajoute « lignes » lignes par clic.
-    chaise: { lignes: 1, prix: [30, 150, 800, 5000, 25000] },
-    ecran: { prix: 500, multiplicateur: 1.5 },
-    // Lignes par seconde au total pour chaque niveau.
-    codeur: { lignes: [2, 6, 15, 35, 80], prix: [250, 1500, 8000, 30000, 80000] },
-    cafe: {
-      multiplicateur: 2,
-      duree: 30,
-      // Comptée à partir de l'achat.
-      recharge: 120,
-      // Prix = tant de secondes de revenu passif, avec un minimum.
-      secondesDeRevenu: 20,
-      prixMin: 15,
+  },
+
+  contrats: {
+    // Nouveau mail toutes les tant de secondes, tant de propositions au plus.
+    premier: 6,
+    delaiMin: 25,
+    delaiMax: 55,
+    offresMax: 4,
+    validiteHeures: 10,
+    parts: [10, 15, 15, 20, 25, 30, 40, 50],
+    heures: [2, 3, 3, 4, 5, 6, 8],
+    // Un contrat paie tant de fois ce que l'IA aurait gagné avec la même puissance.
+    margeMin: 2.2,
+    margeMax: 3.6,
+    paieMin: 20,
+    partMax: 90,
+  },
+
+  /* Lieux : emplacements de machines à débloquer et niveaux électriques. */
+  lieux: {
+    appart: {
+      nom: 'Appartement',
+      prix: 0,
+      machine: 'pc',
+      emplacements: [0, 250, 900, 2500],
+      electricite: [
+        { watts: 1200, prix: 0 },
+        { watts: 3000, prix: 450 },
+        { watts: 6000, prix: 2200 },
+      ],
+    },
+    petitHangar: {
+      nom: 'Petit hangar',
+      prix: 15000,
+      machine: 'tour',
+      emplacements: [0, 2500, 5000, 9000, 15000, 22000],
+      electricite: [
+        { watts: 10000, prix: 0 },
+        { watts: 30000, prix: 12000 },
+        { watts: 80000, prix: 45000 },
+      ],
+    },
+    moyenHangar: {
+      nom: 'Moyen hangar',
+      prix: 180000,
+      machine: 'tour',
+      emplacements: [0, 20000, 30000, 45000, 60000, 80000, 100000, 125000, 150000, 180000, 210000, 250000],
+      electricite: [
+        { watts: 60000, prix: 0 },
+        { watts: 180000, prix: 90000 },
+        { watts: 400000, prix: 350000 },
+      ],
+    },
+    grandHangar: {
+      nom: 'Data center',
+      prix: 2000000,
+      machine: 'tour',
+      emplacements: [0, 150000, 200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000, 700000,
+        800000, 900000, 1000000, 1100000, 1200000, 1300000, 1400000, 1500000],
+      electricite: [
+        { watts: 200000, prix: 0 },
+        { watts: 500000, prix: 700000 },
+        { watts: 1200000, prix: 2500000 },
+      ],
     },
   },
 };
