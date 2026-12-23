@@ -19,8 +19,7 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
   const noter = (nom) => { if (nom && !jalons.has(nom)) jalons.set(nom, { temps: p.etat.temps, revenu: p.revenu() }); };
 
   const signer = () => {
-    const valeur = (o) => o.paie / o.part / o.heures;
-    for (const o of [...p.etat.contrats.offres].sort((a, b) => valeur(b) - valeur(a))) if (p.partReservee() + o.part <= CONFIG.contrats.partMax) p.accepterContrat(o.id);
+    for (const o of p.offresPrenables()) p.accepterContrat(o.id);
   };
   const attendre = (s) => {
     p.avancer(s);

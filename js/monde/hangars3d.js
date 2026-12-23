@@ -60,8 +60,8 @@ export class Hangars3D {
     for (const vue of this.vues.values()) vue.ecran = '';
   }
 
-  /** textes : [heure, argent, mails] pour les écrans. voit(id, distance) : ce hangar est-il visible ? */
-  avancer(dt, camera, textes, voit) {
+  /** ecran : { textes, etiquette, imageArrivee }, ce qu'affichent les bornes. voit(id, distance) : ce hangar est-il visible ? */
+  avancer(dt, camera, ecran, voit) {
     for (const vue of this.vues.values()) {
       const { achete } = this.partie.etat.lieux[vue.id];
       const vise = achete ? 1 : 0;
@@ -80,10 +80,9 @@ export class Hangars3D {
         this.tours.montrer(vue.id, visible);
       }
       if (!visible) continue;
-      const etiquette = textes.join('|');
-      if (etiquette !== vue.ecran) {
-        vue.ecran = etiquette;
-        peindreEcran(vue.ordi.userData, { heure: textes[0], argent: textes[1], mails: textes[2] });
+      if (ecran.etiquette !== vue.ecran) {
+        vue.ecran = ecran.etiquette;
+        peindreEcran(vue.ordi.userData, ecran.textes, ecran.imageArrivee);
       }
       const charge = this.partie.charge(vue.id);
       const capacite = this.partie.capacite(vue.id);

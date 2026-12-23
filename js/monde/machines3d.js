@@ -1,15 +1,19 @@
 import {
-  CanvasTexture, CatmullRomCurve3, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, Quaternion,
-  ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TubeGeometry, Vector3,
+  CanvasTexture, Color, GreaterDepth, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, Quaternion,
+  ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { fusionner, jeter } from './fusion.js';
-import { BOITIER, modele, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './objets.js';
-import { EMPLACEMENTS } from './plan.js';
+import { BOITIER, cablesInternes, modele, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './objets.js';
+import { branchements } from './pieces/cables.js';
+import { APPART, EMPLACEMENTS } from './plan.js';
 
 /** Représentation 3D des emplacements et de leurs machines. */
 
 export const ECHELLE_PC = 1.15;
+
+/** Au-delà de cette distance, les vis et les composants minuscules ne se voient plus. */
+export const DE_PRES = 2.8;
 
 const cleDe = (lieu, rang) => `${lieu}/${rang}`;
 const lisse = (t) => t * t * (3 - 2 * t);
@@ -21,9 +25,27 @@ export function support(type, place = 0) {
   return Array.isArray(s) ? s[Math.min(place, s.length - 1)] : s;
 }
 
+/** Quatre points de la vitre, par où la lumière de la pièce entre dans le boîtier. */
+const JOURS = [[-0.115, 0.13], [0.095, 0.13], [-0.115, 0.355], [0.095, 0.355]];
+const VITRE = { l: 0.42, h: 0.445, z: BOITIER.p / 2 };
+
+/** Lumière reçue par un point à l'intérieur du boîtier : plus on est au fond ou tourné vers le dos, plus il fait sombre. */
+function clarteBoitier(p, n) {
+  if (p.x < -0.2275 || p.x > 0.2135 || p.y < 0.0142 || p.y > 0.4728 || p.z < -0.1002 || p.z > 0.106) return 1;
+  let e = 0;
+  for (const [x, y] of JOURS) {
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const dz = VITRE.z - p.z;
+    const r2 = Math.max(0.006, dx * dx + dy * dy + dz * dz);
+    e += Math.max(0, n.x * dx + n.y * dy + n.z * dz) * dz / (r2 * r2);
+  }
+  return Math.min(1, 0.36 + 0.72 * ((e * VITRE.l * VITRE.h) / (4 * Math.PI)) ** 0.8);
+}
+
 function assemblerPC(m) {
   const g = new Group();
-  g.add(modele('boitier', m.pieces.boitier));
+  g.add(modele('boitier', m.pieces.boitier, true), cablesInternes(m));
   for (const [type, niveau] of Object.entries(m.pieces)) {
     if (type === 'boitier' || niveau === null) continue;
     const o = modele(type, niveau, true);
@@ -97,7 +119,7 @@ export function empreinte(l, p, force = 1) {
  * on voit une seule surface nette, pas l'empilement de tout ce qu'il y a derrière.
  */
 export function apercu(objet, matieres) {
-  const g = fusionner(objet, { remplacer: () => matieres.fantome });
+  const g = fusionner(objet, { remplacer: () => matieres.fantome, sansFin: true });
   for (const m of [...g.children]) {
     const fond = new Mesh(m.geometry, matieres.fantomeFond);
     fond.renderOrder = 4;
@@ -107,6 +129,27 @@ export function apercu(objet, matieres) {
       o.receiveShadow = false;
     }
     g.add(fond);
+  }
+  return g;
+}
+
+/**
+ * Aperçu blanc d'un câble, de la prise à la machine. Le fil garde une épaisseur visible même sur un petit écran,
+ * une lueur le parcourt vers la machine, et ce qui passe derrière un objet reste deviné.
+ */
+export function apercuCable(objet, matieres, arrivee) {
+  const g = fusionner(objet, { remplacer: () => matieres.fantomeCable, sansFin: true });
+  matieres.fantomeCable.uniforms.uArrivee.value.copy(arrivee);
+  for (const m of [...g.children]) {
+    const cache = new Mesh(m.geometry, matieres.fantomeCableCache);
+    cache.renderOrder = 4;
+    m.renderOrder = 5;
+    for (const o of [m, cache]) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.frustumCulled = false;
+    }
+    g.add(cache);
   }
   return g;
 }
@@ -135,6 +178,19 @@ export class Machines3D {
       fragmentShader: `uniform float uTemps; varying vec3 vN; varying vec3 vV; varying vec3 vM;
         void main() { float bord = 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ); vec3 m = abs( normalize( vM ) ); float jour = 0.8 * m.x + 0.9 * m.z + m.y; gl_FragColor = vec4( vec3( min( 1.0, jour ) ), ( 0.4 + 0.42 * bord * bord ) * ( 0.92 + 0.08 * sin( uTemps * 2.6 ) ) ); }`,
     });
+    const uniforms = { uTemps: matieres.fantome.uniforms.uTemps, uArrivee: { value: new Vector3() } };
+    const cable = (force, options) => new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { ...uniforms, uForce: { value: force } },
+      vertexShader: `varying vec3 vP;
+        void main() { vec4 p = modelViewMatrix * vec4( position, 1.0 ); p.xyz += normalize( normalMatrix * normal ) * min( 0.012, 0.0019 * -p.z ); vP = ( modelMatrix * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float uTemps; uniform float uForce; uniform vec3 uArrivee; varying vec3 vP;
+        void main() { float onde = pow( 0.5 + 0.5 * sin( distance( vP, uArrivee ) * 7.0 + uTemps * 5.0 ), 3.0 ); gl_FragColor = vec4( vec3( 1.0 ), uForce * ( 0.62 + 0.38 * onde ) ); }`,
+      ...options,
+    });
+    matieres.fantomeCable = cable(0.96);
+    matieres.fantomeCableCache = cable(0.46, { depthFunc: GreaterDepth });
 
     EMPLACEMENTS.appart.forEach((place, rang) => {
       const groupe = new Group();
@@ -198,9 +254,10 @@ export class Machines3D {
     const eteindre = (matiere) => {
       if (m.marche) return matiere;
       if (matiere === matieres.lumineux) return matieres.lumineuxEteint;
+      if (matiere === matieres.gravureNeon) return matieres.gravure;
       return matiere === matieres.neon ? matieres.etiquette : matiere;
     };
-    vue.corps = fusionner(assemblerPC(m), { matierePale: matieres.pale, remplacer: eteindre });
+    vue.corps = fusionner(assemblerPC(m), { matierePale: matieres.pale, remplacer: eteindre, clarte: clarteBoitier });
     vue.corps.scale.setScalar(ECHELLE_PC);
     vue.rotors = vue.corps.userData.rotors;
     // Une boîte simple projette l'ombre de toute la machine.
@@ -215,27 +272,32 @@ export class Machines3D {
     this.#eclairer();
   }
 
+  /** Courant et Ethernet, des vraies prises au dos du PC jusqu'au mur et à la box. */
+  #brancher(vue, { courant, reseau }) {
+    const { box, multiprise } = this.reperes;
+    const e = ECHELLE_PC;
+    const { x, y, z } = vue.place;
+    const dos = x - (BOITIER.l / 2) * e;
+    // La prise murale la plus proche du dos de la machine
+    const px = multiprise.x + Math.max(0, Math.round((dos - 0.06 - multiprise.x) / multiprise.pas)) * multiprise.pas;
+    const trajet = branchements({
+      dos: { x: dos, courant: [y + 0.046 * e, z - 0.0705 * e], reseau: [y + 0.3255 * e, z - 0.0821 * e] },
+      prise: [px, multiprise.y, multiprise.z],
+      box: [box.x - 0.06 + vue.rang * 0.024, box.y, box.z],
+      rail: box.y - 0.112 - vue.rang * 0.011,
+      mur: APPART.z0,
+      courant,
+      reseau,
+      echelle: e,
+    });
+    trajet.traverse((o) => { o.userData.jetable = o.isMesh; });
+    return trajet;
+  }
+
   #cabler(vue, m) {
     if (!m.courant && !m.reseau) return;
-    const { box, multiprise } = this.reperes;
-    const g = new Group();
-    const e = ECHELLE_PC;
-    const x0 = vue.place.x - (BOITIER.l / 2) * e;
-    const tuyau = (points, rayon, couleur) => {
-      const courbe = new CatmullRomCurve3(points.map((p) => new Vector3(...p)), false, 'catmullrom', 0.45);
-      const t = new Mesh(new TubeGeometry(courbe, 36, rayon, 7), new MeshStandardMaterial({ color: couleur, roughness: 0.55 }));
-      t.userData.jetable = true;
-      g.add(t);
-    };
-    const { y } = vue.place;
-    if (m.courant) {
-      tuyau([[x0, y + 0.07, -13.05], [x0 - 0.05, y + 0.06, -13.08], [x0 - 0.075, y + 0.012, -13.18], [x0 - 0.06, y + 0.02, -13.3], [x0 - 0.05, multiprise.y, multiprise.z + 0.01]], 0.0055, '#1a1c1f');
-    }
-    if (m.reseau) {
-      tuyau([[x0, y + 0.34, -13.09], [x0 - 0.06, y + 0.36, -13.12], [x0 - 0.075, y + 0.7, -13.3], [(x0 + box.x) / 2, box.y - 0.14, -13.36], [box.x - 0.06 + vue.rang * 0.024, box.y - 0.03, -13.36], [box.x - 0.06 + vue.rang * 0.024, box.y, box.z]], 0.0042, '#2f7de0');
-    }
-    vue.cables = g;
-    this.decor.add(g);
+    vue.cables = this.#brancher(vue, m);
+    this.decor.add(vue.cables);
   }
 
   #eclairer() {
@@ -284,14 +346,22 @@ export class Machines3D {
     });
   }
 
-  /** Aperçu blanc de la pièce à sa future place, ou rien. */
+  /** Aperçu blanc de la pièce à sa future place, ou du câble tout au long de son trajet, ou rien. */
   montrerFantome(cible) {
-    const cle = cible ? `${cible.type}/${cible.niveau}/${cible.lieu}/${cible.rang}/${cible.place}` : '';
+    const cle = cible ? `${cible.cable ?? cible.type}/${cible.niveau}/${cible.lieu}/${cible.rang}/${cible.place}` : '';
     if (cle === this.cleFantome) return;
     this.cleFantome = cle;
     jeter(this.fantome);
     this.fantome = null;
     if (!cible) return;
+    if (cible.cable) {
+      const vue = this.vue(cible.lieu, cible.rang);
+      const trajet = this.#brancher(vue, { [cible.cable]: true });
+      this.fantome = apercuCable(trajet, this.matieres, new Vector3(vue.place.x - BOITIER.l / 2, vue.place.y + (cible.cable === 'courant' ? 0.05 : 0.37), vue.place.z));
+      jeter(trajet);
+      this.scene.add(this.fantome);
+      return;
+    }
     const o = apercu(modele(cible.type, cible.niveau, true), this.matieres);
     const r = this.repere(cible.lieu, cible.rang, cible.type, cible.place);
     o.position.copy(r.position);
@@ -313,6 +383,8 @@ export class Machines3D {
         vue.pancarte.position.y = 0.3 + Math.sin(this.temps * 2 + vue.rang) * 0.015;
       }
       if (!vue.corps) continue;
+      const pres = camera.position.distanceTo(vue.groupe.position) < DE_PRES;
+      for (const m of vue.corps.userData.fins) m.visible = pres;
       const vise = vue.marche ? 1 : 0;
       vue.regime += (vise - vue.regime) * Math.min(1, dt * 1.6);
       if (vue.regime > 0.01) for (const r of vue.rotors) r.rotateZ(dt * r.userData.vitesse * 2.4 * vue.regime);

@@ -160,16 +160,24 @@ body[data-mode="manette"] #portable .achat.trop-cher.choisi { background: none; 
 
 body[data-mode="manette"] #portable .onglets button.choisi { outline: 0; background: var(--noir); color: #fff; box-shadow: -8px 0 var(--noir), 8px 0 var(--noir); }
 
+body[data-mode="manette"] #portable .pages button.choisi { background: none; box-shadow: none; }
+
+body[data-mode="manette"] #portable .pages .choisi::before { content: ""; position: absolute; z-index: -1; inset: 6px 0 0; border-radius: 7px 7px 0 0; background: var(--noir); }
+
 body[data-mode="manette"] #portable .appli.choisi { outline: 0; }
 
 body[data-mode="manette"] #portable .appli.choisi .appli-image { outline: 2px solid #fff; outline-offset: 6px; border-radius: 10px; }
 
-#portable-manette { padding: 9px calc(16px + var(--droite)) calc(9px + var(--bas)) calc(16px + var(--gauche)); border-top: 1px solid var(--trait); background: #fff; font-size: 13.5px; color: var(--gris); }
+body[data-mode="manette"] #portable.ouvre .appli.choisi .appli-image { outline-offset: 2px; }
 
-#portable[data-appli="accueil"] #portable-manette { background: none; border-color: transparent; color: #fff; text-shadow: var(--ombre); }
+#portable-manette { grid-area: manette; padding: 4px 18px calc(9px + var(--bas)); font-size: 13.5px; text-shadow: var(--ombre); }
+
+/* L'aide de la manette remplace l'heure et « Quitter », que rond et Options font déjà. */
+body[data-mode="manette"] .ouvre :is(#portable-heure, #portable-fermer) { display: none; }
+
 
 /* L1 et R1 changent de rayon : seulement dans la boutique. Sur le bureau, rien ne défile. */
-#portable:not([data-appli="navigateur"]) #portable-manette .geste:nth-child(3), #portable[data-appli="accueil"] #portable-manette .geste:nth-child(4) { display: none; }
+#portable:not([data-appli="navigateur"]) #portable-manette .geste:nth-child(3), #portable:not(.ouvre) #portable-manette .geste:nth-child(4) { display: none; }
 
 /* Boutons tactiles : des anneaux, on voit le jeu à travers. */
 
@@ -277,45 +285,118 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .secours { position: fixed; inset: auto 16px 16px; }
 
-/* Laptop */
+/*
+ * Laptop. Une ville en fond d'écran, à l'heure du jeu. Sans application ouverte, les icônes sont au milieu ;
+ * sinon elles forment un dock, à gauche de la fenêtre ou sous elle quand le téléphone est debout.
+ */
 
-#portable { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: linear-gradient(rgba(12, 18, 26, 0.2), rgba(12, 18, 26, 0.2)), #0f1214 url(assets/bureau.webp) center / cover; color: var(--noir); animation: venir 0.18s ease-out; }
+#portable {
+  --marge: 6px;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: "heure argent quitter" auto "applis applis applis" minmax(0, 1fr) "encours encours encours" auto "manette manette manette" auto / minmax(0, 1fr) auto auto;
+  padding: var(--haut) var(--droite) 0 var(--gauche);
+  overflow: hidden;
+  background: #27384c;
+  animation: venir 0.18s ease-out;
+}
 
-#portable > header { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: var(--haut) calc(6px + var(--droite)) 0 calc(6px + var(--gauche)); background: #fff; border-bottom: 1px solid var(--trait); }
+#portable > * { position: relative; }
 
-#portable[data-appli="accueil"] > header { background: none; border-color: transparent; color: #fff; text-shadow: var(--ombre); }
+#portable-fonds, #portable-fonds::after, #portable-fonds i { position: absolute; inset: 0; }
 
-#portable > header button { flex: none; width: 48px; height: 48px; display: grid; place-items: center; margin-right: -8px; }
+#portable-fonds i { background: 50% 35% / cover; opacity: 0; transition: opacity 1.4s; }
 
-#portable > header #portable-fermer { margin: 0 0 0 -4px; }
+#portable-fonds i.la { opacity: 1; }
 
-#portable-titre { flex: 1; font-size: 16px; font-weight: 600; }
+#portable-fonds i.net { transition: none; }
 
-#portable-retour[hidden] + #portable-titre { padding-left: 12px; }
+#portable-fonds::after { content: ""; background: linear-gradient(rgba(8, 12, 18, 0.38), rgba(8, 12, 18, 0.05) 30%, rgba(8, 12, 18, 0.05) 56%, rgba(8, 12, 18, 0.5)); }
 
-#portable-heure, #portable-argent { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#portable-heure { grid-area: heure; align-self: center; padding-left: 18px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#portable-heure { opacity: 0.66; }
+#portable-argent { grid-area: argent; align-self: center; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#portable-corps { min-height: 0; display: grid; }
+#portable-fermer { grid-area: quitter; min-height: 48px; padding: 0 18px 0 22px; font-size: 16px; }
 
-.applis { place-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 20px clamp(20px, 5vw, 56px); padding: 0 16px 48px; }
+#portable:not(.ouvre) :is(#portable-heure, #portable-argent, #portable-fermer, .appli-nom, #portable-encours) { text-shadow: var(--ombre); }
 
-.appli { display: grid; justify-items: center; gap: 6px; width: 118px; color: #fff; font-size: 16px; text-shadow: var(--ombre); }
+#portable-applis { grid-area: applis; place-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 20px clamp(20px, 5vw, 56px); padding: 0 16px; }
 
-.appli-image { position: relative; width: 108px; height: 108px; transition: transform 0.15s; }
+.appli { position: relative; display: grid; justify-items: center; gap: 6px; width: 118px; font-size: 16px; }
 
-.appli-image img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.34)); }
+.appli-image { position: relative; display: block; width: 108px; height: 108px; }
 
-.appli:hover .appli-image { transform: translateY(-3px); }
+.appli-image img { display: block; width: 100%; height: 100%; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.36)); transition: transform 0.15s; }
+
+.appli:hover img { transform: translateY(-3px); }
+
+.appli:active img { transform: scale(0.93); }
 
 .pastille { position: absolute; top: 4px; right: 6px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border-radius: 11px; background: #d3291f; color: #fff; font-size: 13px; font-style: normal; font-weight: 600; text-shadow: none; }
 
 .pastille:empty { display: none; }
 
+/* En bas du bureau : ce qui avance tout seul. */
+#portable-encours { grid-area: encours; display: grid; gap: 7px; width: min(400px, 100% - 36px); margin: 0 18px calc(14px + var(--bas)); font-size: 14.5px; }
+
+#portable-encours li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 14px; font-variant-numeric: tabular-nums; }
+
+#portable-encours b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+#portable-encours .barre { grid-column: 1 / -1; height: 2px; margin-top: 3px; background: rgba(255, 255, 255, 0.34); }
+
+#portable-encours .barre i { background: #fff; }
+
+#portable-dock { display: none; }
+
+#portable.ouvre { grid-template: "applis fenetre" minmax(0, 1fr) "heure fenetre" auto "quitter fenetre" auto "manette manette" auto / 78px minmax(0, 1fr); }
+
+.ouvre #portable-dock { display: block; grid-area: 1 / 1 / 4 / 2; margin: calc(-1 * var(--haut)) 0 0 calc(-1 * var(--gauche)); background: rgba(10, 14, 20, 0.5); -webkit-backdrop-filter: blur(20px) saturate(1.3); backdrop-filter: blur(20px) saturate(1.3); }
+
+.ouvre :is(#portable-argent, #portable-encours) { display: none; }
+
+.ouvre #portable-heure { justify-self: center; padding: 0; font-size: 14px; font-weight: 500; }
+
+.ouvre #portable-fermer { min-height: 44px; margin-bottom: max(2px, calc(var(--bas) - 14px)); padding: 0; font-size: 14.5px; }
+
+.ouvre #portable-applis { place-self: stretch; flex-flow: column; justify-content: start; gap: 0; padding: 4px 0 0; }
+
+.ouvre .appli { flex: 0 1 58px; min-height: 44px; width: 100%; place-content: center; }
+
+.ouvre .appli-image { width: 44px; height: 44px; }
+
+.ouvre .appli-image img { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3)); }
+
+.ouvre .appli-nom { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.ouvre .pastille { top: -2px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11.5px; }
+
+/* L'application ouverte : un trait contre le bord. */
+.appli::after { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 0; border-radius: 0 2px 2px 0; background: #fff; transform: translateY(-50%); transition: height 0.18s; }
+
+.appli[data-ouverte]::after { height: 24px; }
+
+#portable-fenetre { grid-area: fenetre; display: grid; grid-template-rows: 44px minmax(0, 1fr); min-width: 0; margin: var(--marge) var(--marge) max(var(--marge), calc(var(--bas) - 14px)) 0; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 6px 28px rgba(0, 0, 0, 0.36); color: var(--noir); }
+
+#portable-fenetre > header { display: flex; align-items: center; min-width: 0; background: #e6e9ec; }
+
+#portable-titre { flex: 1; min-width: 0; padding-left: 16px; font-size: 15.5px; font-weight: 600; }
+
+#portable-titre:empty { padding: 0; }
+
+#portable-solde { padding-left: 14px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+#portable-retour { flex: none; display: grid; place-items: center; width: 48px; height: 44px; }
+
+#portable-adresse { flex: 0 1 auto; min-width: 0; margin-left: 14px; overflow: hidden; color: var(--gris); font-size: 14px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+
+#portable-corps { min-height: 0; display: grid; }
+
 .fenetre { min-height: 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 
-.fenetre > .contenu-page { max-width: 1020px; margin: 0 auto; padding: 0 calc(20px + var(--droite)) calc(36px + var(--bas)) calc(20px + var(--gauche)); }
+.fenetre > .contenu-page { max-width: 1020px; margin: 0 auto; padding: 0 20px 36px; }
 
 .fenetre h3 { font-size: 16px; font-weight: 600; line-height: 1.3; }
 
@@ -347,11 +428,14 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .onglets .actif { border-color: var(--noir); color: var(--noir); }
 
+/* Les onglets du Navigateur, dans la barre de la fenêtre. */
+.pages { flex: none; align-self: stretch; gap: 0; margin: 0; padding: 0 0 0 6px; }
+
+.pages button { position: relative; z-index: 0; min-height: 44px; padding: 5px 15px 0; border: 0; }
+
+.pages .actif::before { content: ""; position: absolute; z-index: -1; inset: 6px 0 0; border-radius: 7px 7px 0 0; background: #fff; }
+
 /* Boutique */
-
-.magasin { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; }
-
-.magasin strong { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 
 .rayons { position: sticky; top: 0; z-index: 2; margin-bottom: 4px; background: #fff; border-bottom: 1px solid var(--trait); }
 
@@ -393,7 +477,7 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 /* Déménager */
 
-.conseil { padding: 18px 0 6px; max-width: 62ch; }
+.conseil { padding: 14px 0 6px; max-width: 62ch; }
 
 .lieu { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--trait); }
 
@@ -409,7 +493,9 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .courrier h3 { padding: 20px 0 4px; font-size: 18px; }
 
-.lettre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 28px; padding: 16px 0; border-bottom: 1px solid var(--trait); }
+.tout { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--trait); }
+
+.lettre { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 3px 28px; padding: 13px 0; border-bottom: 1px solid var(--trait); }
 
 .lettre h4 { font-size: 16px; font-weight: 600; }
 
@@ -417,7 +503,9 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .lettre .de b { font-weight: 500; color: var(--noir); }
 
-.lettre .demande { margin-top: 6px; color: var(--noir); }
+.lettre .demande { margin-top: 5px; color: var(--noir); }
+
+.lettre .mieux { font-size: 14px; }
 
 .lettre .demande b { font-weight: 600; }
 
@@ -449,6 +537,37 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .releve dd { font-size: 27px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 
+/* Trois minutes de gains, une barre toutes les dix secondes : l'IA en bas, les contrats au-dessus. */
+.gains { --ia: #3f6ea8; --contrats: #d3291f; padding: 14px 0 16px; border-bottom: 1px solid var(--trait); }
+
+.gains figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; }
+
+.gains p { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+
+.gains .detail { color: var(--noir); }
+
+.legende { display: flex; gap: 16px; }
+
+.legende span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--ia); }
+
+.legende .contrats::before { background: var(--contrats); }
+
+.barres { display: flex; height: 92px; margin-top: 10px; border-bottom: 1px solid #c9cdd2; touch-action: pan-y; }
+
+.barres span { flex: 1; display: flex; flex-direction: column; justify-content: end; align-items: center; gap: 2px; }
+
+.barres i { flex: none; width: calc(100% - 4px); max-width: 24px; }
+
+.barres .ia { background: var(--ia); }
+
+.barres .contrats { background: var(--contrats); }
+
+.barres i:is(.contrats, [style*="0.0%"] + .ia) { border-radius: 3px 3px 0 0; }
+
+.barres:hover span:not(.visee) i { opacity: 0.45; }
+
+.gains .temps { display: flex; justify-content: space-between; padding-top: 3px; font-size: 13px; }
+
 .version { display: grid; justify-items: start; gap: 8px; padding: 18px 0 22px; border-bottom: 1px solid var(--trait); }
 
 .version strong { font-size: 19px; font-weight: 600; }
@@ -460,6 +579,38 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 .ia h3 { padding: 20px 0 4px; font-size: 18px; }
 
 .machines .chaud span { color: #b3361f; }
+
+/* Téléphone debout : le dock passe sous la fenêtre. */
+
+@media (orientation: portrait) {
+  #portable.ouvre { grid-template: "fenetre fenetre" minmax(0, 1fr) "applis quitter" auto "manette manette" auto / minmax(0, 1fr) auto; }
+
+  .ouvre #portable-dock { grid-area: 2 / 1 / 4 / 3; margin: 0 calc(-1 * var(--droite)) 0 calc(-1 * var(--gauche)); }
+
+  .ouvre #portable-heure { display: none; }
+
+  .ouvre #portable-fenetre { margin: var(--marge); }
+
+  .ouvre #portable-applis { flex-direction: row; padding: 0 0 var(--bas) 4px; }
+
+  .ouvre .appli { flex: 0 1 72px; height: 60px; }
+
+  .ouvre #portable-fermer { min-height: 60px; margin-bottom: var(--bas); padding: 0 18px; font-size: 15.5px; }
+
+  .appli::after { left: 50%; top: auto; bottom: 0; width: 0; height: 3px; border-radius: 2px 2px 0 0; transform: translateX(-50%); transition: width 0.18s; }
+
+  .appli[data-ouverte]::after { width: 26px; height: 3px; }
+
+  #portable-adresse { display: none; }
+}
+
+/* Grand écran : la fenêtre flotte, on voit la ville autour. */
+
+@media (min-width: 1000px) and (min-height: 600px) {
+  #portable { --marge: 26px; }
+
+  .ouvre #portable-fenetre { justify-self: center; width: min(1120px, 100% - 52px); }
+}
 
 /* Petits écrans */
 
@@ -473,7 +624,7 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 }
 
 @media (max-width: 640px) {
-  .fenetre > .contenu-page { padding-left: calc(16px + var(--gauche)); padding-right: calc(16px + var(--droite)); }
+  .fenetre > .contenu-page { padding-left: 16px; padding-right: 16px; }
 
   .pack { grid-template-columns: 112px minmax(0, 1fr); gap: 10px 14px; }
 
@@ -487,11 +638,17 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
   .produit-pied .achat { flex: 1; padding: 0 10px; }
 
+  .tout p { display: none; }
+
+  .tout .achat { flex: 1; }
+
   .lettre { grid-template-columns: minmax(0, 1fr); }
 
   .reponse { justify-content: space-between; margin-top: 6px; }
 
-  .releve { grid-template-columns: repeat(2, auto); gap: 12px 40px; }
+  .releve { gap: 4px 26px; }
+
+  .releve dd { font-size: 23px; }
 
   .lieu { grid-template-columns: 116px minmax(0, 1fr); gap: 8px 14px; }
 
@@ -503,7 +660,7 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
   .livrer .espace { margin-left: 0; }
 
-  .applis { max-width: 290px; }
+  #portable:not(.ouvre) #portable-applis { max-width: 290px; }
 
   .appli { width: 104px; }
 
@@ -531,10 +688,6 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
   .colonnes { display: grid; grid-template-columns: auto auto; gap: 0 clamp(40px, 9vw, 96px); }
 
   #menu .aide-manette { margin-top: 10px; }
-
-  .applis { padding-bottom: 28px; }
-
-  body[data-mode="manette"] .applis { padding-bottom: 8px; }
 
   #portable-manette { padding-top: 6px; padding-bottom: calc(6px + var(--bas)); }
 }

@@ -1,6 +1,8 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, TorusGeometry } from '../lib/three.js';
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
+import { adresseFond, adresseIcone, APPLIS, imageDe } from '../bureau.js';
 import { APPART as A, ETABLI, PORTE } from './plan.js';
 import { atelier, etiquettes, finir, libre } from './objets.js';
+import { rouleau } from './pieces/cables.js';
 
 /** Objets utilisables : laptop, borne, porte, tableau électrique, bac, câbles, box. Leur face avant regarde +z. */
 
@@ -157,18 +159,18 @@ export function bacRecyclage() {
 /** Deux patères avec les câbles : courant (noir) et Ethernet (bleu). */
 export function cables() {
   const g = new Group();
-  const rouleau = (dx, teinte, prise) => {
+  const accrocher = (dx, genre) => {
+    const o = new Group();
     const c = atelier();
-    c.cylindre('metal', 0, 0.115, 0.045, 0.008, 0.07, libre({ teinte: '#d9b45f', rx: Math.PI / 2, segments: 12 }));
-    for (let i = 0; i < 5; i += 1) c.forme('mat', new TorusGeometry(0.078 + (i % 2) * 0.006, 0.0062, 8, 36), (i - 2) * 0.002, 0.06 - (i % 3) * 0.006, 0.026 + i * 0.0085, { teinte, sy: 1.18, rz: i * 0.4 });
-    c.boite('plastique', 0.0, -0.055, 0.05, 0.016, 0.034, 0.024, libre({ teinte: prise, arrondi: 0.003 }));
-    c.boite('metal', 0.0, -0.066, 0.05, 0.009, 0.012, 0.012, libre({ teinte: '#e2b455' }));
-    const o = finir(c);
+    c.rond('metal', 0, 0.082, 0, 'z', [[0.013, 0], [0.013, 0.002], [0.0062, 0.003], [0.0052, 0.006], [0.0052, 0.05], [0.0085, 0.052], [0.0085, 0.056], [0, 0.057]], '#d9b45f', 16);
+    const bobine = rouleau(genre);
+    bobine.position.set(0, 0.006, 0.026);
+    o.add(finir(c), bobine);
     o.position.x = dx;
     return o;
   };
-  const courant = rouleau(-0.115, '#1b1d20', '#2b2f34');
-  const reseau = rouleau(0.115, '#2f7de0', '#dfe6ec');
+  const courant = accrocher(-0.115, 'courant');
+  const reseau = accrocher(0.115, 'reseau');
   g.add(courant, reseau);
   g.userData = { courant, reseau };
   return g;
@@ -196,35 +198,26 @@ export function boxEtMultiprise() {
     for (const d of [-0.007, 0.007]) c.cylindre('mat', px + d, ym + 0.0275 - 0.001, zm + 0.0196, 0.0024, 0.0012, libre({ teinte: '#0a0b0c', rx: Math.PI / 2, segments: 8 }));
   }
   g.add(finir(c));
-  g.userData = { box: { x: xb, y: yb + 0.02, z: zb - 0.08 }, multiprise: { y: ym + 0.0275, z: zm + 0.02 } };
+  g.userData = { box: { x: xb, y: yb + 0.02, z: zb - 0.08 }, multiprise: { x: cx - 1.2, pas: 0.218, y: ym + 0.0275, z: zm + 0.0195 } };
   return g;
 }
 
 const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
-const APPLIS = [['navigateur', 'Navigateur'], ['mail', 'Mail'], ['ia', 'Mon IA'], ['lieux', 'Déménager']];
-const bureau = { fond: null, icones: [] };
 
-/** Charge le fond d'écran et les icônes, les mêmes que dans la page du laptop. */
-export async function chargerBureau() {
-  const lire = async (adresse) => {
-    const image = new Image();
-    image.src = adresse;
-    await image.decode();
-    return image;
-  };
-  [bureau.fond, ...bureau.icones] = await Promise.all(['assets/bureau.webp', ...APPLIS.map(([id]) => `assets/vignettes/appli-${id}.webp`)].map(lire));
-}
+let papier = null;
 
-/** Dessine le bureau du laptop sur son écran. */
-export function peindreEcran({ toile, texture }, { heure, argent, mails }) {
+/** Dessine le bureau du laptop sur son écran, comme dans sa page. « fond » : le moment du jour. */
+export function peindreEcran({ toile, texture }, { heure, argent, mails, fond }, surArrivee) {
   const x = toile.getContext('2d');
   const { width: l, height: h } = toile;
-  x.fillStyle = '#7f93ad';
+  // Le fond d'écran précédent reste affiché le temps que le nouveau arrive.
+  papier = imageDe(adresseFond(fond), surArrivee) ?? papier;
+  x.fillStyle = '#27384c';
   x.fillRect(0, 0, l, h);
-  if (bureau.fond) {
-    const { naturalWidth: fl, naturalHeight: fh } = bureau.fond;
+  if (papier) {
+    const { naturalWidth: fl, naturalHeight: fh } = papier;
     const k = Math.max(l / fl, h / fh);
-    x.drawImage(bureau.fond, (l - fl * k) / 2, (h - fh * k) / 2, fl * k, fh * k);
+    x.drawImage(papier, (l - fl * k) / 2, (h - fh * k) / 2, fl * k, fh * k);
   }
   x.fillStyle = '#ffffff';
   x.shadowColor = 'rgba(0, 0, 0, 0.45)';
@@ -232,17 +225,16 @@ export function peindreEcran({ toile, texture }, { heure, argent, mails }) {
   x.textBaseline = 'middle';
   x.font = `600 25px ${POLICE}`;
   x.textAlign = 'left';
-  x.fillText('Bureau', 22, 28);
+  x.fillText(heure, 22, 28);
   x.textAlign = 'right';
-  x.fillText(argent, l - 22, 28);
-  const large = x.measureText(argent).width;
-  x.font = `500 25px ${POLICE}`;
-  x.fillText(heure, l - 46 - large, 28);
+  x.fillText('Quitter', l - 22, 28);
+  x.fillText(argent, l - 52 - x.measureText('Quitter').width, 28);
   const cote = h * 0.25;
   APPLIS.forEach(([id, nom], i) => {
     const cx = l / 2 + (i - 1.5) * cote * 1.32;
     const cy = h * 0.46;
-    if (bureau.icones[i]) x.drawImage(bureau.icones[i], cx - cote / 2, cy - cote / 2, cote, cote);
+    const icone = imageDe(adresseIcone(id), surArrivee);
+    if (icone) x.drawImage(icone, cx - cote / 2, cy - cote / 2, cote, cote);
     x.fillStyle = '#ffffff';
     x.font = `500 27px ${POLICE}`;
     x.textAlign = 'center';

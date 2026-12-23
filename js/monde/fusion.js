@@ -6,9 +6,11 @@ import { BufferAttribute, BufferGeometry, Color, Group, Matrix3, Matrix4, Mesh, 
  */
 
 const v = new Vector3();
+const nv = new Vector3();
 const n = new Matrix3();
 
-function fondre(morceaux) {
+/** « clarte(position, normale) » assombrit les sommets mal éclairés, de 0 à 1. */
+function fondre(morceaux, clarte = null) {
   let sommets = 0;
   let indices = 0;
   for (const { geometrie } of morceaux) {
@@ -28,12 +30,18 @@ function fondre(morceaux) {
     const u = geometrie.attributes.uv;
     const c = geometrie.attributes.color;
     n.getNormalMatrix(matrice);
+    couleurs.set(c.array, s * 3);
     for (let i = 0; i < p.count; i += 1) {
-      v.fromBufferAttribute(p, i).applyMatrix4(matrice).toArray(positions, (s + i) * 3);
-      v.fromBufferAttribute(nn, i).applyMatrix3(n).normalize().toArray(normales, (s + i) * 3);
+      const k3 = (s + i) * 3;
+      v.fromBufferAttribute(p, i).applyMatrix4(matrice).toArray(positions, k3);
+      nv.fromBufferAttribute(nn, i).applyMatrix3(n).normalize().toArray(normales, k3);
+      if (!clarte) continue;
+      const f = clarte(v, nv);
+      couleurs[k3] *= f;
+      couleurs[k3 + 1] *= f;
+      couleurs[k3 + 2] *= f;
     }
     uv.set(u.array, s * 2);
-    couleurs.set(c.array, s * 3);
     const g = geometrie.index.array;
     for (let i = 0; i < g.length; i += 1) index[k + i] = g[i] + s;
     s += p.count;
@@ -50,13 +58,17 @@ function fondre(morceaux) {
 
 const rotors = new Map();
 
-/** « remplacer(matiere) » permet de changer une matière, par exemple éteindre les lumières. */
-export function fusionner(groupe, { matierePale, remplacer = (m) => m, ombre = false } = {}) {
+/**
+ * « remplacer(matiere) » permet de changer une matière, par exemple éteindre les lumières.
+ * Les détails minuscules restent dans des maillages à part, listés dans userData.fins : on les cache de loin.
+ */
+export function fusionner(groupe, { matierePale, remplacer = (m) => m, ombre = false, sansFin = false, clarte = null } = {}) {
   groupe.updateMatrixWorld(true);
   const inverse = new Matrix4().copy(groupe.matrixWorld).invert();
   const lots = new Map();
   const sortie = new Group();
   sortie.userData.rotors = [];
+  sortie.userData.fins = [];
   const visiter = (objet) => {
     if (objet.userData.tourne && matierePale) {
       const cle = objet.children.map((c) => c.geometry?.uuid).join();
@@ -72,19 +84,22 @@ export function fusionner(groupe, { matierePale, remplacer = (m) => m, ombre = f
       sortie.add(helice);
       return;
     }
-    if (objet.isMesh) {
+    if (objet.isMesh && !(sansFin && objet.userData.fin)) {
       const matiere = remplacer(objet.material);
-      if (!lots.has(matiere)) lots.set(matiere, []);
-      lots.get(matiere).push({ geometrie: objet.geometry, matrice: new Matrix4().multiplyMatrices(inverse, objet.matrixWorld) });
+      const cle = `${matiere.uuid}/${objet.userData.fin ? 1 : 0}`;
+      if (!lots.has(cle)) lots.set(cle, { matiere, fin: objet.userData.fin === true, morceaux: [] });
+      lots.get(cle).morceaux.push({ geometrie: objet.geometry, matrice: new Matrix4().multiplyMatrices(inverse, objet.matrixWorld) });
     }
     objet.children.forEach(visiter);
   };
   visiter(groupe);
-  for (const [matiere, morceaux] of lots) {
-    const maillage = new Mesh(fondre(morceaux), matiere);
+  for (const { matiere, fin, morceaux } of lots.values()) {
+    // Les lumières et les verres gardent leur éclat.
+    const maillage = new Mesh(fondre(morceaux, matiere.isMeshStandardMaterial && !matiere.transparent ? clarte : null), matiere);
     maillage.userData.jetable = true;
     maillage.castShadow = ombre && !matiere.userData.sansOmbre;
     maillage.receiveShadow = !matiere.userData.sansOmbre;
+    if (fin) sortie.userData.fins.push(maillage);
     sortie.add(maillage);
   }
   return sortie;

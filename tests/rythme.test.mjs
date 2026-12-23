@@ -15,8 +15,8 @@ test('la partie avance à un bon rythme, sans blocage ni emballement', () => {
   };
   dans('PC 1', 0, 1);
   dans('PC 2', 2, 12);
-  dans('petitHangar', 15, 60);
-  dans('moyenHangar', 60, 200);
-  dans('grandHangar', 120, 320);
-  dans('fin', 160, 500);
+  dans('petitHangar', 12, 45);
+  dans('moyenHangar', 45, 150);
+  dans('grandHangar', 75, 240);
+  dans('fin', 95, 360);
 });

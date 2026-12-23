@@ -1,19 +1,24 @@
-<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#eef1f1}canvas{display:block}</style><canvas id="c" width="480" height="360"></canvas>
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../style.css"><style>body{position:static;margin:0;background:#eef1f1}canvas{display:block}</style><canvas id="c" width="480" height="360"></canvas>
 <script type="module">
 import * as THREE from '../../js/lib/three.js';
 import { CONFIG } from '../../js/config.js';
 import { creerMatieres } from '../../js/monde/matieres.js';
-import { colis, preparerObjets, modele, vitreBoitier, SUPPORTS } from '../../js/monde/objets.js';
+import { cablesInternes, colis, preparerObjets, modele, SUPPORTS, vitreBoitier } from '../../js/monde/objets.js';
 import { etage, placeCarte } from '../../js/monde/tours.js';
+await Promise.all([400, 500, 600].map((g) => document.fonts.load(`${g} 20px Barlow`)));
 const rendu = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
-rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.AgXToneMapping; rendu.toneMappingExposure = 1.55; rendu.setClearColor(0, 0);
+rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.02; rendu.setClearColor(0, 0);
 const { matieres, gestionnaire } = creerMatieres('../../assets/textures/');
 preparerObjets(matieres);
+// Les lueurs s'ajoutent à la couleur sans toucher à la transparence de l'image, et la vitre reste claire.
+Object.assign(matieres.halo, { blending: THREE.CustomBlending, blendSrc: 201, blendDst: 201, blendSrcAlpha: 200, blendDstAlpha: 201 });
+matieres.verreFume.opacity = 0.07;
 const env = new THREE.Scene(); env.background = new THREE.Color('#a9b4bf');
 for (const [x,y,z,s,k] of [[0,6,2,3.4,13],[-5,3,4,2.4,9],[5,2,-3,2,6],[4,1,5,1.6,5]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(s,0.2,s), new THREE.MeshBasicMaterial({color:new THREE.Color(k,k,k)})); m.position.set(x,y,z); m.lookAt(0,0,0); env.add(m); }
 const photo = new THREE.PMREMGenerator(rendu).fromScene(env, 0.02).texture;
 function assembler(p) {
-  const g = new THREE.Group(); g.add(modele('boitier', p.boitier));
+  const { carteGraphique, gpu, ...pieces } = p;
+  const g = new THREE.Group(); g.add(modele('boitier', p.boitier, true), cablesInternes({ genre: 'pc', pieces, gpu: gpu ?? [carteGraphique], marche: true }), vitreBoitier(p.boitier));
   for (const t of ['carteMere','processeur','ventirad','memoire','alimentation','ventilateurs']) { const m = modele(t, p[t], true); const s = SUPPORTS[t]; m.position.set(s.x, s.y, s.z); g.add(m); }
   (p.gpu ?? [p.carteGraphique]).forEach((n, i) => { const m = modele('carteGraphique', n, true); const s = SUPPORTS.carteGraphique[i]; m.position.set(s.x, s.y, s.z); g.add(m); });
   return g;
@@ -76,6 +81,8 @@ window.rendre = (nom, taille = [480, 360]) => {
   else { o = modele(type, +niv); const [x, y, z] = POSES[type]; o.rotation.set(x, y, z); }
   const pivot = new THREE.Group(); pivot.add(o); scene.add(pivot); pivot.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(pivot, true); const c = b.getCenter(new THREE.Vector3()); const t = b.getSize(new THREE.Vector3());
+  // Un PC fermé cache la lumière : on éclaire un peu plus l'intérieur.
+  if (type === 'pack') { const dedans = new THREE.DirectionalLight('#ffffff', 2.6); dedans.position.set(-0.7, 0.35, 1.6); scene.add(dedans); }
   const cam = new THREE.PerspectiveCamera(22, taille[0] / taille[1], 0.01, 50);
   const d = Math.max(t.y / 2 / Math.tan(11 * Math.PI / 180), t.x / 2 / Math.tan(11 * Math.PI / 180) / cam.aspect) * 1.13 + t.z / 2;
   cam.position.set(c.x, c.y, c.z + d); cam.lookAt(c); cam.updateProjectionMatrix();

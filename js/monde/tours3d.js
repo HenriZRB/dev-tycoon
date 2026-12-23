@@ -1,7 +1,7 @@
 import { CanvasTexture, Color, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { fusionner, jeter } from './fusion.js';
-import { apercu, empreinte, pancarte } from './machines3d.js';
+import { apercu, apercuCable, empreinte, pancarte } from './machines3d.js';
 import { modele } from './objets.js';
 import { HANGARS, TOUR } from './plan.js';
 import { etage, placeCarte } from './tours.js';
@@ -267,14 +267,19 @@ export class Tours3D {
 
   /** Aperçus blancs des places que la pièce tenue va remplir. */
   montrerFantome(cible) {
-    const cle = cible ? `${cible.type}/${cible.niveau}/${cible.lieu}/${cible.rang}/${cible.places.map((p) => p.join('.')).join()}` : '';
+    const cle = cible ? `${cible.type ?? 'cables'}/${cible.niveau}/${cible.lieu}/${cible.rang}/${cible.places?.map((p) => p.join('.')).join()}` : '';
     if (cle === this.cleFantome) return;
     this.cleFantome = cle;
     jeter(this.fantome);
     this.fantome = null;
     if (!cible) return;
     const g = new Group();
-    for (const [palette, rangCarte, niveauPalette] of cible.places) {
+    if (cible.cable) {
+      const { x, z, base } = this.lieux.get(cible.lieu).places[cible.rang];
+      const o = apercuCable(modele('cablesTour', 0), this.matieres, new Vector3(x, TOUR.h, z));
+      base.decompose(o.position, o.quaternion, o.scale);
+      g.add(o);
+    } else for (const [palette, rangCarte, niveauPalette] of cible.places) {
       const o = apercu(this.#modele(cible.type, cible.niveau, cible.places.length > 4), this.matieres);
       const r = this.repere(cible.lieu, cible.rang, cible.type, palette, rangCarte, niveauPalette);
       o.position.copy(r.position);

@@ -186,19 +186,24 @@ export const CONFIG = {
     ],
   },
 
+  /*
+   * Contrats : courts, et toujours en proportion de ce que l'IA gagne au moment où on lit l'annonce.
+   * Une heure du jeu dure vingt secondes (voir temps.secondesParHeure).
+   */
   contrats: {
     // Nouveau mail toutes les tant de secondes, tant de propositions au plus.
     premier: 6,
-    delaiMin: 25,
-    delaiMax: 55,
-    offresMax: 4,
-    validiteHeures: 10,
-    parts: [10, 15, 15, 20, 25, 30, 40, 50],
-    heures: [2, 3, 3, 4, 5, 6, 8],
-    // Un contrat paie tant de fois ce que l'IA aurait gagné avec la même puissance.
-    margeMin: 1.4,
-    margeMax: 2.2,
-    paieMin: 60,
+    delaiMin: 14,
+    delaiMax: 30,
+    offresMax: 5,
+    validiteHeures: 9,
+    parts: [10, 15, 15, 20, 25, 30, 40],
+    heures: [1, 1, 2, 2, 3],
+    // Un contrat paie tant de fois ce que l'IA gagnerait avec la même puissance.
+    margeMin: 4,
+    margeMax: 7,
+    // Au tout début, quand l'IA gagne trois fois rien : tant d'euros par heure de contrat, au moins.
+    paieMin: 80,
     partMax: 80,
   },
 

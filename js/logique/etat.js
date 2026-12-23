@@ -81,7 +81,9 @@ const lirePosition = (o) => {
 function lireContrat(c) {
   exiger(estObjet(c) && entier(c.id, 0) && entier(c.client, 0, 999) && entier(c.part, 1, 100));
   exiger(nombre(c.heures, 0.1, 100) && nombre(c.paie) && nombre(c.reste, 0, 1000));
-  return { id: c.id, client: c.client, part: c.part, heures: c.heures, paie: c.paie, reste: c.reste, lu: c.lu === true };
+  // Les contrats d'avant la « marge » prennent la plus petite.
+  const marge = nombre(c.marge, 1, 50) ? c.marge : CONFIG.contrats.margeMin;
+  return { id: c.id, client: c.client, part: c.part, heures: Math.min(c.heures, Math.max(...CONFIG.contrats.heures)), marge, paie: c.paie, reste: c.reste, lu: c.lu === true };
 }
 
 /** Relit une sauvegarde champ par champ. Renvoie null si elle est abîmée ou d'une autre version. */

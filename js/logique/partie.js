@@ -583,8 +583,14 @@ export class Partie {
         if (contrats.offres.length < offresMax) this.#nouvelleOffre();
       }
     }
-    for (const offre of contrats.offres) offre.reste -= heures;
-    if (contrats.offres.some((o) => o.reste <= 0)) contrats.offres = contrats.offres.filter((o) => o.reste > 0);
+    for (const offre of contrats.offres) {
+      offre.reste -= heures;
+      offre.paie = this.#paie(offre);
+    }
+    if (contrats.offres.some((o) => o.reste <= 0)) {
+      contrats.offres = contrats.offres.filter((o) => o.reste > 0);
+      this.emettre('mail-expire');
+    }
 
     // Un contrat n'avance que si l'usine tourne.
     if (!contrats.actifs.length || this.puissance() <= 0) return;
@@ -599,23 +605,28 @@ export class Partie {
     }
   }
 
+  /** Paie d'une annonce : elle suit les gains de l'IA tant qu'on ne l'a pas acceptée. */
+  #paie({ part, heures, marge }) {
+    const brut = this.revenuPlein() * (part / 100) * heures * CONFIG.temps.secondesParHeure * marge;
+    return Math.max(CONFIG.contrats.paieMin * heures, arrondir(brut));
+  }
+
   #nouvelleOffre() {
     const { contrats } = this.etat;
-    const { parts, heures, margeMin, margeMax, paieMin, validiteHeures } = CONFIG.contrats;
+    const { parts, heures, margeMin, margeMax, validiteHeures } = CONFIG.contrats;
     const tirer = (liste) => liste[Math.floor(this.alea() * liste.length)];
     const part = tirer(parts);
-    const duree = tirer(heures);
-    const marge = margeMin + this.alea() * (margeMax - margeMin);
-    const brut = this.revenuPlein() * (part / 100) * duree * CONFIG.temps.secondesParHeure * marge;
     const offre = {
       id: contrats.numero,
       client: Math.floor(this.alea() * 100),
       part,
-      heures: duree,
-      paie: Math.max(paieMin, arrondir(brut)),
+      heures: tirer(heures),
+      marge: Math.round((margeMin + this.alea() * (margeMax - margeMin)) * 10) / 10,
+      paie: 0,
       reste: validiteHeures,
       lu: false,
     };
+    offre.paie = this.#paie(offre);
     contrats.numero += 1;
     contrats.offres.push(offre);
     this.emettre('mail', { offre });
@@ -634,6 +645,17 @@ export class Partie {
     contrats.actifs.push(offre);
     this.emettre('contrat-accepte', { contrat: offre });
     return true;
+  }
+
+  /** Les annonces qui tiennent ensemble dans la puissance libre, les mieux payées d'abord. */
+  offresPrenables() {
+    let libre = CONFIG.contrats.partMax - this.partReservee();
+    const valeur = (o) => o.paie / o.part / o.heures;
+    return [...this.etat.contrats.offres].sort((a, b) => valeur(b) - valeur(a)).filter((o) => {
+      if (o.part > libre) return false;
+      libre -= o.part;
+      return true;
+    });
   }
 
   refuserContrat(id) {

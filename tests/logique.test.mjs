@@ -166,6 +166,46 @@ test('les contrats arrivent, réservent la puissance et paient à la fin', () =>
   assert.equal(partie.partReservee(), 0);
 });
 
+test('une annonce rapporte bien plus que l’IA seule, et suit ses gains', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'monstre', 0);
+  partie.allumer('appart', 0);
+  partie.avancer(CONFIG.contrats.premier + 60);
+  const { secondesParHeure } = CONFIG.temps;
+  const { margeMin, margeMax, paieMin } = CONFIG.contrats;
+  assert.ok(partie.etat.contrats.offres.length >= 2);
+  const seule = (o) => partie.revenuPlein() * (o.part / 100) * o.heures * secondesParHeure;
+  for (const o of partie.etat.contrats.offres) {
+    assert.ok(o.heures * secondesParHeure <= 60, 'une minute au plus');
+    assert.ok(o.paie >= paieMin * o.heures);
+    if (o.paie > paieMin * o.heures) assert.ok(o.paie / seule(o) > margeMin * 0.93 && o.paie / seule(o) < margeMax * 1.07, `${o.paie} pour ${seule(o)}`);
+  }
+  // L'IA gagne deux fois plus : les annonces déjà reçues doublent aussi.
+  const avant = partie.etat.contrats.offres.map((o) => o.paie);
+  partie.etat.ia.version = CONFIG.ia.versions.length - 1;
+  partie.avancer(0.1);
+  partie.etat.contrats.offres.forEach((o, i) => assert.ok(o.paie > avant[i] * 2));
+  // Une fois acceptée, la paie ne bouge plus.
+  const [offre] = partie.etat.contrats.offres;
+  const promis = offre.paie;
+  partie.accepterContrat(offre.id);
+  partie.etat.ia.version = 0;
+  partie.avancer(1);
+  assert.equal(partie.etat.contrats.actifs[0].paie, promis);
+});
+
+test('« Tout accepter » reste dans la puissance libre', () => {
+  const partie = nouvelle();
+  monterPack(partie, 'monstre', 0);
+  partie.allumer('appart', 0);
+  partie.avancer(170);
+  const prenables = partie.offresPrenables();
+  assert.ok(prenables.length > 0);
+  for (const o of prenables) assert.ok(partie.accepterContrat(o.id));
+  assert.ok(partie.partReservee() <= CONFIG.contrats.partMax);
+  assert.equal(partie.offresPrenables().length, 0);
+});
+
 test('un contrat attend quand tout est éteint', () => {
   const partie = nouvelle();
   monterPack(partie, 'debutant', 0);

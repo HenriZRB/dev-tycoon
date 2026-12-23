@@ -57,14 +57,23 @@
   </div>
 
   <section id="portable" role="dialog" aria-label="Laptop" hidden>
-    <header>
-      <button type="button" id="portable-retour" aria-label="Retour au bureau"></button>
-      <h2 id="portable-titre">Bureau</h2>
-      <span id="portable-heure"></span>
-      <span id="portable-argent"></span>
-      <button type="button" id="portable-fermer" aria-label="Fermer le laptop"></button>
-    </header>
-    <div id="portable-corps"></div>
+    <div id="portable-fonds" aria-hidden="true"><i></i><i></i></div>
+    <div id="portable-dock" aria-hidden="true"></div>
+    <span id="portable-heure"></span>
+    <span id="portable-argent"></span>
+    <nav id="portable-applis" aria-label="Applications"></nav>
+    <ul id="portable-encours"></ul>
+    <div id="portable-fenetre" hidden>
+      <header>
+        <nav id="portable-onglets" class="onglets pages" aria-label="Onglets" hidden></nav>
+        <span id="portable-adresse" hidden></span>
+        <h2 id="portable-titre"></h2>
+        <span id="portable-solde"></span>
+        <button type="button" id="portable-retour" aria-label="Fermer la fenêtre"></button>
+      </header>
+      <div id="portable-corps"></div>
+    </div>
+    <button type="button" id="portable-fermer">Quitter</button>
     <footer id="portable-manette" class="aide-manette"></footer>
   </section>
 

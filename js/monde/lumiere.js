@@ -12,7 +12,7 @@ export const GROUPES = { centre: 0, cour: 0, ouest: 0, est: 0, appart: 1, petitH
 /** Dosage par groupe : ciel, lampes, et niveau de référence pour les reflets. */
 const DOSAGES = [
   { ciel: 1.1, lampes: 5 },
-  { ciel: 13, lampes: 14 },
+  { ciel: 22, lampes: 19 },
   { ciel: 2.6, lampes: 20 },
   { ciel: 2.5, lampes: 6 },
   { ciel: 2, lampes: 1.3 },

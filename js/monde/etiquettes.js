@@ -4,7 +4,7 @@ import { CanvasTexture, PlaneGeometry, SRGBColorSpace } from '../lib/three.js';
  * Tous les petits textes et autocollants du jeu dans une seule image.
  * Un objet peut ainsi porter dix étiquettes sans coûter un dessin de plus.
  */
-const POLICE = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 export class Etiquettes {
   constructor(taille = 2048) {
@@ -13,32 +13,35 @@ export class Etiquettes {
     this.canvas.width = taille;
     this.canvas.height = taille;
     this.ctx = this.canvas.getContext('2d');
-    this.x = 4;
+    // Rangées ouvertes : { y, h, x }, du haut vers le bas
+    this.rangs = [];
     this.y = 4;
-    this.rang = 0;
     this.rects = new Map();
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 8;
   }
 
+  /** Cherche la rangée la plus juste, sinon en ouvre une neuve. */
   #place(l, h) {
-    if (this.x + l + 4 > this.taille) {
-      this.x = 4;
-      this.y += this.rang + 6;
-      this.rang = 0;
+    const libres = this.rangs.filter((r) => r.h >= h && r.x + l + 4 <= this.taille).sort((a, b) => a.h - b.h);
+    const neuve = this.y + h + 4 <= this.taille;
+    let [rang] = libres;
+    if (neuve && (!rang || rang.h > h * 1.5)) {
+      rang = { y: this.y, h, x: 4 };
+      this.rangs.push(rang);
+      this.y += h + 6;
     }
-    if (this.y + h > this.taille) throw new Error('Planche d’étiquettes pleine');
-    const place = { x: this.x, y: this.y, l, h };
-    this.x += l + 6;
-    this.rang = Math.max(this.rang, h);
+    if (!rang) throw new Error('Planche d’étiquettes pleine');
+    const place = { x: rang.x, y: rang.y, l, h };
+    rang.x += l + 6;
     return place;
   }
 
   /** Dessine un texte simple. « fond » ajoute un rectangle de couleur derrière. */
-  texte(cle, contenu, { px = 72, couleur = '#ffffff', fond = null, graisse = 800, espace = 0, marge = 10, italique = false } = {}) {
+  texte(cle, contenu, { px = 72, couleur = '#ffffff', fond = null, graisse = 600, espace = 0, marge = 10, italique = false, police: famille = POLICE } = {}) {
     const { ctx } = this;
-    const police = `${italique ? 'italic ' : ''}${graisse} ${px}px ${POLICE}`;
+    const police = `${italique ? 'italic ' : ''}${graisse} ${px}px ${famille}`;
     ctx.font = police;
     ctx.letterSpacing = `${espace}px`;
     const l = Math.ceil(ctx.measureText(contenu).width) + marge * 2;

@@ -13,7 +13,7 @@ export {
   FrontSide, BackSide, DoubleSide, AdditiveBlending, NormalBlending, MultiplyBlending, CustomBlending,
   PCFShadowMap, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, NoToneMapping, LinearToneMapping,
   HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, RedFormat, RGFormat,
-  Fog, FogExp2, ShaderChunk, UniformsUtils, UniformsLib, DynamicDrawUsage, StaticDrawUsage,
+  GreaterDepth, Fog, FogExp2, ShaderChunk, UniformsUtils, UniformsLib, DynamicDrawUsage, StaticDrawUsage,
 } from 'three';
 export { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 export { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';

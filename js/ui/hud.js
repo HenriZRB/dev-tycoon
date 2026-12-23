@@ -17,11 +17,15 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
   $('bouton-saut').append(icone('saut'));
   $('bouton-menu').append(icone('menu', 26));
 
-  const appui = (bouton, action) => bouton.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    action();
-  });
+  const appui = (bouton, action) => {
+    bouton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    });
+    // Sans cela, relâcher le doigt enverrait un clic à ce que l'action vient d'ouvrir.
+    bouton.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  };
   appui($('bouton-saut'), surSaut);
   appui(elements.action, surAction);
   appui(elements.invite, surAction);

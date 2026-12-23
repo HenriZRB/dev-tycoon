@@ -1,4 +1,5 @@
 import { BoxGeometry, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3 } from './lib/three.js';
+import { fondDe } from './bureau.js';
 import { CONFIG } from './config.js';
 import { Partie } from './logique/partie.js';
 import { manquantes } from './logique/machines.js';
@@ -34,6 +35,12 @@ import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, euros, heureTexte, texte } from './ui/dom.js';
 import { client } from './textes.js';
 import { Sons } from './son.js';
+
+// Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
+if (document.fonts) {
+  const police = Promise.all([400, 500, 600].map((graisse) => document.fonts.load(`${graisse} 20px Barlow`)));
+  await Promise.race([police, new Promise((suite) => { setTimeout(suite, 3000); })]).catch(() => {});
+}
 
 const reglages = chargerReglages();
 const partie = new Partie({ etat: charger() ?? depuisAdresse(location.hash) ?? undefined });
@@ -586,6 +593,9 @@ addEventListener('pagehide', sauverEnJeu);
 let dernier = performance.now();
 let coupure = 0;
 let ecranPeint = '';
+// Images du bureau arrivées depuis le début : les écrans se repeignent à chacune.
+let imagesArrivees = 0;
+const imageArrivee = () => { imagesArrivees += 1; };
 let compteurPeint = '';
 let interieurLisse = 1;
 const pointReflets = new Vector3();
@@ -643,10 +653,11 @@ function animer(maintenant) {
 
   // Objets, cible et invite
   const { heure, argent, contrats } = partie.etat;
-  const textesEcran = [heureTexte(heure), euros(argent), contrats.offres.length];
+  const textesEcran = { heure: heureTexte(heure), argent: euros(argent), mails: contrats.offres.length, fond: fondDe(heure) };
+  const etiquette = [...Object.values(textesEcran), imagesArrivees].join('|');
   machines.avancer(dt, camera);
   tours.avancer(dt, camera);
-  hangars.avancer(dt, camera, textesEcran, (id, distance) => visibilite.hangar(id, abri, distance));
+  hangars.avancer(dt, camera, { textes: textesEcran, etiquette, imageArrivee }, (id, distance) => visibilite.hangar(id, abri, distance));
   portables.avancer(dt, joueur);
   particules.avancer(dt);
   if (mode === 'jeu') {
@@ -668,10 +679,9 @@ function animer(maintenant) {
   portable.rendre();
 
   // Écran du laptop et compteur de l'appartement
-  const etiquette = textesEcran.join('|');
   if (etiquette !== ecranPeint) {
     ecranPeint = etiquette;
-    mobilier.peindreEcran(laptop.userData, { heure: textesEcran[0], argent: textesEcran[1], mails: textesEcran[2] });
+    mobilier.peindreEcran(laptop.userData, textesEcran, imageArrivee);
   }
   const charge = `${partie.charge('appart')}/${partie.capacite('appart')}`;
   if (charge !== compteurPeint) {
@@ -764,16 +774,13 @@ gestionnaire.onLoad = async () => {
   $('jouer').disabled = false;
   $('jouer').firstElementChild.textContent = partie.etat.temps > 1 ? 'Continuer' : 'Jouer';
 };
-// Les textes peints dans le décor attendent leur police, les écrans leurs images.
+// Les textes peints dans le décor attendent leur police.
 document.fonts?.ready.then(() => {
+  imageArrivee();
   hangars.repeindre();
   machines.toutRafraichir();
   tours.toutRafraichir();
 });
-mobilier.chargerBureau().then(() => {
-  ecranPeint = '';
-  hangars.repeindre();
-}, () => {});
 
 /* Si le téléphone reprend la carte graphique, on sauve, puis on redessine tout ou on recharge la page. */
 moteur.surPerte = () => {

@@ -105,7 +105,7 @@ export class Interactions {
       return { texte: appart ? `Il manque ${avecArticle(manque)}` : manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: appart ? '' : 'À commander sur la borne', ok: false };
     }
     if (!prete(m)) {
-      if (!appart) return { texte: 'BRANCHER', detail: 'Courant et Ethernet', court: 'Brancher', fit: true, agir: () => actions.brancher(lieu, rang) };
+      if (!appart) return { texte: 'BRANCHER', detail: 'Courant et Ethernet', court: 'Brancher', fit: true, fantome: { cable: 'tour', lieu, rang }, agir: () => actions.brancher(lieu, rang) };
       return { texte: `Il manque le ${(m.courant ? CABLES.reseau : CABLES.courant).replace('Câble', 'câble')}`, detail: 'Il est accroché au mur, à gauche', ok: false };
     }
     if (!m.marche) return { texte: 'Allumer', detail: `${entier(watts(m))} W`, court: 'Allumer', fit: true, agir: () => actions.allumer(lieu, rang) };
@@ -125,7 +125,7 @@ export class Interactions {
     const essai = partie.verifier(lieu, rang);
     if (!essai.ok) return essai.raison ? { texte: essai.raison, ok: false } : null;
     const agir = () => actions.monter(lieu, rang);
-    if (essai.cable) return { texte: 'BRANCHER', detail: CABLES[main.cable], court: 'Brancher', fit: true, agir };
+    if (essai.cable) return { texte: 'BRANCHER', detail: CABLES[main.cable], court: 'Brancher', fit: true, fantome: { cable: main.cable, lieu, rang }, agir };
     const nom = nomTenu(main);
     const type = main.pc ? 'boitier' : main.type;
     const niveau = main.pc ? main.pc.pieces.boitier : main.niveau;

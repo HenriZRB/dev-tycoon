@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -287,6 +287,61 @@ test('au doigt, on touche directement les objets', async () => {
   await j.ctx.close();
 });
 
+test('le laptop s’ouvre toujours sur le bureau, même si le doigt reste sur l’écran', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: -0.35, y: 3.2, z: -8.7, cap: 0, tangage: -0.55 } });
+  for (const [l, h] of [[734, 331], [844, 390], [390, 664]]) {
+    const j = await ouvrir({ l, h, tactile: true, sauvegarde: etat });
+    const doigt = await j.ctx.newCDPSession(j.page);
+    await j.avancer(0.3);
+    for (const cible of ['#bouton-action', '#invite', '#bouton-action']) {
+      await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+      const b = await j.page.locator(cible).boundingBox();
+      const point = { x: Math.round(b.x + b.width * 0.35), y: Math.round(b.y + b.height / 2), id: 1 };
+      await doigt.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await j.avancer(0.2);
+      await j.page.waitForTimeout(450);
+      await j.avancer(0.2);
+      await doigt.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await j.page.waitForTimeout(120);
+      assert.equal(await j.lire(() => jeu.mode), 'ordi', `${l}x${h}, ${cible}`);
+      assert.equal(await j.lire(() => document.getElementById('portable').dataset.appli), 'accueil', `${l}x${h}, ${cible} : une application s’est ouverte toute seule`);
+      await j.page.tap('#portable-fermer');
+      assert.equal(await j.lire(() => jeu.mode), 'jeu');
+      await j.avancer(0.2);
+    }
+    assert.deepEqual(j.journal, []);
+    await j.ctx.close();
+  }
+});
+
+test('un câble en main montre en blanc où il va se brancher', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, main: { cable: 'courant' }, joueur: { x: -0.6, y: 3.2, z: -11.4, cap: Math.PI, tangage: 0 } });
+  etat.lieux.appart.emplacements[0].machine = { ...pcAllume(), courant: false, reseau: false, marche: false };
+  const j = await ouvrir({ sauvegarde: etat });
+  const trajet = () => j.lire(() => {
+    const { fantome, matieres } = jeu.machines;
+    return fantome ? { maillages: fantome.children.length, blanc: fantome.children.every((m) => [matieres.fantomeCable, matieres.fantomeCableCache].includes(m.material)) } : null;
+  });
+  const pc = await j.lire(() => { const { x, y, z } = jeu.machines.vue('appart', 0).place; return { x, y: y + 0.28, z }; });
+  await j.viser({ x: 3, y: 4, z: -9 });
+  assert.equal(await trajet(), null);
+  assert.equal((await j.viser(pc)).texte, 'BRANCHER');
+  const courant = await trajet();
+  assert.ok(courant?.maillages >= 2 && courant.blanc);
+  await j.agir();
+  assert.equal(await j.lire(() => jeu.partie.emplacement('appart', 0).machine.courant), true);
+  // Le câble Ethernet arrive en main tout seul, avec son propre aperçu.
+  assert.equal(await j.lire(() => jeu.partie.main?.cable), 'reseau');
+  await j.viser(pc);
+  assert.ok((await trajet())?.blanc);
+  await j.agir();
+  assert.equal(await trajet(), null);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('un contrat s’accepte depuis le mail et rapporte à la fin', async () => {
   const etat = nouvelEtat();
   etat.temps = 60;
@@ -405,6 +460,13 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
         return defile || zone.scrollWidth > zone.clientWidth + 1;
       });
       assert.equal(trop, false, `${nom} : ${appli} déborde`);
+      const mauvais = await j.lire(() => {
+        document.getElementById('portable').hidden = false;
+        const boutons = [...document.querySelectorAll('#portable > :is(nav, button), #portable .appli, #portable-fenetre, #portable-fenetre > header > :not([hidden], h2:empty)')].filter((e) => e.getClientRects().length);
+        return boutons.map((e) => [e.id || e.className, e.getBoundingClientRect()]).filter(([, b]) => b.left < 0 || b.top < 0 || b.right > innerWidth + 0.5 || b.bottom > innerHeight + 0.5).map(([n]) => n)
+          .concat(boutons.filter((e) => e.tagName === 'BUTTON' && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => `${e.id || e.className} trop petit`));
+      });
+      assert.deepEqual(mauvais, [], `${nom} : ${appli}`);
     }
     assert.deepEqual(j.journal, [], nom);
     await j.ctx.close();
