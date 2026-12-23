@@ -27,6 +27,10 @@ Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
 En face de l'appartement, la boulangerie Martin est ouverte : la porte s'ouvre toute seule, on touche ce qu'on veut acheter,
 et « Manger » fait monter les gains de l'IA un moment. Dans la rue, des passants vont et viennent.
 
+Juste à côté de l'appartement, chez Horizon Capital, trois investisseurs reçoivent : on leur défend son projet en trois réponses,
+ils apportent de l'argent contre une part des gains. Un objectif tenu dans les temps rend une partie de cette part, et le reste
+se rachète depuis « Mon IA » sur le laptop.
+
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi

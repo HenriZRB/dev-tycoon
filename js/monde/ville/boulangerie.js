@@ -4,6 +4,7 @@ import { plante } from '../appartement.js';
 import { COMMERCES } from '../plan.js';
 import { empiler, membre, surface } from '../surfaces.js';
 import { gourmandise, PARFUMS } from './gourmandises.js';
+import { chaise, coller, DEMI, fin, gueridon, hasard, LAITON, salle, tasse, TAU } from './commun.js';
 import { imprimesVille } from './imprimes.js';
 
 /**
@@ -12,30 +13,15 @@ import { imprimesVille } from './imprimes.js';
  */
 
 const K = COMMERCES.boulangerie;
-const DEMI = Math.PI / 2;
-const TAU = Math.PI * 2;
 /** Le fournil, à côté du magasin. */
 const FOUR = { x0: -3.95, x1: 1.6, z0: K.z0, z1: K.z1 };
 const Z = K.facade;
 const BLEU = '#24505a';
-const LAITON = '#d9ab58';
 const BOIS = '#b07a45';
 const CREME = '#f3ead9';
-const fin = { solide: false };
-
-const hasard = (graine) => {
-  let a = graine;
-  return () => {
-    a = (a * 16807) % 2147483647;
-    return (a - 1) / 2147483646;
-  };
-};
 
 /** Pose une gourmandise dans le décor. Il y en a des centaines : chacune est plus simple que celle qu'on prend en main. */
 const poser = (c, nom, x, y, z, { finesse = 0.32, ...o } = {}) => c.forme('gourmand', gourmandise(nom, finesse), x, y, z, { uvMonde: false, couleurs: true, ...o });
-
-/** Étiquette imprimée, face vers la rue par défaut. */
-const coller = (c, cle, taille, x, y, z, o = {}) => c.forme(o.matiere ?? 'imprimeVille', imprimesVille().plan(cle, taille), x, y, z, { ry: Math.PI, uvMonde: false, ...o });
 
 /** Petite carte de prix sur son socle. */
 function prix(c, repas, x, y, z) {
@@ -143,26 +129,10 @@ function lavande(c, x, y, z, graine) {
 
 /* Volumes */
 
-function salle(c, { x0, x1, z0, z1 }, sol) {
-  const [cx, cz, l, p] = [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0];
-  c.boite(sol.matiere, cx, -0.16, cz - 0.08, l + 0.1, 0.16, p + 0.3, { teinte: sol.teinte });
-  c.boite('enduit', cx, K.h, cz, l + 0.2, 0.08, p + 0.3, { teinte: '#faf5ea', solide: false });
-  // Moulure tout autour du plafond
-  const moulure = { ...fin, teinte: '#f6efe0', arrondi: 0.012 };
-  for (const [z, s] of [[z0, 1], [z1, -1]]) {
-    c.boite('peint', cx, K.h - 0.07, z + s * 0.03, l, 0.07, 0.06, moulure);
-    c.boite('peint', cx, K.h - 0.035, z + s * 0.07, l, 0.035, 0.05, moulure);
-  }
-  for (const [x, s] of [[x0, 1], [x1, -1]]) {
-    c.boite('peint', x + s * 0.03, K.h - 0.07, cz, 0.06, 0.07, p, moulure);
-    c.boite('peint', x + s * 0.07, K.h - 0.035, cz, 0.05, 0.035, p, moulure);
-  }
-}
-
 function murs(c) {
   const { x0, x1, z0, z1, h } = K;
-  salle(c, K, { matiere: 'carreaux', teinte: '#ffffff' });
-  salle(c, FOUR, { matiere: 'betonPoli', teinte: '#dcd6ca' });
+  salle(c, { ...K, plafond: '#faf5ea' }, { matiere: 'carreaux', teinte: '#ffffff' });
+  salle(c, { ...FOUR, h: K.h, plafond: '#faf5ea' }, { matiere: 'betonPoli', teinte: '#dcd6ca' });
   // Mur du fond, d'un bout à l'autre, en faïence
   c.boite('faience', (FOUR.x0 + x1) / 2, 0, z1 + 0.06, x1 - FOUR.x0 + 0.3, h, 0.12, { teinte: '#fffdf8' });
   // Côté est : faïence, baguette de bois, enduit doré
@@ -431,46 +401,6 @@ function bocalFace(c, x, y, z, parfum) {
   c.tour('laque', x, y, z, [[0, 0], [0.036, 0], [0.039, 0.008], [0.039, 0.07], [0.031, 0.084], [0, 0.084]], { teinte, segments: 14 });
   c.cylindre('peint', x, y + 0.084, z, 0.034, 0.016, { ...fin, teinte: '#e9dfc8', segments: 14 });
   c.forme('imprimeVille', imprimesVille().tube(`pot-${parfum}`, 0.0398, 0.042, { segments: 12, part: 0.46 }), x, y + 0.038, z, { ry: -DEMI, uvMonde: false });
-}
-
-export function gueridon(c, x, z, h = 0.72) {
-  c.tour('metalSombre', x, 0, z, [[0.21, 0], [0.21, 0.012], [0.06, 0.05], [0.028, 0.09], [0.026, h - 0.06], [0.07, h - 0.02], [0.07, h]], { teinte: '#1f2327', segments: 24 });
-  c.cylindre('marbre', x, h, z, 0.31, 0.025, { ...fin, teinte: '#ffffff', segments: 40 });
-  c.forme('metal', new TorusGeometry(0.311, 0.009, 7, 44), x, h + 0.013, z, { rx: DEMI, teinte: LAITON });
-  c.mur(x, 0, z, 0.46, h, 0.46);
-}
-
-/** Chaise de bistrot en bois courbé. cap : vers où regarde celui qui s'assoit. */
-export function chaise(c, x, z, cap, assise = '#2f6470') {
-  const [s, k] = [Math.sin(cap), Math.cos(cap)];
-  const p = (dx, y, dz) => [x + dx * k + dz * s, y, z - dx * s + dz * k];
-  const bois = { teinte: '#8a5a33' };
-  const barre = (a, b, r = 0.0125) => c.forme('bois', membre(p(...a), p(...b), [r, r], { cotes: 7, rangs: 2 }), 0, 0, 0, bois);
-  for (const [dx, dz] of [[-0.17, 0.16], [0.17, 0.16]]) barre([dx * 1.08, 0.008, dz * 1.12], [dx, 0.44, dz]);
-  for (const dx of [-0.165, 0.165]) {
-    barre([dx * 1.1, 0.008, -0.2], [dx, 0.45, -0.165]);
-    barre([dx, 0.45, -0.165], [dx * 1.06, 0.72, -0.215]);
-  }
-  c.forme('bois', surface((u, v, q) => {
-    const a = Math.PI * u;
-    const r = 0.0125;
-    const [cx, cy] = [Math.cos(a) * 0.175, 0.72 + Math.sin(a) * 0.15];
-    const b = v * TAU;
-    const [px, py, pz] = [cx + Math.cos(a) * Math.cos(b) * r, cy + Math.sin(a) * Math.cos(b) * r, -0.215 - (cy - 0.72) * 0.2 + Math.sin(b) * r];
-    return q.set(...p(px, py, pz));
-  }, 18, 7, { ferme: false }), 0, 0, 0, bois);
-  for (const dx of [-0.075, 0, 0.075]) barre([dx * 0.8, 0.46, -0.165], [dx, 0.855 - Math.abs(dx) * 0.3, -0.24], 0.0075);
-  c.tour('bois', x, 0.435, z, [[0, 0], [0.2, 0], [0.21, 0.012], [0.2, 0.026], [0, 0.026]], { teinte: '#8a5a33', segments: 26 });
-  c.tour('tissu', x, 0.458, z, [[0, 0.03], [0.12, 0.028], [0.18, 0.016], [0.19, 0]], { teinte: assise, segments: 22 });
-  c.forme('bois', new TorusGeometry(0.175, 0.009, 6, 26), x, 0.2, z, { rx: DEMI, ...bois });
-  c.mur(x, 0, z, 0.36, 0.5, 0.36);
-}
-
-export function tasse(c, x, y, z, teinte = '#f7f4ec') {
-  c.tour('peint', x, y, z, [[0, 0.002], [0.045, 0.002], [0.066, 0.01], [0.064, 0.013], [0.04, 0.006], [0, 0.006]], { teinte, segments: 24 });
-  c.tour('peint', x, y + 0.006, z, [[0, 0], [0.02, 0], [0.034, 0.022], [0.037, 0.055], [0.034, 0.055], [0.031, 0.024], [0, 0.01]], { teinte, segments: 24 });
-  c.cylindre('mat', x, y + 0.05, z, 0.0335, 0.003, { ...fin, teinte: '#4a2a18', segments: 20 });
-  c.forme('peint', new TorusGeometry(0.014, 0.0038, 6, 14), x + 0.045, y + 0.035, z, { teinte });
 }
 
 /** Tabourets et tablette le long de la vitrine. */

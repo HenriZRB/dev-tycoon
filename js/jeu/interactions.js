@@ -55,6 +55,7 @@ export class Interactions {
     const { ordi, tableau, bac, cables } = OBJETS[lieu];
     const appart = lieu === 'appart';
 
+    if (commerce && !main) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#parler(qui), 0, 1.1);
     if (commerce && !main) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#produit(p), 0, 0.7);
     // Emplacements de machines
     if (!commerce) EMPLACEMENTS[lieu].forEach((place, rang) => {
@@ -168,6 +169,14 @@ export class Interactions {
       detail = `${nomPiece(type, niveau)} ×${prevues.length}${remplace === null ? '' : ', remplace les anciennes'}`;
     }
     return { texte: 'FIT', detail, court: 'FIT', fit: true, fantome: { type, niveau, lieu, rang, place: essai.place ?? 0, places }, agir };
+  }
+
+  #parler(qui) {
+    const { partie } = this;
+    const { nom, role, part, seuil } = CONFIG.investisseurs.liste[qui];
+    const actuelle = partie.partDe(qui);
+    const detail = actuelle ? `Possède ${nombre(actuelle.part)} % de tes gains` : partie.etat.capital.sommet < seuil ? role : `Veut ${part} % de tes gains`;
+    return { texte: `Parler à ${nom}`, detail, court: 'Parler', agir: () => this.actions.parler(qui) };
   }
 
   /** Ce qui se vend dans une boutique : petit prix, on le touche et on l'a. */

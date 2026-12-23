@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { avecArticle, manquantes, watts } from '../logique/machines.js';
-import { APPART as A, EMPLACEMENTS, HANGARS, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, COMMERCES, EMPLACEMENTS, HANGARS, OBJETS, PORTE } from '../monde/plan.js';
 import { entier, euros } from '../ui/dom.js';
 
 /** Prochaine chose à faire : une phrase courte et un point à suivre. */
@@ -121,6 +121,11 @@ function prochainAchat(partie, lieu, lieux, dehors) {
   }
   if (!idees.length) return { phrase: '', cible: null };
   const but = idees.sort((a, b) => a.prix - b.prix)[0];
+  // En attendant l'argent du prochain achat : des investisseurs écoutent déjà.
+  if (etat.argent < but.prix && !etat.capital.vu && etat.capital.sommet >= CONFIG.investisseurs.liste.claire.seuil) {
+    const { porte, facade } = COMMERCES.horizon;
+    return { phrase: 'Des investisseurs t’attendent chez Horizon Capital, l’immeuble d’à côté', cible: lieu === 'appart' ? (dehors ? { x: porte.x, y: 1.7, z: facade } : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 }) : null };
+  }
   return etat.argent >= but.prix ? { phrase: but.pret, cible: but.cible } : { phrase: `${but.avant}, ${euros(but.prix)}`, cible: null };
 }
 

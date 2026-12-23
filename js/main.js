@@ -36,13 +36,14 @@ import { Manette } from './jeu/manette.js';
 import { Veille } from './jeu/veille.js';
 import { Interactions } from './jeu/interactions.js';
 import { Penche } from './jeu/penche.js';
+import { Entretien } from './jeu/entretien.js';
 import { Placement } from './jeu/placement.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
 import { aideManette } from './ui/icones.js';
 import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
-import { $, cache, creer, dureeTexte, euros, heureTexte, texte } from './ui/dom.js';
+import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
 import { client, MERCIS } from './textes.js';
 import { Sons } from './son.js';
 
@@ -123,7 +124,7 @@ const vues = (lieu) => (lieu === 'appart' ? machines : tours);
 const portables = new Portables3D(scene, camera, partie, matieres);
 const particules = new Particules(scene);
 const gens = new Gens3D(scene);
-const commerces = new Commerces3D({ scene, gens, visibilite, surPorte: () => sons.jouer('clochette'), surParole: (...parole) => dire(...parole) });
+const commerces = new Commerces3D({ scene, gens, visibilite, partie, surPorte: (_, cloche) => sons.jouer(cloche ? 'clochette' : 'porte'), surParole: (...parole) => dire(...parole) });
 const passants = new Passants({ gens, collisions });
 const reflets = new Reflets(moteur, scene);
 
@@ -240,6 +241,7 @@ function presenterCommandes() {
     'accueil-manette': [['croix', 'jouer'], [['stickGauche', 'stickDroit'], 'marcher et regarder'], ['carre', 'agir']],
     'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter']],
     'penche-manette': [['croix', 'choisir'], ['stickDroit', 'tourner autour'], ['rond', 'reculer']],
+    'dialogue-manette': [['croix', 'répondre'], ['rond', 'partir']],
     'portable-manette': [['croix', 'choisir'], ['rond', 'retour'], [['l1', 'r1'], 'rayons'], ['stickDroit', 'défiler']],
   };
   for (const [id, liste] of Object.entries(aides)) $(id).replaceChildren(...aideManette(liste, manette.famille));
@@ -264,6 +266,16 @@ function piloter(dt) {
     if (manette.direction) navigation.bouger(racine, manette.direction);
     else if (manette.appui('croix', 'carre', 'r2')) navigation.activer(racine);
     else if (manette.appui('rond')) penche.fermer();
+    else if (manette.appui('options', 'pave')) ouvrirMenu(true);
+    return;
+  }
+  if (mode === 'dialogue') {
+    const racine = $('dialogue');
+    if (!entretien.actif) return;
+    navigation.tenir(racine, entretien.page, entretien.depart);
+    if (manette.direction) navigation.bouger(racine, manette.direction);
+    else if (manette.appui('croix', 'carre', 'r2')) navigation.activer(racine);
+    else if (manette.appui('rond')) entretien.fermer();
     else if (manette.appui('options', 'pave')) ouvrirMenu(true);
     return;
   }
@@ -423,6 +435,13 @@ const actions = {
       }
     });
   },
+  parler: (qui) => {
+    if (mode !== 'jeu' || partie.main) return;
+    mode = 'dialogue';
+    controles.activer(false);
+    parole = null;
+    entretien.ouvrir(qui, commerces.investisseurs[qui]);
+  },
   acheterRepas: (repas) => {
     const { x, y, z } = COMMERCES.boulangerie.produits.find((p) => p.repas === repas);
     portables.origine = { position: new Vector3(x, y, z), quaternion: new Quaternion(), echelle: 1 };
@@ -574,6 +593,15 @@ const penche = new Penche({
   deposer: () => deposer(aCote()),
   surFin: () => {
     if (mode !== 'penche') return;
+    mode = 'jeu';
+    navigation.lacher();
+    controles.activer(true);
+  },
+});
+const entretien = new Entretien({
+  moteur, partie, joueur, sons,
+  surFin: () => {
+    if (mode !== 'dialogue') return;
     mode = 'jeu';
     navigation.lacher();
     controles.activer(true);
@@ -779,6 +807,20 @@ partie.sur('ia-amelioree', ({ version }) => {
   sons.jouer('victoire');
   hud.message(`Ton IA passe en ${version.nom} : gains ×${String(version.bonus).replace('.', ',')} !`, 'bonne');
 });
+const prenom = (qui) => CONFIG.investisseurs.liste[qui].nom.split(' ')[0];
+partie.sur('investissement', ({ qui, montant, part }) => {
+  sons.jouer('victoire');
+  hud.message(`${prenom(qui)} investit : +${euros(montant)}, contre ${part} % des gains de ton IA.`, 'bonne');
+});
+partie.sur('rachat', ({ qui, part }) => {
+  sons.jouer('argent');
+  hud.message(`Tu as racheté les ${nombre(part)} % de ${prenom(qui)}.`, 'bonne');
+});
+partie.sur('objectif-atteint', ({ qui, rendu }) => {
+  sons.jouer('victoire');
+  hud.message(`Objectif atteint ! ${prenom(qui)} te rend ${nombre(rendu)} % de tes gains.`, 'bonne');
+});
+partie.sur('objectif-manque', ({ qui, part }) => hud.message(`Objectif manqué : ${prenom(qui)} garde ses ${nombre(part)} %. Sans rancune.`));
 partie.sur('regal-fini', () => hud.message('Ton petit creux revient : ton IA reprend son rythme normal.'));
 partie.sur('nouvelle-partie', () => {
   joueur.placer(DEPART);
@@ -791,6 +833,7 @@ partie.sur('nouvelle-partie', () => {
 function ouvrirMenu(oui, note = '') {
   if (oui && mode === 'lit') seLever(true);
   if (oui && mode === 'penche') penche.fermer(true);
+  if (oui && mode === 'dialogue') entretien.fermer(true);
   if (oui && mode !== 'jeu') return;
   if (oui) {
     // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
@@ -884,9 +927,10 @@ addEventListener('keydown', (e) => {
     if (mode === 'ordi') quitterOrdi();
     else if (mode === 'menu') ouvrirMenu(false);
     else if (mode === 'penche') penche.fermer();
+    else if (mode === 'dialogue') entretien.fermer();
   }
   if (e.code === 'KeyE' && mode === 'penche' && penche.actif && !e.repeat) penche.fermer();
-  if (e.code === 'KeyM' && ['jeu', 'lit', 'penche'].includes(mode)) ouvrirMenu(true);
+  if (e.code === 'KeyM' && ['jeu', 'lit', 'penche', 'dialogue'].includes(mode)) ouvrirMenu(true);
 });
 
 /* Sauvegarde */
@@ -898,7 +942,7 @@ function sauver() {
 }
 const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 setInterval(sauverEnJeu, CONFIG.sauvegarde.intervalle * 1000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => { if (document.hidden) sauverEnJeu(); });
 addEventListener('pagehide', sauverEnJeu);
 
@@ -917,7 +961,10 @@ const pointReflets = new Vector3();
 /** D'où photographier les reflets selon l'endroit où l'on est. */
 function pointDeVue(ici) {
   if (ici === 'appart') return pointReflets.set(0, APPART.y + 1.5, -10.3);
-  if (COMMERCES[ici]) return pointReflets.set((COMMERCES[ici].x0 + COMMERCES[ici].x1) / 2, 1.7, COMMERCES[ici].z0 + 2.4);
+  if (COMMERCES[ici]) {
+    const { x0, x1, facade, vers } = COMMERCES[ici];
+    return pointReflets.set((x0 + x1) / 2, 1.7, facade - vers * 2.7);
+  }
   if (HANGARS[ici]) return pointReflets.set(HANGARS[ici].cx, 2.2, (HANGARS[ici].z0 + HANGARS[ici].z1) / 2);
   return pointReflets.set(joueur.position.x, joueur.position.y + 2.2, Math.max(-5, Math.min(5, joueur.position.z)));
 }
@@ -969,7 +1016,8 @@ function animer(maintenant) {
   if (!repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
 
   visibilite.avancer(camera, abri, porte.angle < -0.01);
-  commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null);
+  if (abri === 'horizon') partie.etat.capital.vu = true;
+  commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null, entretien.actif ? entretien.qui : null);
   passants.avancer(dt, joueur, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors });
   gens.avancer(dt, camera);
 
@@ -1077,6 +1125,8 @@ function cadrer(dt, maintenant) {
     cadrerLit(dt);
   } else if (mode === 'penche') {
     penche.cadrer(dt);
+  } else if (mode === 'dialogue') {
+    entretien.cadrer(dt);
   } else if (zoom.actif) {
     zoom.t = Math.min(1, zoom.t + dt * 2.8);
     const k = zoom.t * zoom.t * (3 - 2 * zoom.t);

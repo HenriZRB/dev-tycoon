@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, passants, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, passants, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -616,6 +616,73 @@ test('les passants marchent sur les trottoirs, sans traverser le décor ni bloqu
   await j.ctx.close();
 });
 
+test('entrer chez Horizon Capital, défendre son projet au doigt et toucher l’argent', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 1, joueur: { x: -11.7, y: 0, z: -4.6, cap: Math.PI, tangage: 0 } });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.capital.sommet = 30;
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  assert.match(await j.objectif(), /Horizon Capital/);
+  assert.ok(await j.aller(-11.7, -8.8) < 0.4, 'on entre');
+  assert.doesNotMatch(await j.objectif(), /Horizon Capital/, 'une fois entré, la consigne change');
+  assert.ok(await j.aller(-12.6, -10.3) < 0.5);
+  const claire = await j.lire(() => { const p = jeu.commerces.investisseurs.claire; return { x: p.x, y: 1.0, z: p.z }; });
+  assert.equal((await j.viser(claire)).texte, 'Parler à Claire Vasseur');
+  await j.page.touchscreen.tap(...await j.ecran(claire));
+  await j.avancer(0.8);
+  assert.equal(await j.lire(() => jeu.mode), 'dialogue');
+  // Trois bonnes réponses, touchées pour de vrai.
+  for (let i = 0; i < 3; i += 1) {
+    const bonne = await j.lire(() => jeu.entretien.pitch.choix.findIndex((c) => c.points === 1));
+    await j.page.tap(`#dialogue-choix button:nth-child(${bonne + 1})`);
+    await j.avancer(0.2);
+  }
+  const avant = await j.lire(() => jeu.partie.etat.argent);
+  assert.match(await j.page.textContent('#dialogue-phrase'), /contre 10.% de ce que gagne ton IA/);
+  await j.page.tap('#dialogue-choix button:nth-child(2)');
+  assert.match(await j.page.textContent('#dialogue-phrase'), /je monte/);
+  await j.page.tap('#dialogue-choix .fort');
+  const { argent, parts } = await j.lire(() => ({ argent: jeu.partie.etat.argent, parts: jeu.partie.etat.capital.parts }));
+  assert.equal(parts.length, 1);
+  assert.ok(Math.abs(argent - avant - parts[0].montant) < 5 && parts[0].montant > 1000, `${parts[0].montant} €`);
+  await j.page.tap('#dialogue-choix button');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+  // Le laptop montre à qui est l'entreprise.
+  await j.lire(() => { jeu.joueur.placer({ x: -0.35, y: 3.2, z: -8.8, cap: 0, tangage: -0.2 }); jeu.portable.ouvrir('ia'); });
+  await j.avancer(0.2);
+  assert.match(await j.page.textContent('#portable-corps'), /À toi90 %.*Claire Vasseur10 % de tes gainsObjectif/s);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('une rencontre à la manette, qu’on peut quitter à tout moment', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: -13.6, y: 0, z: -9.3, cap: -0.8, tangage: 0 } });
+  etat.capital.sommet = 30;
+  const j = await ouvrir({ manette: true, sauvegarde: etat });
+  const viktor = await j.lire(() => { const p = jeu.commerces.investisseurs.viktor; return { x: p.x, y: 1.35, z: p.z }; });
+  assert.equal((await j.viser(viktor)).texte, 'Parler à Viktor Lenoir');
+  await j.bouton('carre');
+  await j.avancer(0.8);
+  assert.match(await j.page.textContent('#dialogue-phrase'), /Reviens quand ton IA gagnera 600/);
+  await j.bouton('croix');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+  await j.viser(viktor);
+  await j.bouton('carre');
+  await j.avancer(0.8);
+  await j.bouton('rond');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+  // La vue est revenue à la hauteur des yeux, et l'on marche à nouveau.
+  assert.ok(await j.lire(() => jeu.camera.position.distanceTo(jeu.joueur.yeux) < 0.05));
+  assert.ok(await j.aller(-11.7, -8.8) < 0.4);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('acheter une lampe, la poser sur le bureau, l’éteindre du doigt, et la retrouver plus tard', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 500, joueur: { x: -0.35, y: 3.2, z: -8.7, cap: 0, tangage: -0.3 } });
@@ -831,6 +898,7 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 1234567, main: { type: 'boitier', niveau: 0, qte: 1 }, joueur: { x: -0.28, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 } });
   etat.lieux.appart.emplacements[1] = { ouvert: true, machine: pcAllume() };
+  etat.capital = { parts: [{ qui: 'claire', part: 10, montant: 4200, objectif: { revenu: 1400, reste: 500 } }, { qui: 'viktor', part: 12, montant: 450000, objectif: null }], sommet: 700, attentes: {}, vu: true };
   for (const [l, h, tactile] of [[360, 640, true], [375, 553, true], [390, 844, true], [667, 320, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) {
     const j = await ouvrir({ l, h, tactile, sauvegarde: etat });
     await j.avancer(0.5);
@@ -863,6 +931,15 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
     await verifier('penché, une pièce en main', penche, 11);
     await j.lire(() => document.querySelector('[data-geste="reculer"]').click());
     await j.avancer(1);
+    // Une conversation, à sa phrase la plus longue.
+    await j.lire(() => { jeu.partie.viderMain(); jeu.joueur.placer({ x: -9.6, y: 0, z: -9.9, cap: 2.3, tangage: 0 }); });
+    await j.avancer(0.4);
+    await j.lire(() => jeu.actions.parler('idriss'));
+    await j.avancer(0.8);
+    for (let i = 0; i < 2; i += 1) await j.lire(() => document.querySelector('#dialogue-choix button').click());
+    await j.avancer(0.1);
+    await verifier('une conversation', ['#argent', '#bouton-menu', '#dialogue-nom', '#dialogue-phrase', '#dialogue-choix button'], 7);
+    await j.lire(() => jeu.entretien.fermer(true));
     // Le laptop : aucun débordement sur le côté.
     for (const appli of ['accueil', 'navigateur', 'mail', 'ia', 'lieux']) {
       await j.page.evaluate((a) => jeu.portable.ouvrir(a), appli);

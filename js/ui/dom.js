@@ -42,6 +42,9 @@ export function euros(n) {
   return `${entier(n)}\u00a0€`;
 }
 
+/** Espaces insécables avant « : ; ! ? € % » et autour des guillemets : la ponctuation ne passe jamais seule à la ligne. */
+export const typo = (phrase) => phrase.replace(/ (?=[:;!?€%»])/g, '\u00a0').replace(/« /g, '«\u00a0');
+
 /** Petit prix de boutique : 1,20 €. */
 export const prixTexte = (n) => (Number.isInteger(n) ? euros(n) : `${n.toFixed(2).replace('.', ',')}\u00a0€`);
 

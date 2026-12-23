@@ -71,6 +71,8 @@ class Personne {
     this.temps = graine * 7;
     /** Elle parle : ses mains et sa tête accompagnent. */
     this.parle = false;
+    /** De 0 à 1 : éclairée par sa pièce, quand on la voit du dehors la nuit. */
+    this.eclat = 0;
     /** Point que la personne regarde, ou null. */
     this.regarde = null;
     this.tete = { cap: 0, tangage: 0 };
@@ -175,6 +177,7 @@ class Personne {
       couleur.set(this.couleurs[nom]).toArray(table, depart + (COULEURS + i) * 4);
     });
     table[depart + MASQUE * 4] = this.masque;
+    table[depart + MASQUE * 4 + 1] = this.eclat;
   }
 
   /** Point du monde où se trouve sa main droite. */
@@ -231,11 +234,14 @@ export class Gens3D {
     matiere.onBeforeCompile = (programme) => {
       programme.uniforms.uPoses = { value: this.texture };
       programme.uniforms.uDepart = depart;
+      programme.fragmentShader = programme.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vEclat;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.86, 0.68 ) * vEclat;');
       programme.vertexShader = programme.vertexShader
-        .replace('#include <common>', `#include <common>${TRANSFORMER}`)
+        .replace('#include <common>', `#include <common>${TRANSFORMER}\nvarying float vEclat;`)
         .replace('#include <color_vertex>', `#include <color_vertex>\nvColor.rgb *= texelFetch( uPoses, ivec2( ${COULEURS} + int( aTeinte + 0.5 ), gl_InstanceID + uDepart ), 0 ).rgb;`)
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 sonOs = osDe();\nobjectNormal = normalize( mat3( sonOs ) * objectNormal );')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = ( sonOs * vec4( transformed, 1.0 ) ).xyz;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvEclat = texelFetch( uPoses, ivec2( ${MASQUE}, gl_InstanceID + uDepart ), 0 ).y;\ntransformed = ( sonOs * vec4( transformed, 1.0 ) ).xyz;`)
         // Un vêtement qu'elle ne porte pas : tous ses sommets partent au même point, hors de l'image.
         .replace('#include <project_vertex>', `#include <project_vertex>\nif ( aOption > 0.5 && mod( floor( texelFetch( uPoses, ivec2( ${MASQUE}, gl_InstanceID + uDepart ), 0 ).x / exp2( aOption - 1.0 ) ), 2.0 ) < 0.5 ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );`);
     };

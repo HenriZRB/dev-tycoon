@@ -5,7 +5,7 @@ import { CONFIG } from '../js/config.js';
 import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
 import { allure, nouveauPC, pieceManquante, puissance, temperature, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
-import { Pitch } from '../js/logique/pitch.js';
+import { Pitch } from '../js/jeu/pitch.js';
 import { caser } from '../js/jeu/placement.js';
 import { charger, enregistrer } from '../js/sauvegarde.js';
 

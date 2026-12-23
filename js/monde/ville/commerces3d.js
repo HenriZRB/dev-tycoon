@@ -1,18 +1,19 @@
 import { MathUtils, Vector3 } from '../../lib/three.js';
 import { atelier, finir, libre } from '../pieces/atelier.js';
+import { AMBIANCE } from '../matieres.js';
 import { COMMERCES } from '../plan.js';
+import { EcranValeur } from './ecran-valeur.js';
 import { membre } from '../surfaces.js';
+import { DEMI, LAITON } from './commun.js';
 import { imprimesVille } from './imprimes.js';
 
 /** Ce qui bouge dans les commerces : la porte qui s'ouvre devant le client, et ceux qui y travaillent. */
 
-const DEMI = Math.PI / 2;
-const LAITON = '#d9ab58';
 /** À cette distance de la porte, elle s'ouvre. */
 const APPROCHE = 1.75;
 
-/** Porte vitrée, gonds en x = 0, battant vers « sens » (+1 ou -1). Sa face avant regarde -z. */
-function porteVitree({ l, h }, teinte, sens) {
+/** Porte vitrée, gonds en x = 0, battant vers « sens » (+1 ou -1). La rue est du côté « vers » sur z. */
+function porteVitree({ l, h }, { teinte, vers, cloche }, sens) {
   const c = atelier();
   const bois = (x, y, z, a, b, p, t = teinte) => c.boite('laque', sens * x, y, z, a, b, p, libre({ teinte: t, arrondi: 0.006 }));
   const large = l - 0.012;
@@ -20,7 +21,7 @@ function porteVitree({ l, h }, teinte, sens) {
   bois(large / 2, 0.012, 0, large, 0.3, 0.052);
   bois(large / 2, h - 0.13, 0, large, 0.12, 0.052);
   bois(large / 2, 0.7, 0, large - 0.18, 0.05, 0.05);
-  for (const z of [-0.028, 0.028]) bois(large / 2, 0.07, z, large - 0.24, 0.19, 0.012, '#2d606b');
+  if (cloche) for (const z of [-0.028, 0.028]) bois(large / 2, 0.07, z, large - 0.24, 0.19, 0.012, '#2d606b');
   c.panneau('vitrine', sens * (large / 2), (0.31 + h - 0.13) / 2, 0, large - 0.2, h - 0.44, { ry: Math.PI });
   // Longue poignée de laiton des deux côtés, plaque de propreté
   for (const z of [-1, 1]) {
@@ -29,9 +30,11 @@ function porteVitree({ l, h }, teinte, sens) {
     c.boite('metal', sens * (large / 2), 0.03, z * 0.0295, large - 0.14, 0.035, 0.003, libre({ teinte: LAITON }));
   }
   // Pancarte pendue à son fil
-  c.boite('peint', sens * (large / 2), 1.47, -0.018, 0.27, 0.125, 0.006, libre({ teinte: '#2f5a45' }));
-  c.forme('imprimeVille', imprimesVille().plan('ouvert', { l: 0.262 }), sens * (large / 2), 1.5325, -0.0218, { ry: Math.PI, uvMonde: false });
-  for (const s of [-1, 1]) c.forme('metalSombre', membre([sens * (large / 2) + s * 0.1, 1.595, -0.016], [sens * (large / 2), 1.73, -0.012], [0.0014, 0.0014], { cotes: 4, rangs: 1 }), 0, 0, 0, { teinte: '#1f2428' });
+  if (cloche) {
+    c.boite('peint', sens * (large / 2), 1.47, vers * 0.018, 0.27, 0.125, 0.006, libre({ teinte: '#2f5a45' }));
+    c.forme('imprimeVille', imprimesVille().plan('ouvert', { l: 0.262 }), sens * (large / 2), 1.5325, vers * 0.0218, { ry: vers > 0 ? 0 : Math.PI, uvMonde: false });
+    for (const s of [-1, 1]) c.forme('metalSombre', membre([sens * (large / 2) + s * 0.1, 1.595, vers * 0.016], [sens * (large / 2), 1.73, vers * 0.012], [0.0014, 0.0014], { cotes: 4, rangs: 1 }), 0, 0, 0, { teinte: '#1f2428' });
+  }
   for (const y of [0.25, 1.1, h - 0.3]) c.cylindre('metal', 0, y, 0.022, 0.009, 0.1, libre({ teinte: LAITON, segments: 10 }));
   return finir(c);
 }
@@ -46,23 +49,60 @@ function clochette() {
 }
 
 export class Commerces3D {
-  /** gens : les habitants. surPorte(id) : la porte s'ouvre. surParole(point, phrase) : quelqu'un parle. */
-  constructor({ scene, gens, visibilite, surPorte, surParole }) {
-    Object.assign(this, { visibilite, surPorte, surParole });
+  /** gens : les habitants. surPorte(id, cloche) : la porte s'ouvre. surParole(point, phrase) : quelqu'un parle. */
+  constructor({ scene, gens, visibilite, partie, surPorte, surParole }) {
+    Object.assign(this, { visibilite, partie, surPorte, surParole });
     this.temps = 0;
     this.portes = Object.entries(COMMERCES).map(([id, k]) => {
       const sens = -k.porte.gond;
-      const battant = porteVitree(k.porte, k.teinte, sens);
+      const battant = porteVitree(k.porte, k, sens);
       battant.traverse((o) => { if (o.isMesh) o.matrixAutoUpdate = true; });
       battant.position.set(k.porte.x + (k.porte.gond * k.porte.l) / 2, 0, k.facade - k.vers * 0.07);
-      if (k.vers > 0) battant.rotation.y = 0;
-      const cloche = clochette();
-      cloche.position.set(k.porte.x - k.porte.gond * 0.18, k.porte.h + 0.06, k.facade - k.vers * 0.13);
-      if (k.vers > 0) cloche.rotation.y = Math.PI;
-      scene.add(battant, cloche);
+      const cloche = k.cloche ? clochette() : null;
+      if (cloche) {
+        cloche.position.set(k.porte.x - k.porte.gond * 0.18, k.porte.h + 0.06, k.facade - k.vers * 0.13);
+        if (k.vers > 0) cloche.rotation.y = Math.PI;
+        scene.add(cloche);
+      }
+      scene.add(battant);
       return { id, k, battant, cloche, sens: sens * k.vers, ouverte: false, angle: 0, tinte: 0 };
     });
     this.#boulangerie(gens);
+    this.#horizon(gens);
+    this.ecran = new EcranValeur(COMMERCES.horizon.ecran, partie);
+    scene.add(this.ecran.maille);
+  }
+
+  #horizon(gens) {
+    const modeles = {
+      claire: { tenue: ['chignon', 'veste', 'lunettes'], couleurs: { haut: '#2c4a63', bas: '#23303f', cheveux: '#6d4128', accent: '#c9d6de', peau: '#f0c6a4', chaussures: '#23303f' }, taille: 0.99 },
+      idriss: { tenue: ['court', 'barbe'], couleurs: { haut: '#e2ab3f', bas: '#2e3440', cheveux: '#1c1613', peau: '#b57a52', chaussures: '#f1efe9' }, taille: 1.03 },
+      viktor: { tenue: ['court', 'moustache', 'veste'], couleurs: { haut: '#3a3d42', bas: '#3a3d42', cheveux: '#d3d0ca', accent: '#a63a2e', peau: '#efc3a4', chaussures: '#1c1a1c' }, taille: 1.05 },
+    };
+    this.investisseurs = {};
+    for (const [qui, { attitude, ...place }] of Object.entries(COMMERCES.horizon.gens)) {
+      const p = gens.ajouter(modeles[qui]);
+      Object.assign(p, place, { attitude, repos: attitude, base: place.cap, lieu: 'horizon' });
+      this.investisseurs[qui] = p;
+      this.equipe.push(p);
+    }
+  }
+
+  /** Ils lèvent les yeux quand on s'approche, et Viktor boit son café. */
+  #recevoir(dt, position, yeux, dedans, interlocuteur) {
+    const { claire, viktor } = this.investisseurs;
+    if (dedans && !this.accueilli) {
+      this.accueilli = true;
+      this.#dire(claire, 'Bonjour ! Entre, on ne mord pas.');
+    } else if (!dedans && Math.hypot(position.x - claire.x, position.z - claire.z) > 14) this.accueilli = false;
+    for (const [qui, p] of Object.entries(this.investisseurs)) {
+      const d = Math.hypot(position.x - p.x, position.z - p.z);
+      p.regarde = dedans && d < (qui === 'claire' ? 7 : 4) ? yeux : null;
+    }
+    viktor.attitude = interlocuteur === 'viktor' ? 'parler' : (this.temps + 2) % 11 < 2.6 ? 'boire' : 'debout';
+    // Debout, il se tourne vers celui qui lui parle.
+    const vise = interlocuteur === 'viktor' ? Math.atan2(position.x - viktor.x, position.z - viktor.z) : viktor.base;
+    viktor.cap += (MathUtils.euclideanModulo(vise - viktor.cap + Math.PI, Math.PI * 2) - Math.PI) * Math.min(1, dt * 5);
   }
 
   #boulangerie(gens) {
@@ -92,8 +132,8 @@ export class Commerces3D {
     this.surParole?.(personne, phrase, duree);
   }
 
-  /** ici : commerce où se trouve le joueur, ou null. occupe : le joueur a les mains prises. */
-  avancer(dt, joueur, ici) {
+  /** ici : commerce où se trouve le joueur, ou null. interlocuteur : l'investisseur à qui il parle, ou null. */
+  avancer(dt, joueur, ici, interlocuteur = null) {
     this.temps += dt;
     const { position, yeux } = joueur;
     for (const p of this.portes) {
@@ -103,22 +143,27 @@ export class Commerces3D {
       const ouvre = position.y < 1.5 && Math.hypot(dx, dz) < APPROCHE;
       if (ouvre && !p.ouverte) {
         p.tinte = 1;
-        this.surPorte?.(p.id);
+        this.surPorte?.(p.id, Boolean(p.cloche));
       }
       p.ouverte = ouvre;
       p.angle += ((ouvre ? 1.62 : 0) - p.angle) * Math.min(1, dt * (ouvre ? 8 : 4));
       p.battant.rotation.y = p.sens * p.angle;
       p.tinte = Math.max(0, p.tinte - dt / 1.6);
+      p.battant.visible = Math.hypot(dx, dz) < 60;
+      if (!p.cloche) continue;
       p.cloche.rotation.z = Math.sin(this.temps * 26) * 0.34 * p.tinte ** 2;
-      const vue = Math.hypot(dx, dz) < 60;
-      p.battant.visible = vue;
       p.cloche.visible = this.visibilite.montre(p.id);
     }
     for (const p of this.equipe) {
       p.visible = this.visibilite.montre(p.lieu);
+      // Du trottoir, la nuit, on les voit dans la lumière de leur boutique.
+      p.eclat = ici === p.lieu ? 0 : 0.42 * AMBIANCE.uNuit.value;
       if (p.silence !== undefined && this.temps > p.silence) p.parle = false;
     }
     if (this.martin.personne.visible) this.#tenir(dt, position, yeux, ici === 'boulangerie');
+    const bureaux = this.visibilite.montre('horizon');
+    if (bureaux) this.#recevoir(dt, position, yeux, ici === 'horizon', interlocuteur);
+    this.ecran.avancer(dt, bureaux);
   }
 
   /** Le boulanger suit son client le long du comptoir, le salue et le sert. */

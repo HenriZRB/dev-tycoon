@@ -273,6 +273,12 @@ export class Sons {
     this.#souffle(0, 0.3, { volume: 0.05, frequence: 2400, q: 0.8 });
   }
 
+  /** Quelqu'un prend la parole : deux syllabes douces, sans mots. */
+  _voix() {
+    const f = 190 + Math.random() * 60;
+    [0, 0.09, 0.19].forEach((t, i) => this.#note(f * (1 + i * 0.09), t, 0.1, { volume: 0.045, vers: f * (0.92 + i * 0.12), forme: 'triangle', attaque: 0.015 }));
+  }
+
   /** La petite cloche de la porte. */
   _clochette() {
     for (const [t, f, v] of [[0, 2350, 0.07], [0.09, 2800, 0.06], [0.21, 2350, 0.045], [0.33, 2800, 0.03]]) {

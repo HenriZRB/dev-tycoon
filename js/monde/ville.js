@@ -4,6 +4,7 @@ import { construireHangars } from './hangars.js';
 import { etiquettes } from './objets.js';
 import { APPART as A, HANGARS, RUE } from './plan.js';
 import { construireBoulangerie } from './ville/boulangerie.js';
+import { construireHorizon } from './ville/horizon.js';
 
 /** La rue et ses immeubles. L'axe de la rue est z = 0, trottoirs de 3 m de chaque côté. */
 
@@ -250,7 +251,7 @@ function lampadaire(c, x, z, vers) {
 }
 
 function mobilier(c) {
-  for (const x of [-40, -26, -12, 7.3, 22.6, 38.4]) lampadaire(c, x, -4.5, 1);
+  for (const x of [-40, -28.4, -13.9, 7.3, 22.6, 38.4]) lampadaire(c, x, -4.5, 1);
   for (const x of [-33, -19, -5.5, 11.4, 27.6, 41.6]) lampadaire(c, x, 4.5, -1);
   let g = 5;
   for (const [x, z] of [[-36, 5.4], [-23, 5.4], [-9.5, 5.4], [2.4, 5.4], [-30, -5.4], [-16.5, -5.4], [-8.8, -5.4], [19.7, -5.4], [35.6, -5.4], [42.6, -5.4], [14.2, 5.4], [32, 5.4], [38.4, 5.4]]) {
@@ -296,7 +297,7 @@ function vieDeRue(c) {
   c.cylindre('metalSombre', 4.05, 0, -6.55, 0.05, 0.56, { teinte: '#2b2f34', solide: false, segments: 10 });
   // Arceaux et vélos
   for (let i = 0; i < 4; i += 1) {
-    const x = -14.8 + i * 0.75;
+    const x = -27.4 + i * 0.75;
     for (const s of [-1, 1]) c.cylindre('metal', x, 0, -6.2 + s * 0.35, 0.022, 0.75, { teinte: '#c4c9ce', solide: false, segments: 8 });
     c.cylindre('metal', x, 0.75 - 0.35, -6.2, 0.022, 0.7, { teinte: '#c4c9ce', solide: false, segments: 8, rx: Math.PI / 2 });
     if (i === 1 || i === 3) velo(c, x + 0.2, -6.15, i === 1 ? '#2f7de0' : '#d8573d');
@@ -605,7 +606,8 @@ export function construireVille(c) {
   immeuble(c, { ...nord, x0: -43.6, x1: -30, fond: 11, etages: 5, matiere: 'briques', teinte: '#dcb9a4', graine: 22, boutique: { teinte: '#31404f', store: '#c8553d', nom: 'ÉPICERIE', commerce: 0 } });
   immeuble(c, { ...nord, x0: -29.6, x1: -17, fond: 11, etages: 4, matiere: 'enduit', teinte: '#e3d3ba', graine: 23, boutique: { teinte: '#5a3b2a', store: '#8a5d3a', nom: 'BISTROT', commerce: 3 } });
   c.dans('centre');
-  immeuble(c, { ...nord, x0: -16.6, x1: -6.8, fond: 11, etages: 5, matiere: 'briques', teinte: '#c9a898', graine: 24 });
+  immeuble(c, { ...nord, x0: -16.6, x1: -6.8, fond: 11, etages: 5, matiere: 'briques', teinte: '#c9a898', graine: 24, creux: 7.5 });
+  construireHorizon(c);
   c.dans('lointain', 0);
   lointain(c);
   // À l'ouest, la rue est fermée par un chantier.

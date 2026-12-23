@@ -124,13 +124,14 @@ export const HANGARS = {
 /**
  * Commerces où l'on entre, en repère du monde. facade : plan de la devanture. vers : +1 si elle regarde le sud, -1 le nord.
  * porte : milieu, largeur, hauteur, et côté des gonds sur x. produits : où se trouve ce qu'on peut prendre.
+ * gens : à qui l'on peut parler, et où ils se tiennent.
  */
 export const COMMERCES = {
   boulangerie: {
     nom: 'Boulangerie Martin', x0: 1.72, x1: 8.95, z0: 7.32, z1: 14.1, h: 3.02, facade: 7.05, vers: -1,
     // Largeur vitrée, fournil compris
     large: [-3.95, 8.95],
-    teinte: '#24505a',
+    teinte: '#24505a', cloche: true,
     porte: { x: 5.66, l: 1.02, h: 2.2, gond: -1 },
     accueil: { x: 5.8, z: 12.42, cap: Math.PI },
     produits: [
@@ -138,6 +139,19 @@ export const COMMERCES = {
       { repas: 'eclair', x: 2.78, y: 0.68, z: 11.42 }, { repas: 'tartelette', x: 3.7, y: 0.68, z: 11.42 }, { repas: 'macaron', x: 4.62, y: 0.68, z: 11.42 },
       { repas: 'campagne', x: 7.35, y: 1.24, z: 11.42 }, { repas: 'baguette', x: 8.42, y: 0.86, z: 10.62 },
     ],
+  },
+  horizon: {
+    nom: 'Horizon Capital', x0: -16.35, x1: -7.05, z0: -14.3, z1: -7.27, h: 3.02, facade: -7.0, vers: 1,
+    large: [-16.35, -7.05],
+    teinte: '#16191c',
+    porte: { x: -11.7, l: 1.06, h: 2.3, gond: 1 },
+    ecran: { x: -9.2, y: 1.82, z: -14.24, l: 2.56, h: 1.42 },
+    produits: [],
+    gens: {
+      claire: { x: -13.7, y: 0.02, z: -12.72, cap: 0, attitude: 'table' },
+      idriss: { x: -7.72, y: -0.03, z: -11.3, cap: -D, attitude: 'assis' },
+      viktor: { x: -14.75, y: 0, z: -8.35, cap: 0.35, attitude: 'debout' },
+    },
   },
 };
 

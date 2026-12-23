@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
-import { $, cache, classe, creer, dureeTexte, entier, euros, nombre, texte } from './dom.js';
+import { $, cache, classe, creer, dureeTexte, entier, euros, nombre, texte, typo } from './dom.js';
 import { aideManette, icone, touche } from './icones.js';
 
 /** Affichage par-dessus la 3D : argent, consigne, invite d'action, messages. Que du texte, sans panneau. */
@@ -96,7 +96,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       const ecran = point ? projeter(point, camera) : null;
       cache(elements.parole, !ecran);
       if (!ecran) return;
-      texte(elements.paroleTexte, phrase);
+      texte(elements.paroleTexte, typo(phrase));
       const large = Math.min(150, taille.l * 0.36);
       const x = MathUtils.clamp(ecran.x, large, taille.l - large);
       // Au-dessus, il y a déjà la consigne, les messages et, à gauche, les chiffres.

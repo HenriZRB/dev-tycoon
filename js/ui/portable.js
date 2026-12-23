@@ -359,7 +359,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     zone.append(creer('dl', { classe: 'releve' },
       chiffre('Ton IA gagne', () => `${nombre(partie.revenu())} €/s`),
       chiffre('Puissance', () => `${nombre(partie.puissance())} TF`),
-      chiffre('En contrat', () => `${partie.partReservee()} %`)));
+      chiffre('En contrat', () => `${partie.partReservee()} %`),
+      partie.etat.capital.vu ? chiffre('À toi', () => `${nombre(100 - partie.partInvestie())} %`) : null));
     const [graphique, tracer] = gains.dessiner();
     vivant.push([graphique, null, tracer]);
     zone.append(graphique);
@@ -381,7 +382,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       });
       bloc.append(reste, creer('div', { classe: 'barre' }, barre));
     }
-    zone.append(bloc, creer('h3', { texte: 'Tes machines' }));
+    zone.append(bloc);
+    if (partie.etat.capital.vu) zone.append(...capital());
+    zone.append(creer('h3', { texte: 'Tes machines' }));
 
     const liste = creer('ul', { classe: 'machines' });
     for (const id of hangars()) {
@@ -405,6 +408,26 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     if (!liste.children.length) liste.append(creer('li', { classe: 'vide', texte: 'Aucune machine pour l’instant. Commande un PC dans le Navigateur.' }));
     zone.append(liste);
     corps.replaceChildren(boite);
+  }
+
+  /** À qui appartient l'entreprise, et ce que chacun attend. */
+  function capital() {
+    const { parts } = partie.etat.capital;
+    const titre = creer('h3', { texte: 'Investisseurs' });
+    if (!parts.length) return [titre, creer('p', { classe: 'conseil', texte: `Personne n’a encore investi. Ton entreprise vaut ${euros(partie.valeur())} : passe chez Horizon Capital, l’immeuble d’à côté, pour en parler.` })];
+    const liste = creer('ul', { classe: 'encours investisseurs' });
+    for (const p of parts) {
+      const { nom } = CONFIG.investisseurs.liste[p.qui];
+      const prix = partie.prixRachat(p.qui);
+      const suite = creer('span');
+      const barre = creer('i');
+      suivre(suite, () => (p.objectif ? `Objectif ${nombre(p.objectif.revenu)} €/s, encore ${secondes(p.objectif.reste)}` : `A mis ${euros(p.montant)}`));
+      if (p.objectif) vivant.push([barre, null, () => { barre.style.width = `${(Math.min(1, partie.revenuPlein() / (p.objectif?.revenu ?? 1)) * 100).toFixed(1)}%`; }]);
+      liste.append(creer('li', {}, creer('b', { texte: nom }), creer('span', { texte: `${nombre(p.part)} % de tes gains` }), suite,
+        bouton('Racheter', prix, () => { if (partie.racheter(p.qui)) ouvrir('ia'); }, { 'data-racheter': p.qui }),
+        p.objectif ? creer('div', { classe: 'barre' }, barre) : null));
+    }
+    return [titre, liste];
   }
 
   /* Déménager : les lieux qu'on a, ceux qu'on peut acheter */
@@ -477,7 +500,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     else if (bouge && nom !== 'accueil') corps.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: ELAN });
   }
 
-  for (const [signal, ecran] of [['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia']]) {
+  for (const [signal, ecran] of [['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia'], ['objectif-atteint', 'ia'], ['objectif-manque', 'ia']]) {
     partie.sur(signal, () => {
       if (racine.hidden || appli !== ecran) return;
       change = Date.now();

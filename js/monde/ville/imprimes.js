@@ -220,7 +220,39 @@ function boulangerie(e) {
   });
 }
 
+/** Enseigne et tableaux d'Horizon Capital : des collines et une mer, en aplats. */
+function horizon(e) {
+  e.texte('horizon', 'HORIZON CAPITAL', { px: 118, espace: 20, couleur: '#f3cf92' });
+  const vague = (x, l, h, y, a, f, teinte) => {
+    x.fillStyle = teinte;
+    x.beginPath();
+    x.moveTo(0, h);
+    for (let i = 0; i <= l; i += 6) x.lineTo(i, y + Math.sin((i / l) * f + y) * a);
+    x.lineTo(l, h);
+    x.fill();
+  };
+  e.dessin('toile-collines', 440, 440, (x, l, h) => {
+    x.fillStyle = '#f1e2c4';
+    x.fillRect(0, 0, l, h);
+    x.fillStyle = '#d9703f';
+    x.beginPath();
+    x.arc(l * 0.66, h * 0.34, 62, 0, 7);
+    x.fill();
+    [[0.5, 26, 5, '#c9a45c'], [0.6, 30, 7, '#8a9a5f'], [0.72, 24, 6, '#4f7360'], [0.86, 18, 8, '#26423c']].forEach(([y, a, f, t]) => vague(x, l, h, h * y, a, f, t));
+  });
+  e.dessin('toile-mer', 440, 440, (x, l, h) => {
+    x.fillStyle = '#e8d3b4';
+    x.fillRect(0, 0, l, h);
+    x.fillStyle = '#f6efe0';
+    x.beginPath();
+    x.arc(l * 0.34, h * 0.4, 54, 0, 7);
+    x.fill();
+    [[0.54, 5, 9, '#7ea6a8'], [0.63, 7, 11, '#4c8088'], [0.75, 9, 8, '#2f5f6b'], [0.88, 10, 10, '#1f3f4b']].forEach(([y, a, f, t]) => vague(x, l, h, h * y, a, f, t));
+  });
+}
+
 export function preparerImprimes() {
   planche = new Etiquettes(2048);
   boulangerie(planche);
+  horizon(planche);
 }
