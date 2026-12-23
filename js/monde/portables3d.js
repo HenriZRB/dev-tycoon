@@ -150,10 +150,15 @@ export class Portables3D {
     this.vues.delete(cle);
   }
 
+  /** Ce qui n'est plus par terre disparaît tout de suite : la pièce passe du sol à la main. */
+  #ramasser() {
+    const poses = new Set([...this.partie.etat.colis.map((c) => `c${c.id}`), ...this.partie.etat.pieces.map((p) => `p${p.id}`)]);
+    for (const cle of [...this.vues.keys()]) if (!poses.has(cle)) this.#retirer(cle);
+  }
+
   /** Point à viser et taille d'un objet posé. */
   cibles() {
-    const vivants = new Set([...this.partie.etat.colis.map((c) => `c${c.id}`), ...this.partie.etat.pieces.map((p) => `p${p.id}`)]);
-    for (const cle of [...this.vues.keys()]) if (!vivants.has(cle)) this.#retirer(cle);
+    this.#ramasser();
     return [...this.vues.values()].map(({ groupe, chose, estColis, base }) => {
       const h = estColis ? tailleColis(chose.articles)[1] / 2 : { boitier: 0.24, tour: 1.2, palette: 0.25 }[chose.type] ?? 0;
       const rayon = { tour: 0.7, palette: 0.45 }[chose.type] ?? (estColis || chose.type === 'boitier' ? 0.3 : 0.2);
@@ -162,6 +167,7 @@ export class Portables3D {
   }
 
   #rafraichirMain() {
+    this.#ramasser();
     this.main.clear();
     this.geste = null;
     const { main } = this.partie.etat;

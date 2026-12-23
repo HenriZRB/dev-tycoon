@@ -56,7 +56,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   let rayon = 'pc';
   let categorieTour = 'packsTour';
   let quantite = 4;
-  let destination = null;
+  // Où livrer, pour chaque site. Rien de choisi : là où l'on se trouve.
+  let destination = {};
   let vivant = [];
   let fond = '';
   let taches = '';
@@ -162,7 +163,13 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     const boite = page('boutique', creer('span'));
     const contenu = boite.firstElementChild;
     if (rayon === 'pc') {
-      contenu.append(onglets(CATEGORIES, categorie, (id) => { categorie = id; }), categorie === 'packs' ? packs() : produits(categorie));
+      contenu.append(onglets(CATEGORIES, categorie, (id) => { categorie = id; }));
+      const possibles = ['appart', ...hangars()];
+      if (possibles.length > 1) contenu.append(livrer(possibles));
+      else destination.pc = 'appart';
+      const vers = destination.pc;
+      if (vers !== 'appart' && categorie === 'packs') contenu.append(creer('p', { classe: 'conseil', texte: 'Un PC se monte dans l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
+      contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
     } else if (!hangars().length) {
       contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
         creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Déménager ».` })));
@@ -176,33 +183,39 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     texte($('portable-adresse'), `${SITES[rayon][1]}${actif ? `/${enAdresse(actif.textContent)}` : ''}`);
   }
 
+  /** Choix de l'adresse de livraison. Sans rien toucher, le colis arrive là où l'on se trouve. */
+  function livrer(possibles) {
+    const ici = lieu();
+    if (!possibles.includes(destination[rayon])) destination[rayon] = possibles.includes(ici) ? ici : possibles.at(-1);
+    const vers = destination[rayon];
+    const choix = creer('div', { classe: 'livrer' });
+    if (possibles.length > 1) {
+      choix.append(creer('span', { texte: 'Livrer à' }));
+      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === vers ? 'actif' : '', 'data-livrer': id, clic: () => { destination[rayon] = id; ouvrir('navigateur'); }, texte: id === ici ? `${CONFIG.lieux[id].nom} (ici)` : CONFIG.lieux[id].nom }));
+    } else {
+      choix.append(creer('span', { texte: `Livré ${vers === ici ? 'ici' : 'à'} : ${CONFIG.lieux[vers].nom}` }));
+    }
+    return choix;
+  }
+
   /** Tours, palettes et cartes, livrées dans un hangar. */
   function dataCenter(contenu) {
-    const possibles = hangars();
-    const ici = lieu();
-    if (ici !== 'appart') destination = ici;
-    else if (!possibles.includes(destination)) destination = possibles.at(-1);
     contenu.append(onglets(CATEGORIES_TOUR, categorieTour, (id) => { categorieTour = id; }));
-    const choix = creer('div', { classe: 'livrer' });
-    if (possibles.length > 1 && ici === 'appart') {
-      choix.append(creer('span', { texte: 'Livrer à' }));
-      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === destination ? 'actif' : '', clic: () => { destination = id; ouvrir('navigateur'); }, texte: CONFIG.lieux[id].nom }));
-    } else {
-      choix.append(creer('span', { texte: `Livré ici : ${CONFIG.lieux[destination].nom}` }));
-    }
+    const choix = livrer(hangars());
+    const vers = destination.tour;
     const parLot = categorieTour === 'palette' || categorieTour === 'carteGraphique';
     if (parLot) {
       choix.append(creer('span', { classe: 'espace', texte: 'Quantité' }));
       for (const n of CONFIG.quantites) choix.append(creer('button', { type: 'button', classe: n === quantite ? 'actif' : '', 'data-quantite': n, clic: () => { quantite = n; ouvrir('navigateur'); }, texte: `×${n}` }));
     }
     contenu.append(choix);
-    if (categorieTour === 'packsTour') contenu.append(toursCompletes());
-    else contenu.append(produits(categorieTour, { vers: destination, qte: parLot ? quantite : 1, pro: true }));
+    if (categorieTour === 'packsTour') contenu.append(toursCompletes(vers));
+    else contenu.append(produits(categorieTour, { vers, qte: parLot ? quantite : 1, pro: true }));
   }
 
-  function toursCompletes() {
+  function toursCompletes(vers) {
     const liste = creer('ul', { classe: 'packs' });
-    const libres = partie.etat.lieux[destination].emplacements.some((e) => e.ouvert && !e.machine);
+    const libres = partie.etat.lieux[vers].emplacements.some((e) => e.ouvert && !e.machine);
     for (const pack of CONFIG.packsTour) {
       const prix = partie.prixTour(pack);
       const tf = CONFIG.palettesParTour * CONFIG.pieces.palette.modeles[pack.palette].gpu * CONFIG.pieces.carteGraphique.modeles[pack.carte].tf * CONFIG.pieces.palette.modeles[pack.palette].bonus;
@@ -212,16 +225,16 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         vignette(`packtour-${pack.id}`, ''),
         creer('div', { classe: 'pack-texte' }, creer('h3', { texte: pack.nom }), creer('p', { texte: `${nombre(tf)} TF. ${pack.texte}` }), creer('p', { classe: 'contenu', texte: contenu })),
         creer('div', { classe: 'pack-achats' },
-          bouton('En pièces', prix, () => { if (partie.commanderTour(destination, pack)) surFermer(); }, { classe: 'achat plein', 'data-tour': pack.id }),
+          bouton('En pièces', prix, () => { if (partie.commanderTour(vers, pack)) surFermer(); }, { classe: 'achat plein', 'data-tour': pack.id }),
           libres
-            ? bouton('Installée', Math.round(prix * (1 + CONFIG.installation)), () => { if (partie.installerTour(destination, pack)) surFermer(); }, { 'data-installer': pack.id })
+            ? bouton('Installée', Math.round(prix * (1 + CONFIG.installation)), () => { if (partie.installerTour(vers, pack)) surFermer(); }, { 'data-installer': pack.id })
             : creer('p', { classe: 'contenu', texte: 'Installation : aucun emplacement libre' })),
       ));
     }
     return liste;
   }
 
-  function packs() {
+  function packs(vers) {
     const liste = creer('ul', { classe: 'packs' });
     for (const pack of CONFIG.packs) {
       const prix = partie.prixPack(pack);
@@ -232,14 +245,14 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         vignette(`pack-${pack.id}`, ''),
         creer('div', { classe: 'pack-texte' }, creer('h3', { texte: pack.nom }), creer('p', { texte: pack.texte }), creer('p', { classe: 'contenu', texte: contenu })),
         creer('div', { classe: 'pack-achats' },
-          bouton('En pièces', prix, () => { if (partie.commanderPack('appart', pack, false)) surFermer(); }, { classe: 'achat plein', 'data-pack': pack.id }),
-          bouton('Déjà monté', monte, () => { if (partie.commanderPack('appart', pack, true)) surFermer(); })),
+          bouton('En pièces', prix, () => { if (partie.commanderPack(vers, pack, false)) surFermer(); }, { classe: 'achat plein', 'data-pack': pack.id }),
+          bouton('Déjà monté', monte, () => { if (partie.commanderPack(vers, pack, true)) surFermer(); })),
       ));
     }
     return liste;
   }
 
-  function produits(type, { vers = 'appart', qte = 1, pro = false } = {}) {
+  function produits(type, { vers, qte = 1, pro = false }) {
     const liste = creer('ul', { classe: 'produits' });
     CONFIG.pieces[type].modeles.forEach((m, niveau) => {
       if (m.pro && !pro) return;
@@ -456,6 +469,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       rayon = lieu() === 'appart' ? 'pc' : 'tour';
       precedente = null;
       appli = 'accueil';
+      destination = {};
       rendreFond(true);
       ouvrir(nom);
       racine.hidden = false;

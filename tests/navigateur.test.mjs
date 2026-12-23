@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
-import { OBJETS } from '../js/monde/plan.js';
+import { HANGARS, OBJETS } from '../js/monde/plan.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const RACINE = fileURLToPath(new URL('..', import.meta.url));
@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, frigo, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, portables, frigo, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -461,6 +461,51 @@ test('déménager au petit hangar et y monter une tour', async () => {
   await j.page.waitForTimeout(400);
   await j.avancer(0.2);
   assert.equal(await j.lire(() => jeu.lieu), 'appart');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('commandé dans un hangar, livré dans ce hangar ; ce qu’on prend quitte le sol', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 90000 });
+  etat.stats.contrats = 1;
+  etat.lieux.petitHangar.achete = true;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const { ordi } = OBJETS.petitHangar;
+  etat.joueur = { x: ordi.x + 0.9, y: 0, z: ordi.z + 0.9, cap: 0, tangage: 0 };
+  const j = await ouvrir({ sauvegarde: etat });
+  const colis = () => j.lire(() => jeu.partie.etat.colis.map(({ x, z, articles }) => ({ x, z, articles })));
+  const auSol = () => j.lire(() => jeu.portables.vues.size);
+  await j.viser({ x: ordi.x, y: 1.2, z: ordi.z });
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.page.click('.appli-navigateur');
+  await j.page.click('#portable-onglets button:first-child');
+  await j.page.click('.rayons button:nth-child(2)');
+  assert.match(await j.lire(() => document.querySelector('.livrer .actif').textContent), /^Petit hangar/, 'on livre là où l’on est');
+  await j.page.click('.produits .achat');
+  await j.avancer(CONFIG.livraison.delai + 1);
+  const [arrive] = await colis();
+  const h = HANGARS.petitHangar;
+  assert.ok(arrive.x > h.x0 && arrive.x < h.x1 && arrive.z > h.z0 && arrive.z < h.z1, `colis dans le hangar, pas à l’appartement (${JSON.stringify(arrive)})`);
+
+  await j.aller(arrive.x, arrive.z, 1.2);
+  assert.equal((await j.viser({ x: arrive.x, y: 0.1, z: arrive.z })).texte, 'Prendre le colis');
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(0.1);
+  assert.equal(await auSol(), 0, 'le colis en main n’est plus par terre');
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(0.6);
+  assert.equal(await auSol(), 1, 'la pièce sort du colis');
+  const piece = await j.lire(() => jeu.partie.etat.pieces[0]);
+  await j.viser({ x: piece.x, y: piece.y + 0.3, z: piece.z });
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(0.1);
+  assert.equal(await j.lire(() => jeu.partie.main?.type), 'carteGraphique');
+  assert.equal(await auSol(), 0, 'la pièce en main n’est plus par terre');
+  await j.page.keyboard.press('KeyG');
+  await j.avancer(0.1);
+  assert.equal(await auSol(), 1, 'reposée, elle revient au sol');
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });

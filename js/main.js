@@ -536,8 +536,10 @@ partie.sur('refus', ({ raison }) => {
   hud.message(raison, 'refus');
   sons.jouer('refus');
 });
-partie.sur('commande', () => {
-  hud.message('Commande passée, le livreur est en route.');
+/** « au petit hangar », « au data center », « à ta porte ». */
+const adresse = (l) => (l === 'appart' ? 'à la porte de l’appartement' : `au ${CONFIG.lieux[l].nom.toLowerCase()}`);
+partie.sur('commande', ({ lieu: l }) => {
+  hud.message(`Commande passée. Le livreur arrive ${adresse(l)}.`);
   sons.jouer('argent');
 });
 partie.sur('livraison', ({ lieu: l, articles }) => {
@@ -545,7 +547,7 @@ partie.sur('livraison', ({ lieu: l, articles }) => {
   const n = partie.etat.colis.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < 1.4).length;
   partie.poserColis(articles, { x: p.x + (n % 2) * p.dx, y: p.y + Math.floor(n / 2) * 0.5, z: p.z + (n % 2) * p.dz, cap: (p.cap ?? 0) - 0.15 + n * 0.2 });
   sons.jouer('sonnette');
-  hud.message(l === 'appart' ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé : ${CONFIG.lieux[l].nom.toLowerCase()}.`, 'bonne');
+  hud.message(l === 'appart' && dedans() ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé ${adresse(l)}.`, 'bonne');
 });
 partie.sur('allumage', ({ lieu: l, rang }) => {
   sons.jouer('allumer');

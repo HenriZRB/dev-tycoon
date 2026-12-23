@@ -106,9 +106,9 @@ export const CONFIG = {
     palette: {
       nom: 'Palette',
       modeles: [
-        { nom: 'Palette 4 GPU', prix: 3900, gpu: 4, bonus: 1, watts: 300 },
-        { nom: 'Palette 6 GPU', prix: 9900, gpu: 6, bonus: 1.15, watts: 500 },
-        { nom: 'Palette 8 GPU', prix: 24900, gpu: 8, bonus: 1.3, watts: 800 },
+        { nom: 'Palette 4 GPU', prix: 2490, gpu: 4, bonus: 1, watts: 300 },
+        { nom: 'Palette 6 GPU', prix: 5990, gpu: 6, bonus: 1.15, watts: 500 },
+        { nom: 'Palette 8 GPU', prix: 14900, gpu: 8, bonus: 1.3, watts: 800 },
       ],
     },
   },
