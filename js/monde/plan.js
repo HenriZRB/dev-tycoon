@@ -121,6 +121,33 @@ export const HANGARS = {
   }),
 };
 
+/**
+ * Commerces où l'on entre, en repère du monde. facade : plan de la devanture. vers : +1 si elle regarde le sud, -1 le nord.
+ * porte : milieu, largeur, hauteur, et côté des gonds sur x. produits : où se trouve ce qu'on peut prendre.
+ */
+export const COMMERCES = {
+  boulangerie: {
+    nom: 'Boulangerie Martin', x0: 1.72, x1: 8.95, z0: 7.32, z1: 14.1, h: 3.02, facade: 7.05, vers: -1,
+    // Largeur vitrée, fournil compris
+    large: [-3.95, 8.95],
+    teinte: '#24505a',
+    porte: { x: 5.66, l: 1.02, h: 2.2, gond: -1 },
+    accueil: { x: 5.8, z: 12.42, cap: Math.PI },
+    produits: [
+      { repas: 'croissant', x: 2.78, y: 1.02, z: 11.42 }, { repas: 'painChocolat', x: 3.7, y: 1.02, z: 11.42 }, { repas: 'cookie', x: 4.62, y: 1.02, z: 11.42 },
+      { repas: 'eclair', x: 2.78, y: 0.68, z: 11.42 }, { repas: 'tartelette', x: 3.7, y: 0.68, z: 11.42 }, { repas: 'macaron', x: 4.62, y: 0.68, z: 11.42 },
+      { repas: 'campagne', x: 7.35, y: 1.24, z: 11.42 }, { repas: 'baguette', x: 8.42, y: 0.86, z: 10.62 },
+    ],
+  },
+};
+
+/** Dans quel commerce se trouve ce point ? null dehors. */
+export function commerceDe({ x, y, z }) {
+  if (y > 2) return null;
+  for (const [id, k] of Object.entries(COMMERCES)) if (x > k.x0 && x < k.x1 && z > Math.min(k.z0, k.facade) && z < Math.max(k.z1, k.facade)) return id;
+  return null;
+}
+
 /** Emplacements de machines de chaque lieu. cap : rotation autour de y, 0 = face au sud. */
 export const EMPLACEMENTS = {
   appart: [-0.28, 0.57, 1.42, 2.27].map((x) => ({ x, y: ETABLI.y, z: -13.0, cap: 0 })),

@@ -5,6 +5,7 @@ import { CONFIG } from '../js/config.js';
 import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
 import { allure, nouveauPC, pieceManquante, puissance, temperature, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
+import { Pitch } from '../js/logique/pitch.js';
 import { caser } from '../js/jeu/placement.js';
 import { charger, enregistrer } from '../js/sauvegarde.js';
 
@@ -492,4 +493,153 @@ test('la déco se cale à la place libre la plus proche, sans jamais rien touche
     assert.ok(u >= a - 1e-3 && u <= 10 - a + 1e-3 && v >= b - 1e-3 && v <= 10 - b + 1e-3);
     for (const o of obstacles) assert.ok(u + a <= o[0] + 1e-3 || u - a >= o[1] - 1e-3 || v + b <= o[2] + 1e-3 || v - b >= o[3] - 1e-3);
   }
+});
+
+test('un repas fait monter les gains un moment, sans tricher possible', () => {
+  const p = nouvelle(5000);
+  monterPack(p, 'debutant', 0);
+  p.allumer('appart', 0);
+  tenir(p, null);
+  const plein = p.revenuPlein();
+  assert.equal(p.acheterRepas('caviar'), false, 'ça ne se vend pas ici');
+  assert.equal(p.acheterRepas('croissant'), true);
+  assert.equal(p.etat.argent, 5000 - CONFIG.repas.croissant.prix);
+  assert.deepEqual(p.main, { repas: 'croissant' });
+  assert.equal(p.acheterRepas('baguette'), false, 'les mains sont prises');
+  assert.equal(p.verifier('appart', 0).ok, false, 'un croissant ne se monte pas dans un PC');
+  assert.equal(p.valeurReprise(), 0);
+  assert.equal(p.manger(), true);
+  assert.equal(p.main, null);
+  assert.equal(p.manger(), false, 'il n’y a plus rien à manger');
+  assert.ok(Math.abs(p.revenu() / plein - 1.05) < 1e-9);
+  assert.equal(p.revenuPlein(), plein, 'les annonces des clients ne changent pas');
+  p.avancer(CONFIG.repas.croissant.duree + 0.5);
+  assert.equal(p.etat.regal, null);
+  assert.equal(p.revenu(), plein);
+
+  // Gain × durée ne dépend pas de l'ordre, et ne dépasse jamais la somme des repas.
+  const manger = (noms) => {
+    p.etat.regal = null;
+    for (const nom of noms) {
+      tenir(p, { repas: nom });
+      p.manger();
+    }
+    return p.etat.regal;
+  };
+  const vaut = (r) => r.gain * r.reste;
+  const [a, b] = [manger(['baguette', 'tartelette']), manger(['tartelette', 'baguette'])];
+  assert.ok(Math.abs(vaut(a) - vaut(b)) < 1e-9);
+  assert.equal(a.gain, CONFIG.repas.tartelette.gain, 'le meilleur bonus gagne');
+  assert.ok(Math.abs(vaut(a) - ['baguette', 'tartelette'].reduce((s, n) => s + CONFIG.repas[n].gain * CONFIG.repas[n].duree, 0)) < 1e-9);
+  assert.equal(manger(Array(40).fill('tartelette')).reste, CONFIG.regalMax);
+});
+
+test('le repas en main, posé ou en cours se retrouve dans la sauvegarde', () => {
+  const p = nouvelle();
+  p.acheterRepas('eclair');
+  p.etat.regal = { nom: 'cookie', gain: 0.06, reste: 42 };
+  p.poserColis([{ repas: 'baguette' }], { x: 1, y: 0, z: 9, cap: 0, nu: true });
+  const relire = (etat) => restaurerEtat(JSON.parse(JSON.stringify(etat)));
+  const relue = relire(p.etat);
+  assert.deepEqual(relue.main, { repas: 'eclair' });
+  assert.deepEqual(relue.regal, p.etat.regal);
+  assert.deepEqual(relue.colis, p.etat.colis);
+  p.viderMain();
+  assert.equal(p.prendreColis(p.etat.colis[0].id), true);
+  assert.deepEqual(p.main, { repas: 'baguette' }, 'elle se reprend telle quelle');
+  // Une sauvegarde d'avant la boulangerie, ou un effet farfelu, ne bloque rien.
+  const brut = JSON.parse(JSON.stringify(nouvelle().etat));
+  delete brut.regal;
+  assert.equal(restaurerEtat(brut).regal, null);
+  assert.equal(restaurerEtat({ ...brut, regal: { nom: 'cookie', gain: 50, reste: 9e9 } }).regal, null);
+});
+
+test('un pain posé par terre ne prive pas du coup de pouce', () => {
+  const p = nouvelle(0);
+  p.poserColis([{ repas: 'baguette' }], { x: 1, y: 0, z: 9, cap: 0, nu: true });
+  assert.ok(p.manqueAuRedemarrage() > 0);
+});
+
+/** Une partie qui gagne au moins tant d'euros par seconde. */
+function enMarche(revenu, argent = 0) {
+  const p = nouvelle(1e9);
+  monterPack(p, 'monstre', 0);
+  p.etat.lieux.appart.electricite = 2;
+  p.allumer('appart', 0);
+  p.avancer(1);
+  p.etat.argent = argent;
+  p.etat.capital.sommet = Math.max(revenu, p.revenuPlein());
+  return p;
+}
+
+/** Mène l'entretien : points voulus à chaque question, puis 'plus' pour négocier. */
+function mener(p, qui, points, negocier = false) {
+  const pitch = new Pitch(p, qui, alea(3));
+  for (const n of points) pitch.choix.find((c) => c.points === n).agir();
+  if (negocier) pitch.choix.find((c) => /plus/.test(c.texte)).agir();
+  return pitch;
+}
+
+test('un investisseur paie mieux les bonnes réponses, et prend sa part des gains', () => {
+  const p = enMarche(20);
+  const { liste, rachat } = CONFIG.investisseurs;
+  const montant = (points, negocier) => Number(mener(p, 'claire', points, negocier).choix[0].detail.replace(/\D/g, ''));
+  const [mal, moyen, bien, mieux] = [montant([-1, -1, -1]), montant([0, 0, 0]), montant([1, 1, 1]), montant([1, 1, 1], true)];
+  assert.ok(mal <= moyen && moyen < bien && bien < mieux, `${mal}, ${moyen}, ${bien}, ${mieux}`);
+  assert.equal(montant([0, 0, 0], true), moyen, 'sans confiance, pas de rallonge');
+  assert.equal(mener(p, 'claire', [1, 1, 1], true).choix.length, 2, 'on ne négocie qu’une fois');
+
+  const plein = p.revenuPlein();
+  const pitch = mener(p, 'claire', [1, 1, 1], true);
+  pitch.choix[0].agir();
+  assert.equal(p.etat.argent, mieux);
+  assert.match(pitch.phrase, /Double tes gains en 10 minutes/);
+  assert.ok(Math.abs(p.revenu() / plein - (1 - liste.claire.part / 100)) < 1e-9);
+  assert.equal(p.revenuPlein(), plein, 'les contrats ne sont pas touchés');
+  assert.equal(p.investir('claire', 1), false, 'une seule part par investisseur');
+
+  // Racheter coûte plus que tout ce qu'on a pu toucher, et ne dépend pas des machines qu'on éteint.
+  const prix = p.prixRachat('claire');
+  assert.ok(prix > mieux && rachat > 1);
+  p.eteindre('appart', 0);
+  assert.equal(p.prixRachat('claire'), prix);
+  const suivi = new Pitch(p, 'claire');
+  assert.match(suivi.choix[0].texte, /Racheter/);
+  suivi.choix[0].agir();
+  assert.ok(p.partDe('claire'), 'pas assez d’argent');
+  p.etat.argent = prix;
+  suivi.choix[0].agir();
+  assert.equal(p.partInvestie(), 0);
+  assert.equal(p.etat.argent, 0);
+  assert.match(new Pitch(p, 'claire').phrase, /Repasse/, 'il faut attendre un peu avant de revendre');
+});
+
+test('l’objectif atteint à temps rend la moitié de la part, le rater ne coûte rien', () => {
+  for (const reussi of [true, false]) {
+    const p = enMarche(5);
+    const signaux = [];
+    for (const s of ['objectif-atteint', 'objectif-manque']) p.sur(s, () => signaux.push(s));
+    p.investir('claire', 100);
+    const part = p.partDe('claire');
+    if (reussi) part.objectif.revenu = p.revenuPlein() * 0.9;
+    p.avancer(reussi ? 1 : CONFIG.investisseurs.liste.claire.objectif.minutes * 60 + 1);
+    assert.deepEqual(signaux, [reussi ? 'objectif-atteint' : 'objectif-manque']);
+    assert.equal(p.partDe('claire').part, reussi ? 5 : 10);
+    assert.equal(p.partDe('claire').objectif, null);
+  }
+});
+
+test('chaque investisseur a son seuil, et le capital se retrouve dans la sauvegarde', () => {
+  const p = enMarche(30);
+  assert.match(new Pitch(p, 'viktor').phrase, /Reviens quand ton IA gagnera 600 €/);
+  assert.equal(p.investir('viktor', 1), false);
+  p.investir('claire', 500);
+  p.refuserInvestisseur('idriss');
+  const relue = restaurerEtat(JSON.parse(JSON.stringify(p.etat)));
+  assert.deepEqual(relue.capital, p.etat.capital);
+  const brut = JSON.parse(JSON.stringify(p.etat));
+  delete brut.capital;
+  assert.deepEqual(restaurerEtat(brut).capital, { parts: [], sommet: 0, attentes: {}, vu: false }, 'une ancienne partie reste valable');
+  const total = Object.values(CONFIG.investisseurs.liste).reduce((s, i) => s + i.part, 0);
+  assert.ok(total < 50, 'on garde toujours la majorité');
 });

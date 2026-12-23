@@ -24,6 +24,9 @@ Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
 
 « Voir » penche la caméra sur un PC de l'appartement : toucher une pièce la retire et la met en main, glisser fait le tour du PC.
 
+En face de l'appartement, la boulangerie Martin est ouverte : la porte s'ouvre toute seule, on touche ce qu'on veut acheter,
+et « Manger » fait monter les gains de l'IA un moment. Dans la rue, des passants vont et viennent.
+
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi

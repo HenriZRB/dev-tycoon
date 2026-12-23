@@ -3,6 +3,7 @@ import { FENETRE_APPART } from './appartement.js';
 import { construireHangars } from './hangars.js';
 import { etiquettes } from './objets.js';
 import { APPART as A, HANGARS, RUE } from './plan.js';
+import { construireBoulangerie } from './ville/boulangerie.js';
 
 /** La rue et ses immeubles. L'axe de la rue est z = 0, trottoirs de 3 m de chaque côté. */
 
@@ -75,12 +76,17 @@ function vitrine(c, x0, x1, z, vers, { teinte, store, nom, commerce = 0 }) {
 }
 
 /** Immeuble d'habitation. */
-function immeuble(c, { x0, x1, fond, z, vers, etages, matiere, teinte, graine, boutique, etage = 3.0, balcons = 0.3, cadre }) {
+function immeuble(c, { x0, x1, fond, z, vers, etages, matiere, teinte, graine, boutique, etage = 3.0, balcons = 0.3, cadre, creux = 0 }) {
   const r = hasard(graine);
   const l = x1 - x0;
   const h = 3.2 + etages * etage;
   const cz = z - vers * fond / 2;
-  c.boite(matiere, (x0 + x1) / 2, 0, cz, l, h, fond, { teinte });
+  if (creux) {
+    // Rez-de-chaussée où l'on entre : les étages au-dessus, deux murs de côté, et le reste derrière.
+    c.boite(matiere, (x0 + x1) / 2, 3.1, cz, l, h - 3.1, fond, { teinte });
+    for (const [x, s] of [[x0, 1], [x1, -1]]) c.boite(matiere, x + s * 0.1, 0, z - vers * (creux / 2), 0.2, 3.1, creux, { teinte });
+    c.boite(matiere, (x0 + x1) / 2, 0, z - vers * (creux + fond) / 2, l, 3.1, fond - creux, { teinte });
+  } else c.boite(matiere, (x0 + x1) / 2, 0, cz, l, h, fond, { teinte });
   c.boite('beton', (x0 + x1) / 2, h, cz, l + 0.24, 0.32, fond + 0.24, { teinte: '#d8d1c6', solide: false });
   c.boite('beton', (x0 + x1) / 2, 3.05, z + vers * 0.06, l + 0.06, 0.18, 0.2, { teinte: '#d8d1c6', solide: false });
   const n = Math.max(2, Math.floor(l / 2.7));
@@ -93,7 +99,7 @@ function immeuble(c, { x0, x1, fond, z, vers, etages, matiere, teinte, graine, b
     }
   }
   if (boutique) vitrine(c, x0 + 0.4, x1 - 0.4, z, vers, boutique);
-  else {
+  else if (!creux) {
     for (let i = 0; i < n; i += 1) fenetreFacade(c, x0 + pas * (i + 0.5), 0.95, z, 1.15, 1.6, vers, r() < 0.4 ? LUEURS[0] : '#05060a', cadre);
   }
   // Toiture : cheminées, climatisations, antenne
@@ -252,7 +258,7 @@ function mobilier(c) {
     g += 37;
   }
   const autos = ['#d8d9d6', '#b23a2c', '#28527a', '#2b2d31', '#e0b040', '#5f7f6b', '#8a8f96'];
-  [-33.1, -27.7, -16.9, -11.5, -0.7, 4.7].forEach((x, i) => voiture(c, x, 2.85, i % 2 ? Math.PI : 0, autos[i % autos.length]));
+  [-33.1, -27.7, -16.9, -11.5, -0.7].forEach((x, i) => voiture(c, x, 2.85, i % 2 ? Math.PI : 0, autos[i % autos.length]));
   // Bancs et corbeilles
   for (const x of [-14, -2.5, 35]) {
     for (let i = 0; i < 4; i += 1) c.boite('bois', x, 0.42, 6.05 + i * 0.12, 1.7, 0.035, 0.1, { teinte: '#a8713f', solide: false });
@@ -593,7 +599,8 @@ export function construireVille(c) {
   immeuble(c, { ...sud, x0: -30.6, x1: -17.4, fond: 12, etages: 5, matiere: 'briques', teinte: '#e8cbb8', graine: 13, boutique: { teinte: '#2b4a63', store: '#2f6d8f', nom: 'LIBRAIRIE', commerce: 1 } });
   c.dans('centre');
   immeuble(c, { ...sud, x0: -17, x1: -4.6, fond: 12, etages: 3, matiere: 'enduit', teinte: '#c9d2c4', graine: 14, boutique: { teinte: '#3c5a45', store: '#4f8a5b', nom: 'FLEURS', commerce: 2 }, balcons: 0.5 });
-  immeuble(c, { ...sud, x0: -4.2, x1: 9.2, fond: 12, etages: 4, matiere: 'briques', teinte: '#f0d2bd', graine: 15, boutique: { teinte: '#3a2f4a', store: '#e8b04a', nom: 'BOULANGERIE', commerce: 0 }, balcons: 0.4 });
+  immeuble(c, { ...sud, x0: -4.2, x1: 9.2, fond: 12, etages: 4, matiere: 'briques', teinte: '#f0d2bd', graine: 15, creux: 7.2, balcons: 0.4 });
+  construireBoulangerie(c);
   c.dans('ouest');
   immeuble(c, { ...nord, x0: -43.6, x1: -30, fond: 11, etages: 5, matiere: 'briques', teinte: '#dcb9a4', graine: 22, boutique: { teinte: '#31404f', store: '#c8553d', nom: 'ÉPICERIE', commerce: 0 } });
   immeuble(c, { ...nord, x0: -29.6, x1: -17, fond: 11, etages: 4, matiere: 'enduit', teinte: '#e3d3ba', graine: 23, boutique: { teinte: '#5a3b2a', store: '#8a5d3a', nom: 'BISTROT', commerce: 3 } });

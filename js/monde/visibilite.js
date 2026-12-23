@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from '../lib/three.js';
-import { APPART, HANGARS, PORTE } from './plan.js';
+import { APPART, COMMERCES, HANGARS, PORTE } from './plan.js';
 
 /**
  * Depuis un lieu fermé, on ne voit dehors que par ses ouvertures (et l'inverse).
@@ -20,6 +20,12 @@ const OUVERTURES = Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => {
   return [id, liste];
 }));
 
+/** Devantures des commerces : on voit dedans depuis la rue, et la rue de dedans. */
+const DEVANTURES = Object.entries(COMMERCES).map(([id, k]) => [id, k, boite(k.large[0], 0, k.facade - 0.3, k.large[1], k.h, k.facade + 0.3)]);
+/** De plus loin, les vitrines ne montrent plus rien ; les petites choses qu'on y vend, encore avant. */
+const PORTEE_VITRINE = 42;
+const PORTEE_DETAILS = 21;
+
 export class Visibilite {
   constructor(zones, decorAppart) {
     this.zones = zones;
@@ -27,6 +33,7 @@ export class Visibilite {
     this.champ = new Frustum();
     this.matrice = new Matrix4();
     this.etat = new Map();
+    this.details = Object.fromEntries(DEVANTURES.map(([id]) => [id, (zones[id] ?? []).filter((m) => m.name.endsWith('/gourmand'))]));
   }
 
   #montrer(nom, oui) {
@@ -35,7 +42,12 @@ export class Visibilite {
     for (const m of this.zones[nom] ?? []) m.visible = oui;
   }
 
-  /** ici : 'appart', 'rue' ou un hangar. porteOuverte : celle de l'appartement. */
+  /** Ce commerce est-il visible en ce moment ? */
+  montre(id) {
+    return this.etat.get(id) === true;
+  }
+
+  /** ici : 'appart', 'rue', un commerce ou un hangar. porteOuverte : celle de l'appartement. */
   avancer(camera, ici, porteOuverte) {
     this.champ.setFromProjectionMatrix(this.matrice.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const voit = (b) => this.champ.intersectsBox(b);
@@ -46,6 +58,9 @@ export class Visibilite {
     } else if (ici === 'rue') {
       const { x, z } = camera.position;
       appart = (Math.hypot(x, z + 7) < 30 && voit(FENETRE)) || (Math.hypot(x - PORTE.x, z - PORTE.de) < 9 && porteOuverte && voit(ENTREE));
+    } else if (COMMERCES[ici]) {
+      dehors = voit(DEVANTURES.find(([id]) => id === ici)[2]);
+      appart = dehors && voit(FENETRE);
     } else {
       dehors = OUVERTURES[ici].some(voit);
     }
@@ -53,6 +68,14 @@ export class Visibilite {
     // La cour, derrière l'immeuble, se voit du palier, de la rue juste devant et du hangar d'en face.
     const { x } = camera.position;
     this.#montrer('cour', dehors && (ici === 'rue' ? x > -8 && x < 26 : ici === 'moyenHangar' || (ici === 'appart' && porteOuverte && voit(ENTREE))));
+    for (const [id, k, vitres] of DEVANTURES) {
+      const { x: px, z: pz } = camera.position;
+      const devant = (pz - k.facade) * k.vers > -0.3;
+      const distance = Math.hypot(px - Math.max(k.large[0], Math.min(k.large[1], px)), pz - k.facade);
+      const vu = id === ici || (dehors && devant && distance < PORTEE_VITRINE && voit(vitres));
+      this.#montrer(id, vu);
+      for (const m of this.details[id]) m.visible = vu && (id === ici || distance < PORTEE_DETAILS);
+    }
     this.#montrer('appart', appart);
     this.decorAppart.visible = appart;
     this.dehors = dehors;

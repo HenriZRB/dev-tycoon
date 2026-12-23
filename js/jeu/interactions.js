@@ -1,9 +1,9 @@
 import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
-import { APPART as A, EMPLACEMENTS, HANGARS, LIT, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, LIT, OBJETS, PORTE } from '../monde/plan.js';
 import { CABLES } from '../textes.js';
-import { entier, euros, nombre } from '../ui/dom.js';
+import { entier, euros, nombre, prixTexte } from '../ui/dom.js';
 
 /**
  * Ce que le joueur vise et ce qu'il peut en faire.
@@ -16,6 +16,8 @@ const PORTEE = 2.7;
 const MARGES = { regard: 0.16, doigt: 0.07 };
 /** Jusqu'où un objet touché du doigt répond « approche-toi ». */
 const PORTEE_DOIGT = 11;
+/** « +5 % de gains pendant 2 min » */
+export const effet = ({ gain, duree }) => `+${Math.round(gain * 100)}\u00a0% de gains pendant ${duree % 60 ? `${duree}\u00a0s` : `${duree / 60}\u00a0min`}`;
 const versCible = new Vector3();
 const regard = new Vector3();
 
@@ -25,6 +27,7 @@ export const nomTenu = (main) => {
   if (main.pc) return 'PC monté';
   if (main.boisson) return CONFIG.boissons.liste[main.boisson];
   if (main.deco) return CONFIG.deco[main.deco].nom.toLowerCase();
+  if (main.repas) return CONFIG.repas[main.repas].article;
   return nomPiece(main.type, main.niveau) + (main.qte > 1 ? ` ×${main.qte}` : '');
 };
 
@@ -46,13 +49,15 @@ export class Interactions {
     const { partie, actions } = this;
     const { main } = partie;
     const liste = [];
+    const commerce = commerceDe(this.joueur.position);
     // marge : ce qui touche la cible de si près ne la cache pas, par exemple son propre volume.
     const ajouter = (x, y, z, rayon, decrire, bonus = 0, marge = rayon + 0.12) => liste.push({ point: new Vector3(x, y, z), rayon, decrire, bonus, marge });
     const { ordi, tableau, bac, cables } = OBJETS[lieu];
     const appart = lieu === 'appart';
 
+    if (commerce && !main) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#produit(p), 0, 0.7);
     // Emplacements de machines
-    EMPLACEMENTS[lieu].forEach((place, rang) => {
+    if (!commerce) EMPLACEMENTS[lieu].forEach((place, rang) => {
       if (appart) ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
       else ajouter(place.x, 1.25, place.z, 0.75, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
     });
@@ -60,14 +65,21 @@ export class Interactions {
     if (!main) {
       for (const { chose, estColis, point, rayon } of this.portables.cibles()) {
         ajouter(point.x, point.y, point.z, rayon, () => {
-          if (estColis) return { texte: chose.articles[0]?.pc ? 'Prendre le PC monté' : 'Prendre le colis', court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
+          if (estColis) {
+            const [{ pc, repas } = {}] = chose.articles;
+            const quoi = pc ? 'le PC monté' : repas && chose.nu ? CONFIG.repas[repas].article : 'le colis';
+            return { texte: `Prendre ${quoi}`, court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
+          }
           const { id, type, niveau, qte } = partie.bonnePiece(chose.id);
           return { texte: `Prendre ${nomPiece(type, niveau)}${qte > 1 ? ` ×${qte}` : ''}`, detail: CONFIG.pieces[type].nom, court: 'Prendre', agir: () => actions.prendrePiece(id) };
         }, 0.1);
       }
+    }
+    if (commerce) return liste;
+    if (!main) {
       ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => ({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
       ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#tableau(lieu));
-    } else if (!main.boisson) {
+    } else if (!main.boisson && !main.repas) {
       ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
     }
     if (appart) {
@@ -158,6 +170,13 @@ export class Interactions {
     return { texte: 'FIT', detail, court: 'FIT', fit: true, fantome: { type, niveau, lieu, rang, place: essai.place ?? 0, places }, agir };
   }
 
+  /** Ce qui se vend dans une boutique : petit prix, on le touche et on l'a. */
+  #produit({ repas }) {
+    const { nom, prix } = CONFIG.repas[repas];
+    if (this.partie.etat.argent < prix) return { texte: nom, detail: `${prixTexte(prix)}, il te manque quelques pièces`, ok: false };
+    return { texte: `${nom}, ${prixTexte(prix)}`, detail: effet(CONFIG.repas[repas]), court: 'Acheter', agir: () => this.actions.acheterRepas(repas) };
+  }
+
   /** Une déco posée : on peut la reprendre, et éteindre celles qui brillent. */
   #deco({ objet, infos }) {
     const { actions } = this;
@@ -197,6 +216,7 @@ export class Interactions {
   choisir(lieu, direction = null) {
     const { joueur, collisions, partie, actions } = this;
     if (partie.main?.boisson) return { ok: true, texte: 'Boire', detail: CONFIG.boissons.liste[partie.main.boisson], court: 'Boire', agir: () => actions.boire(), point: null };
+    if (partie.main?.repas) return { ok: true, texte: 'Manger', detail: effet(CONFIG.repas[partie.main.repas]), court: 'Manger', agir: () => actions.manger(), point: null };
     if (direction) regard.copy(direction);
     else joueur.regard(regard);
     if (partie.main?.deco && lieu === 'appart' && this.dedans()) {

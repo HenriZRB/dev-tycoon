@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
-import { EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
+import { COMMERCES, EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const RACINE = fileURLToPath(new URL('..', import.meta.url));
@@ -55,7 +55,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, passants, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -525,6 +525,93 @@ test('ouvrir le frigo, prendre une canette et la boire', async () => {
   await j.page.evaluate(() => jeu.joueur.placer({ x: 1.5, y: 3.2, z: -10 }));
   await j.avancer(1);
   assert.equal(await j.lire(() => jeu.frigo.ouvert), false);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('entrer à la boulangerie, toucher un croissant et le manger', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: 5.7, y: 0, z: 5.0, cap: 0, tangage: 0 } });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  const { porte, produits } = COMMERCES.boulangerie;
+  // La porte s'ouvre toute seule : on marche jusqu'au comptoir.
+  assert.ok(await j.aller(porte.x, 8.4) < 0.3, 'on entre');
+  assert.match(await j.page.textContent('#parole-texte'), /Bonjour/);
+  const croissant = produits.find((p) => p.repas === 'croissant');
+  assert.ok(await j.aller(croissant.x, 10.35) < 0.4, 'on atteint la vitrine');
+  const vise = await j.viser(croissant);
+  assert.match(vise.texte, /^Croissant, 1,30/);
+  const argent = await j.lire(() => jeu.partie.etat.argent);
+  await j.page.touchscreen.tap(...await j.ecran(croissant));
+  await j.avancer(0.5);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { repas: 'croissant' });
+  assert.ok(await j.lire(() => jeu.partie.etat.argent) < argent + 5);
+  assert.notEqual(await j.page.textContent('#parole-texte'), 'Bonjour ! Servez-vous, touchez ce qui vous fait envie.');
+  await j.page.tap('#bouton-action');
+  await j.avancer(3.4);
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  assert.match(await j.page.textContent('#regal'), /Croissant : \+5/);
+  assert.match(await j.page.textContent('#messages'), /régal/);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('à la manette : acheter une baguette, la poser, la reprendre, sortir la manger', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: 7.4, y: 0, z: 9.4, cap: 0, tangage: 0 } });
+  const j = await ouvrir({ manette: true, sauvegarde: etat });
+  const baguette = COMMERCES.boulangerie.produits.find((p) => p.repas === 'baguette');
+  assert.match((await j.viser(baguette)).texte, /^Baguette/);
+  await j.bouton('carre');
+  await j.avancer(0.5);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { repas: 'baguette' });
+  await j.page.evaluate(() => { jeu.joueur.cap = Math.PI; jeu.joueur.tangage = -0.7; });
+  await j.avancer(0.1);
+  await j.bouton('rond');
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  const pose = await j.lire(() => { const { x, y, z } = jeu.partie.etat.colis[0]; return { x, y: y + 0.03, z }; });
+  assert.equal((await j.viser(pose)).texte, 'Prendre une baguette');
+  await j.bouton('carre');
+  await j.avancer(0.4);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { repas: 'baguette' });
+  assert.ok(await j.aller(COMMERCES.boulangerie.porte.x, 8.2) < 0.3);
+  assert.ok(await j.aller(COMMERCES.boulangerie.porte.x, 5.2) < 0.3, 'on ressort');
+  await j.bouton('carre');
+  await j.avancer(3.4);
+  assert.equal(await j.lire(() => jeu.partie.etat.regal.nom), 'baguette');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('les passants marchent sur les trottoirs, sans traverser le décor ni bloquer le joueur', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, joueur: { x: -9, y: 0, z: 5.6, cap: Math.PI / 2, tangage: 0 } });
+  const j = await ouvrir({ sauvegarde: etat });
+  const bilan = await j.page.evaluate(() => {
+    const { passants, collisions, joueur } = jeu;
+    const depart = passants.liste.map((q) => q.personne.x);
+    let dedans = 0;
+    let route = 0;
+    let chemin = 0;
+    for (let i = 0; i < 240; i += 1) {
+      const avant = passants.liste.map((q) => q.personne.x);
+      window.avancer(0.5);
+      passants.liste.forEach(({ personne: p, boite }, k) => {
+        chemin += Math.abs(p.x - avant[k]);
+        if (Math.abs(p.z) < 4.2 || Math.abs(p.z) > 6.9) route += 1;
+        for (const b of collisions.autour(p.x - 0.05, p.x + 0.05, p.z - 0.05, p.z + 0.05)) {
+          if (b !== boite && !collisions.mobiles.has(b) && b.y1 > 0.3 && b.y0 < 1.5 && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) dedans += 1;
+        }
+      });
+    }
+    return { n: depart.length, dedans, route, chemin, joueur: joueur.position.toArray(), fini: passants.liste.every((q) => Number.isFinite(q.personne.x + q.personne.z)) };
+  });
+  assert.equal(bilan.dedans, 0, 'personne dans un arbre ou un banc');
+  assert.equal(bilan.route, 0, 'personne sur la route');
+  assert.ok(bilan.fini && bilan.chemin > bilan.n * 60, `ils avancent (${bilan.chemin.toFixed(0)} m)`);
+  // Même entouré, le joueur peut repartir.
+  assert.ok(await j.aller(2, 5.6, 0.5) < 0.6);
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });

@@ -273,6 +273,26 @@ export class Sons {
     this.#souffle(0, 0.3, { volume: 0.05, frequence: 2400, q: 0.8 });
   }
 
+  /** La petite cloche de la porte. */
+  _clochette() {
+    for (const [t, f, v] of [[0, 2350, 0.07], [0.09, 2800, 0.06], [0.21, 2350, 0.045], [0.33, 2800, 0.03]]) {
+      this.#note(f, t, 0.9, { volume: v });
+      this.#note(f * 2.76, t, 0.35, { volume: v * 0.35 });
+    }
+  }
+
+  /** Une croûte qui craque, et on mâche. */
+  _croc() {
+    for (let i = 0; i < 7; i += 1) this.#souffle(i * 0.017 + Math.random() * 0.01, 0.022, { volume: 0.26 - i * 0.026, frequence: 1900 + Math.random() * 2600, q: 1.6 });
+    this.#souffle(0.02, 0.11, { volume: 0.13, frequence: 480, q: 0.9 });
+    for (const t of [0.24, 0.39]) this.#souffle(t, 0.07, { volume: 0.05, frequence: 720, vers: 380, q: 1.2 });
+  }
+
+  _bouchee() {
+    this.#souffle(0, 0.09, { volume: 0.12, frequence: 520, vers: 260, q: 1.1 });
+    for (const t of [0.2, 0.34]) this.#souffle(t, 0.07, { volume: 0.05, frequence: 640, vers: 340, q: 1.2 });
+  }
+
   _frigo() {
     this.#souffle(0, 0.07, { volume: 0.2, frequence: 340, q: 0.8 });
     this.#souffle(0.05, 0.3, { volume: 0.05, frequence: 700, vers: 1300, q: 0.7 });

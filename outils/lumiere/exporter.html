@@ -5,10 +5,12 @@ import { Constructeur, CUITES } from '../../js/monde/constructeur.js';
 import { construireAppartement } from '../../js/monde/appartement.js';
 import { construireVille } from '../../js/monde/ville.js';
 import { preparerObjets } from '../../js/monde/objets.js';
-import { APPART, HANGARS, PORTE } from '../../js/monde/plan.js';
-const { matieres, gestionnaire } = creerMatieres('../../assets/textures/'); preparerObjets(matieres);
+import { preparerVille } from '../../js/monde/ville/matieres.js';
+import { APPART, COMMERCES, HANGARS, PORTE } from '../../js/monde/plan.js';
+import { GROUPES as LIEUX } from '../../js/monde/lumiere.js';
+const { matieres, gestionnaire } = creerMatieres('../../assets/textures/'); preparerObjets(matieres); preparerVille(matieres);
 const c = new Constructeur(matieres); construireAppartement(c); construireVille(c); const zones = c.terminer();
-const GROUPES = { centre: 0, cour: 0, ouest: 0, est: 0, lointain: 0, appart: 1, petitHangar: 2, moyenHangar: 3, grandHangar: 4 };
+const GROUPES = { lointain: 0, ...LIEUX };
 const moyenne = (matiere) => {
   const image = matiere.map?.image; if (!image) return [1, 1, 1];
   const k = document.createElement('canvas'); k.width = 64; k.height = 64; const x = k.getContext('2d', { willReadFrequently: true }); x.drawImage(image, 0, 0, 64, 64);
@@ -24,13 +26,18 @@ gestionnaire.onLoad = () => {
   const ajouter = (groupe, a, b, c) => portails.push(groupe, ...a.toArray(), ...b.toArray(), ...c.toArray());
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const ids = Object.keys(HANGARS);
+  // Toute la largeur éclairée derrière chaque devanture, fournil compris.
+  const BOUTIQUES = Object.fromEntries(Object.entries(COMMERCES).map(([id, k]) => [id, { ...k, x0: k.large?.[0] ?? k.x0, x1: k.large?.[1] ?? k.x1 }]));
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
-    if (m.name.split('/')[1] !== 'vitre') continue;
+    if (!['vitre', 'vitrine'].includes(m.name.split('/')[1])) continue;
     const p = m.geometry.attributes.position; const k = m.geometry.index;
     for (let i = 0; i < k.count; i += 3) {
       const [a, b, c] = [0, 1, 2].map((j) => V().fromBufferAttribute(p, k.getX(i + j)));
       const n = b.clone().sub(a).cross(c.clone().sub(a)); const aire = n.length() / 2; if (aire < 0.15) continue; n.normalize();
       if (zone === 'appart') { if (n.z > 0.5) ajouter(1, a, b, c); continue; }
+      // Devantures : le jour entre par les vitres tournées vers la rue.
+      const boutique = Object.entries(BOUTIQUES).find(([, k]) => a.x > k.x0 - 0.1 && a.x < k.x1 + 0.1 && Math.abs(a.z - k.facade) < 0.3);
+      if (boutique) { if (n.z * boutique[1].vers > 0.5) ajouter(LIEUX[boutique[0]], a, b, c); continue; }
       const id = ids.find((h) => a.x > HANGARS[h].x0 - 0.5 && a.x < HANGARS[h].x1 + 0.5 && a.z > HANGARS[h].z0 - 0.5 && a.z < HANGARS[h].z1 + 0.5);
       if (id && (n.y > 0.5 || n.z * HANGARS[id].vers > 0.5)) ajouter(2 + ids.indexOf(id), a, b, c);
     }
@@ -40,10 +47,15 @@ gestionnaire.onLoad = () => {
     const q = [V(h.cx - l, 0.02, z), V(h.cx + l, 0.02, z), V(h.cx + l, h.porte.h, z), V(h.cx - l, h.porte.h, z)];
     if (h.vers > 0) { ajouter(g, q[0], q[1], q[2]); ajouter(g, q[0], q[2], q[3]); } else { ajouter(g, q[1], q[0], q[3]); ajouter(g, q[1], q[3], q[2]); }
   }
+  for (const [id, k] of Object.entries(COMMERCES)) {
+    const l = k.porte.l / 2; const z = k.facade;
+    const q = [V(k.porte.x - l, 0.02, z), V(k.porte.x + l, 0.02, z), V(k.porte.x + l, k.porte.h, z), V(k.porte.x - l, k.porte.h, z)];
+    if (k.vers > 0) { ajouter(LIEUX[id], q[0], q[1], q[2]); ajouter(LIEUX[id], q[0], q[2], q[3]); } else { ajouter(LIEUX[id], q[1], q[0], q[3]); ajouter(LIEUX[id], q[1], q[3], q[2]); }
+  }
   window.portails = portails;
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
     const nom = m.name.split('/')[1];
-    if (['etiquette', 'neon', 'vitre', 'aura'].includes(nom)) continue;
+    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille'].includes(nom)) continue;
     let g = m.geometry; let drapeaux = 0;
     if (nom === 'ligne') {
       // Seule la face avant éclaire : sinon les panneaux collés aux lignes brûlent.
@@ -52,11 +64,11 @@ gestionnaire.onLoad = () => {
       g = g.clone(); g.setIndex(garde);
     }
     if (CUITES.has(nom) && zone !== 'lointain') drapeaux |= 1;
-    if (['lumineux', 'enseigne', 'ligne', 'fenetres', 'interieurs'].includes(nom) && zone !== 'lointain') drapeaux |= 2;
+    if (['lumineux', 'enseigne', 'ligne', 'fenetres', 'interieurs', 'braise'].includes(nom) && zone !== 'lointain') drapeaux |= 2;
     if (['feuille', 'feuillage', 'voilage'].includes(nom)) drapeaux |= 8;
     if (['feuillage', 'grille'].includes(nom)) drapeaux |= 16;
     const albedo = ['fenetres', 'interieurs'].includes(nom) ? [0.05, 0.06, 0.07] : ['metal', 'metalSombre'].includes(nom) ? [0.6, 0.6, 0.6] : moyenne(m.material);
-    lots.push({ nom: m.name, origine: HANGARS[zone] ? [HANGARS[zone].cx, HANGARS[zone].zf] : [0, 0], groupe: GROUPES[zone], drapeaux, albedo, emission: { lumineux: 1, enseigne: 30, ligne: 7, fenetres: 2.5, interieurs: 1.6 }[nom] ?? 0, nv: g.attributes.position.count, nt: g.index.count / 3, g });
+    lots.push({ nom: m.name, origine: HANGARS[zone] ? [HANGARS[zone].cx, HANGARS[zone].zf] : [0, 0], groupe: GROUPES[zone], drapeaux, albedo, emission: { lumineux: 1, braise: 1.2, enseigne: 30, ligne: 7, fenetres: 2.5, interieurs: 1.6 }[nom] ?? 0, nv: g.attributes.position.count, nt: g.index.count / 3, g });
   }
   // La porte de l'appartement est mobile : on la bouche pendant le calcul.
   const b = new THREE.BoxGeometry(0.05, PORTE.haut, PORTE.a - PORTE.de).translate(PORTE.x + 0.06, APPART.y + PORTE.haut / 2, (PORTE.a + PORTE.de) / 2);

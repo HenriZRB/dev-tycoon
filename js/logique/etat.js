@@ -20,9 +20,13 @@ export function nouvelEtat() {
     colis: [],
     pieces: [],
     main: null,
+    // Effet du dernier repas : { nom, gain, reste } en secondes, ou null.
+    regal: null,
     // Déco posée dans l'appartement
     deco: [],
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
+    // Investisseurs : parts vendues [{ qui, part, montant, objectif: { revenu, reste } | null }], meilleurs gains atteints, rendez-vous.
+    capital: { parts: [], sommet: 0, attentes: {}, vu: false },
     joueur: null,
     numero: 1,
     stats: { gagne: 0, contrats: 0, machines: 0, pieces: 0 },
@@ -44,11 +48,16 @@ function lirePiece(p) {
 }
 
 const estDeco = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.deco, v);
+const estRepas = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.repas, v);
 
 function lireArticle(a) {
   if (a?.deco) {
     exiger(estDeco(a.deco));
     return { deco: a.deco };
+  }
+  if (a?.repas) {
+    exiger(estRepas(a.repas));
+    return { repas: a.repas };
   }
   if (a?.pc) return { pc: lireMachine(a.pc, 'pc') };
   return lirePiece(a);
@@ -94,6 +103,20 @@ function lireContrat(c) {
   return { id: c.id, client: c.client, part: c.part, heures: Math.min(c.heures, Math.max(...CONFIG.contrats.heures)), marge, paie: c.paie, reste: c.reste, lu: c.lu === true };
 }
 
+/** Les investisseurs sont arrivés plus tard dans le jeu : une ancienne partie n'en a pas. */
+function lireCapital(b, capital) {
+  const connu = (qui) => typeof qui === 'string' && Object.hasOwn(CONFIG.investisseurs.liste, qui);
+  if (nombre(b.sommet)) capital.sommet = b.sommet;
+  capital.vu = b.vu === true;
+  for (const [qui, t] of Object.entries(estObjet(b.attentes) ? b.attentes : {})) if (connu(qui) && nombre(t)) capital.attentes[qui] = t;
+  for (const p of Array.isArray(b.parts) ? b.parts : []) {
+    exiger(estObjet(p) && connu(p.qui) && nombre(p.part, 0.1, CONFIG.investisseurs.liste[p.qui].part) && nombre(p.montant));
+    exiger(!capital.parts.some((x) => x.qui === p.qui));
+    const objectif = estObjet(p.objectif) && nombre(p.objectif.revenu) && nombre(p.objectif.reste, 0, 36000) ? { revenu: p.objectif.revenu, reste: p.objectif.reste } : null;
+    capital.parts.push({ qui: p.qui, part: p.part, montant: p.montant, objectif });
+  }
+}
+
 /** Relit une sauvegarde champ par champ. Renvoie null si elle est abîmée ou d'une autre version. */
 export function restaurerEtat(brut) {
   try {
@@ -129,7 +152,7 @@ export function restaurerEtat(brut) {
     });
     e.colis = liste(brut.colis).map((c) => {
       exiger(estObjet(c) && entier(c.id, 0));
-      // nu : un PC posé tel quel, sans carton.
+      // nu : un PC ou un croissant posé tel quel, sans carton.
       return { id: c.id, articles: liste(c.articles).map(lireArticle), ...lirePosition(c), ...(c.nu === true ? { nu: true } : {}) };
     });
     e.pieces = liste(brut.pieces).map((p) => ({ id: entier(p?.id, 0) ? p.id : 0, ...lirePiece(p), ...lirePosition(p) }));
@@ -139,9 +162,13 @@ export function restaurerEtat(brut) {
       else if (brut.main.boisson) {
         exiger(Object.hasOwn(CONFIG.boissons.liste, brut.main.boisson));
         e.main = { boisson: brut.main.boisson };
-      } else if (brut.main.deco) e.main = lireArticle(brut.main);
+      } else if (brut.main.deco || brut.main.repas) e.main = lireArticle(brut.main);
       else if (brut.main?.pc) e.main = { pc: lireMachine(brut.main.pc, 'pc') };
       else e.main = lirePiece(brut.main);
+    }
+
+    if (estObjet(brut.regal) && estRepas(brut.regal.nom) && nombre(brut.regal.gain, 0, 1) && nombre(brut.regal.reste, 0, CONFIG.regalMax)) {
+      e.regal = { nom: brut.regal.nom, gain: brut.regal.gain, reste: brut.regal.reste };
     }
 
     e.deco = liste(brut.deco).map((d) => {
@@ -156,6 +183,8 @@ export function restaurerEtat(brut) {
     if (nombre(brut.contrats.prochain, 0, 600)) e.contrats.prochain = brut.contrats.prochain;
     if (entier(brut.contrats.numero, 1)) e.contrats.numero = brut.contrats.numero;
     if (entier(brut.numero, 1)) e.numero = brut.numero;
+
+    if (estObjet(brut.capital)) lireCapital(brut.capital, e.capital);
 
     if (estObjet(brut.joueur)) {
       try {

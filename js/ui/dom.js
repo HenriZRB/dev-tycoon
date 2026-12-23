@@ -42,6 +42,16 @@ export function euros(n) {
   return `${entier(n)}\u00a0€`;
 }
 
+/** Petit prix de boutique : 1,20 €. */
+export const prixTexte = (n) => (Number.isInteger(n) ? euros(n) : `${n.toFixed(2).replace('.', ',')}\u00a0€`);
+
+/** 95 donne « 1 min 35 », 120 donne « 2 min ». */
+export const dureeTexte = (s) => {
+  const n = Math.max(0, Math.ceil(s));
+  if (n < 60) return `${n}\u00a0s`;
+  return `${Math.floor(n / 60)}\u00a0min${n % 60 ? `\u00a0${String(n % 60).padStart(2, '0')}` : ''}`;
+};
+
 export const heureTexte = (h) => {
   const minutes = Math.floor(((h % 24) + 24) % 24 * 60);
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60 - (minutes % 60) % 5).padStart(2, '0')}`;

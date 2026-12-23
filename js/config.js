@@ -156,7 +156,6 @@ export const CONFIG = {
 
   livraison: { delai: 6 },
 
-  // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
   /*
    * Déco de l'appartement. pose : 'mur', 'sol', ou 'objet' (petit, se pose aussi sur les meubles).
    * taille : largeur, hauteur, profondeur en mètres. rond : inutile de le tourner. plat : on marche dessus.
@@ -193,6 +192,23 @@ export const CONFIG = {
     lune: { nom: 'Lampe Lune', prix: 45, pose: 'objet', taille: [0.2, 0.24, 0.2], rond: true, lumiere: true, texte: 'La pleine lune, tous les soirs.' },
   },
 
+  /*
+   * À la boulangerie. gain : ce que l'IA gagne en plus pendant « duree » secondes. mou : ça ne croque pas.
+   */
+  repas: {
+    baguette: { nom: 'Baguette', article: 'une baguette', prix: 1.2, gain: 0.03, duree: 180 },
+    croissant: { nom: 'Croissant', article: 'un croissant', prix: 1.3, gain: 0.05, duree: 120 },
+    painChocolat: { nom: 'Pain au chocolat', article: 'un pain au chocolat', prix: 1.5, gain: 0.05, duree: 150 },
+    macaron: { nom: 'Macaron', article: 'un macaron', prix: 1.9, gain: 0.08, duree: 60, mou: true },
+    campagne: { nom: 'Pain de campagne', article: 'un pain de campagne', prix: 3.8, gain: 0.05, duree: 300 },
+    cookie: { nom: 'Cookie', article: 'un cookie', prix: 2.4, gain: 0.06, duree: 150 },
+    eclair: { nom: 'Éclair au chocolat', article: 'un éclair', prix: 3.2, gain: 0.1, duree: 180, mou: true },
+    tartelette: { nom: 'Tartelette fraises', article: 'une tartelette', prix: 4.6, gain: 0.12, duree: 240, mou: true },
+  },
+
+  // Même en mangeant toute la vitrine, l'effet ne dure pas plus de tant de secondes.
+  regalMax: 900,
+
   /* Boissons du frigo : on marche tant de fois plus vite, pendant tant de secondes. */
   boissons: {
     elan: 1.3,
@@ -203,6 +219,7 @@ export const CONFIG = {
   /* Allongé sur le lit, le temps passe tant de fois plus vite : gains, contrats, livraisons, tout suit. */
   lit: { vitesse: 2 },
 
+  // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
   secours: { delai: 20, arrondi: 50 },
 
   chaleur: {
@@ -251,6 +268,26 @@ export const CONFIG = {
     // Au tout début, quand l'IA gagne trois fois rien : tant d'euros par heure de contrat, au moins.
     paieMin: 80,
     partMax: 80,
+  },
+
+  /*
+   * Investisseurs. L'entreprise vaut tant de minutes de ses meilleurs gains. Chacun achète « part » % de ce que gagne
+   * l'IA (pas les contrats), et paie « multiple » fois la valeur. seuil : gains par seconde à partir desquels il écoute.
+   * objectif atteint à temps : il rend la moitié de sa part. Racheter coûte toujours plus cher que ce qu'on a pu toucher.
+   */
+  investisseurs: {
+    minutes: 25,
+    // Ce que change la confiance gagnée pendant l'entretien, de 0 à 3 bonnes réponses.
+    confiance: [0.7, 0.8, 0.95, 1.1],
+    negociation: 1.2,
+    rachat: 1.5,
+    // Après un refus, il reçoit à nouveau au bout de tant de secondes.
+    attente: 120,
+    liste: {
+      claire: { nom: 'Claire Vasseur', role: 'Horizon Capital', part: 10, multiple: 1, seuil: 4, objectif: { fois: 2, minutes: 10 } },
+      idriss: { nom: 'Idriss Benali', role: 'investit dans la tech', part: 15, multiple: 1.15, seuil: 60, objectif: { fois: 3, minutes: 15 } },
+      viktor: { nom: 'Viktor Lenoir', role: 'Lenoir et Fils', part: 24, multiple: 1.3, seuil: 600, objectif: { fois: 4, minutes: 25 } },
+    },
   },
 
   /* Lieux : emplacements de machines à débloquer et niveaux électriques. */

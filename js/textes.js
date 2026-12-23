@@ -47,5 +47,8 @@ export const CATEGORIES_TOUR = [
   ['carteGraphique', 'Cartes graphiques'],
 ];
 
+/** Ce que dit le boulanger en rendant la monnaie. */
+export const MERCIS = ['Et voilà, tout frais ! Bonne journée.', 'Merci ! Il sort du four.', 'Bon appétit, et à demain !', 'Excellent choix. Merci bien !'];
+
 /** Ce que tient le joueur, en deux mots. */
 export const CABLES = { courant: 'Câble de courant', reseau: 'Câble Ethernet' };

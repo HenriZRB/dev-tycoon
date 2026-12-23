@@ -12,6 +12,10 @@ import { construireAppartement } from './monde/appartement.js';
 import { construireVille } from './monde/ville.js';
 import { Ciel } from './monde/ciel.js';
 import { preparerObjets } from './monde/objets.js';
+import { preparerVille } from './monde/ville/matieres.js';
+import { auDessus, Commerces3D } from './monde/ville/commerces3d.js';
+import { Passants } from './monde/ville/passants.js';
+import { Gens3D } from './monde/gens/gens3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
 import { Frigo } from './monde/maison/frigo.js';
@@ -25,7 +29,7 @@ import { Particules } from './monde/particules.js';
 import { Reflets } from './monde/reflets.js';
 import { Lumiere } from './monde/lumiere.js';
 import { Visibilite } from './monde/visibilite.js';
-import { APPART, ARRIVEES, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
+import { APPART, ARRIVEES, COMMERCES, commerceDe, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
 import { Collisions, Joueur } from './jeu/joueur.js';
 import { Controles } from './jeu/controles.js';
 import { Manette } from './jeu/manette.js';
@@ -38,8 +42,8 @@ import { creerHud } from './ui/hud.js';
 import { aideManette } from './ui/icones.js';
 import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
-import { $, cache, creer, euros, heureTexte, texte } from './ui/dom.js';
-import { client } from './textes.js';
+import { $, cache, creer, dureeTexte, euros, heureTexte, texte } from './ui/dom.js';
+import { client, MERCIS } from './textes.js';
 import { Sons } from './son.js';
 
 // Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
@@ -59,6 +63,7 @@ const { scene, camera } = moteur;
 const { matieres, gestionnaire } = creerMatieres();
 preparerObjets(matieres);
 preparerMaison(matieres);
+preparerVille(matieres);
 preparerDeco(matieres);
 const constructeur = new Constructeur(matieres);
 construireAppartement(constructeur);
@@ -117,6 +122,9 @@ const hangars = new Hangars3D(scene, partie, zones, tours, collisions);
 const vues = (lieu) => (lieu === 'appart' ? machines : tours);
 const portables = new Portables3D(scene, camera, partie, matieres);
 const particules = new Particules(scene);
+const gens = new Gens3D(scene);
+const commerces = new Commerces3D({ scene, gens, visibilite, surPorte: () => sons.jouer('clochette'), surParole: (...parole) => dire(...parole) });
+const passants = new Passants({ gens, collisions });
 const reflets = new Reflets(moteur, scene);
 
 /* Joueur */
@@ -160,8 +168,8 @@ const poser = () => {
     choix?.second?.agir();
     return;
   }
+  if (portables.geste) return;
   if (main.boisson) {
-    if (portables.geste) return;
     partie.viderMain();
     frigo.ranger(main.boisson);
     sons.jouer('poser');
@@ -177,6 +185,7 @@ function deposer(p) {
   partie.viderMain();
   if (main.deco) partie.poserColis([{ deco: main.deco }], p);
   else if (main.pc) partie.poserColis([{ pc: main.pc }], { ...p, nu: true });
+  else if (main.repas) partie.poserColis([{ repas: main.repas }], { ...p, nu: true });
   else if (main.colis) partie.poserColis(main.colis, p);
   else if (!main.cable) partie.poserPiece(main, p);
   sons.jouer('poser');
@@ -412,6 +421,29 @@ const actions = {
         forme = CONFIG.boissons.duree;
         hud.message('Ça fait du bien ! Tu marches plus vite pendant une minute.', 'bonne');
       }
+    });
+  },
+  acheterRepas: (repas) => {
+    const { x, y, z } = COMMERCES.boulangerie.produits.find((p) => p.repas === repas);
+    portables.origine = { position: new Vector3(x, y, z), quaternion: new Quaternion(), echelle: 1 };
+    const fait = partie.acheterRepas(repas);
+    portables.origine = null;
+    if (!fait) return;
+    sons.jouer('argent');
+    commerces.servir(MERCIS[Math.floor(Math.random() * MERCIS.length)]);
+  },
+  manger: () => {
+    const { repas } = partie.main;
+    portables.manger((temps) => {
+      if (temps === 'bouchee') {
+        sons.jouer(CONFIG.repas[repas].mou ? 'bouchee' : 'croc');
+        particules.miettes(camera.localToWorld(new Vector3(0, -0.1, -0.2)));
+        return;
+      }
+      partie.manger();
+      const { gain, reste } = partie.etat.regal;
+      sons.jouer('victoire');
+      hud.message(`Un vrai régal ! Ton IA gagne ${Math.round(gain * 100)} % de plus pendant ${dureeTexte(reste)}.`, 'bonne');
     });
   },
   poserDeco: (place) => {
@@ -676,6 +708,19 @@ function cadrerLit(dt) {
   }
 }
 
+/* Paroles : une phrase au-dessus de la tête de celui qui parle. */
+
+let parole = null;
+function dire(personne, phrase, duree = 3) {
+  parole = { personne, phrase, reste: duree };
+}
+const pointParole = new Vector3();
+function rendreParole(dt) {
+  if (parole) parole.reste -= dt;
+  if (parole?.reste <= 0 || !parole?.personne.visible) parole = null;
+  hud.parole(parole && mode === 'jeu' ? auDessus(parole.personne, pointParole) : null, parole?.phrase, camera);
+}
+
 /* Signaux de la partie */
 
 partie.sur('refus', ({ raison }) => {
@@ -734,6 +779,7 @@ partie.sur('ia-amelioree', ({ version }) => {
   sons.jouer('victoire');
   hud.message(`Ton IA passe en ${version.nom} : gains ×${String(version.bonus).replace('.', ',')} !`, 'bonne');
 });
+partie.sur('regal-fini', () => hud.message('Ton petit creux revient : ton IA reprend son rythme normal.'));
 partie.sur('nouvelle-partie', () => {
   joueur.placer(DEPART);
   porte.ouverte = false;
@@ -871,6 +917,7 @@ const pointReflets = new Vector3();
 /** D'où photographier les reflets selon l'endroit où l'on est. */
 function pointDeVue(ici) {
   if (ici === 'appart') return pointReflets.set(0, APPART.y + 1.5, -10.3);
+  if (COMMERCES[ici]) return pointReflets.set((COMMERCES[ici].x0 + COMMERCES[ici].x1) / 2, 1.7, COMMERCES[ici].z0 + 2.4);
   if (HANGARS[ici]) return pointReflets.set(HANGARS[ici].cx, 2.2, (HANGARS[ici].z0 + HANGARS[ici].z1) / 2);
   return pointReflets.set(joueur.position.x, joueur.position.y + 2.2, Math.max(-5, Math.min(5, joueur.position.z)));
 }
@@ -896,7 +943,7 @@ function animer(maintenant) {
   bouger(dt);
   const { position } = joueur;
   lieu = lieuDe(position);
-  const abri = mode === 'accueil' || dedans() ? 'appart' : lieu === 'appart' ? 'rue' : lieu;
+  const abri = mode === 'accueil' || dedans() ? 'appart' : commerceDe(position) ?? (lieu === 'appart' ? 'rue' : lieu);
 
   // Porte
   porte.angle += ((porte.ouverte ? -1.75 : 0) - porte.angle) * Math.min(1, dt * 7);
@@ -922,6 +969,9 @@ function animer(maintenant) {
   if (!repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
 
   visibilite.avancer(camera, abri, porte.angle < -0.01);
+  commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null);
+  passants.avancer(dt, joueur, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors });
+  gens.avancer(dt, camera);
 
   // Objets, cible et invite
   const { heure, argent, contrats } = partie.etat;
@@ -941,7 +991,7 @@ function animer(maintenant) {
     tours.montrerFantome(HANGARS[fantome?.lieu] ? fantome : null);
     if (portables.geste) choix = null;
     const { main } = partie;
-    portables.viserPose(main && !main.boisson && !main.cable && !fantome ? viserSol(!main.type) : null);
+    portables.viserPose(main && !main.boisson && !main.cable && !fantome && !portables.geste ? viserSol(!main.type && !main.repas) : null);
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
     const but = guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() });
     hud.objectif(but.phrase);
@@ -968,6 +1018,7 @@ function animer(maintenant) {
     hud.invite(null);
     hud.repere(null, camera, position);
   }
+  rendreParole(dt);
   hud.chiffres(partie, lieu, dt, vitesse);
   portable.rendre();
 

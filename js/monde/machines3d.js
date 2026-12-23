@@ -14,6 +14,8 @@ export const ECHELLE_PC = 1.15;
 
 /** Au-delà de cette distance, les vis et les composants minuscules ne se voient plus. */
 export const DE_PRES = 2.8;
+/** Vu de la rue ou d'une boutique d'en face, un PC se résume à son boîtier et à ses lumières. */
+const DE_LOIN = 9;
 
 const cleDe = (lieu, rang) => `${lieu}/${rang}`;
 const lisse = (t) => t * t * (3 - 2 * t);
@@ -275,6 +277,8 @@ export class Machines3D {
     vue.vitre = vue.corps.children.find((o) => o.material === matieres.verreFume) ?? null;
     vue.corps.scale.setScalar(ECHELLE_PC);
     vue.rotors = vue.corps.userData.rotors;
+    const { metal, plastique, brosse, mat, tresse } = matieres;
+    vue.dedans = vue.corps.children.filter((o) => !vue.corps.userData.fins.includes(o) && (vue.rotors.includes(o) || [metal, plastique, brosse, mat, tresse].includes(o.material)));
     // Une boîte simple projette l'ombre de toute la machine.
     const silhouette = new Mesh(this.reperes.cube, this.reperes.ombre);
     silhouette.castShadow = true;
@@ -421,8 +425,9 @@ export class Machines3D {
       }
       if (!vue.corps) continue;
       if (vue.vitre) vue.vitre.visible = this.vitreOuverte !== vue.rang;
-      const pres = camera.position.distanceTo(vue.groupe.position) < DE_PRES;
-      for (const m of vue.corps.userData.fins) m.visible = pres;
+      const distance = camera.position.distanceTo(vue.groupe.position);
+      for (const m of vue.corps.userData.fins) m.visible = distance < DE_PRES;
+      for (const m of vue.dedans) m.visible = distance < DE_LOIN;
       const vise = vue.marche ? 1 : 0;
       vue.regime += (vise - vue.regime) * Math.min(1, dt * 1.6);
       if (vue.regime > 0.01) for (const r of vue.rotors) r.rotateZ(dt * r.userData.vitesse * 2.4 * vue.regime);

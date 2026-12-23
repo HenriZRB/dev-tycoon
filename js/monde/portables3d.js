@@ -6,6 +6,7 @@ import { boisson, FORMES } from './maison/boissons.js';
 import { modeleDeco } from './maison/deco3d.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
+import { BOUCHEES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
 
 /**
  * Colis et pièces posés dans le monde, et ce que le joueur tient en main.
@@ -34,6 +35,10 @@ const TENUES = {
   tour: [0.3, -0.62, -0.95, 0.12, -0.55, 0, 0.32],
   palette: [0.14, -0.36, -0.75, 0.42, -0.4, 0, 0.5],
   colisLourd: [0, -0.62, -0.95, 0.14, 0.12, 0, 0.6],
+  repas: [0.12, -0.15, -0.36, 0.42, 0.55, 0.1, 1.15],
+  'repas-baguette': [0.13, -0.17, -0.42, 0.25, 0.85, 0.5, 0.9],
+  'repas-campagne': [0.13, -0.2, -0.46, 0.5, 0.5, 0.1, 0.95],
+  'repas-macaron': [0.1, -0.12, -0.3, 0.5, 0.5, 0.12, 1.6],
 };
 
 /** Orientation d'une pièce posée, pour bien la montrer. */
@@ -49,8 +54,9 @@ const LOURDS = ['boitier', 'tour', 'palette'];
 // Décalage entre deux exemplaires d'un même lot
 const PILES = { palette: [0, 0.43, 0], carteGraphique: [0.012, 0.062, 0.02], memoire: [0.05, 0, 0] };
 
-/** Encombrement d'un colis. nu : un PC posé sans carton. */
+/** Encombrement d'un colis. nu : un PC ou un croissant posé sans carton. */
 export const tailleColis = (articles, nu = false) => {
+  if (nu && articles[0].repas) return tailleGourmandise(articles[0].repas);
   if (nu) return [0.56, 0.56, 0.28];
   const deco = articles[0]?.deco && CONFIG.deco[articles[0].deco];
   // Une affiche arrive à plat, un meuble en gros carton.
@@ -78,6 +84,7 @@ function pile(type, niveau, qte = 1) {
 function objetDe(chose, matieres) {
   if (chose.cable) return rouleau(chose.cable);
   if (chose.boisson) return boisson(chose.boisson);
+  if (chose.repas) return modeleGourmandise(chose.repas);
   if (chose.deco) return modeleDeco(chose.deco);
   if (chose.colis) return modeleColis(...tailleColis(chose.colis));
   if (chose.pc) return pcEntier(chose.pc, matieres);
@@ -87,6 +94,7 @@ function objetDe(chose, matieres) {
 const typeDe = (chose) => {
   if (chose.cable) return 'cable';
   if (chose.boisson) return 'boisson';
+  if (chose.repas) return 'repas';
   if (chose.deco) return 'deco';
   if (chose.colis) return tailleColis(chose.colis)[0] > 0.9 ? 'colisLourd' : 'colis';
   return chose.pc ? 'boitier' : chose.type;
@@ -159,8 +167,9 @@ export class Portables3D {
 
   #ajouter(cle, chose, estColis) {
     const groupe = new Group();
-    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : chose.nu ? pcEntier(chose.articles[0].pc, this.matieres) : modeleColis(...tailleColis(chose.articles));
-    if (chose.nu) objet.scale.setScalar(ECHELLE_PC);
+    const { repas, pc } = (chose.nu && chose.articles[0]) || {};
+    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : repas ? modeleGourmandise(repas) : pc ? pcEntier(pc, this.matieres) : modeleColis(...tailleColis(chose.articles));
+    if (pc) objet.scale.setScalar(ECHELLE_PC);
     const pivot = new Group();
     pivot.add(objet);
     if (!estColis) {
@@ -194,7 +203,7 @@ export class Portables3D {
 
   #retirer(cle) {
     const vue = this.vues.get(cle);
-    if (vue?.chose.nu) jeter(vue.objet);
+    if (vue?.chose.nu && vue.chose.articles[0].pc) jeter(vue.objet);
     vue?.groupe.removeFromParent();
     this.vues.delete(cle);
   }
@@ -243,11 +252,11 @@ export class Portables3D {
     const { origine } = this;
     this.origine = null;
     if (!main) return;
-    this.typeMain = main.colis || main.pc || main.deco ? 'colis' : main.type;
-    this.nuMain = Boolean(main.pc);
+    this.typeMain = main.colis || main.pc || main.deco || main.repas ? 'colis' : main.type;
+    this.nuMain = Boolean(main.pc || main.repas);
     this.jetable = Boolean(main.pc);
     const type = typeDe(main);
-    const [x, y, z, rx, ry, rz, e] = type === 'deco' ? poseDeco(main.deco, this.camera) : TENUES[`${type}-${main.niveau}`] ?? TENUES[type];
+    const [x, y, z, rx, ry, rz, e] = type === 'deco' ? poseDeco(main.deco, this.camera) : TENUES[`${type}-${main.repas ?? main.niveau}`] ?? TENUES[type];
     const objet = objetDe(main, this.matieres);
     // Horloge, écran, aquarium : une première image, pour ne pas tenir un objet vide.
     if (main.deco) objet.traverse((o) => o.userData.animer?.({ temps: this.temps, dt: 9, heure: this.partie.etat.heure, partie: this.partie, pres: 0 }));
@@ -298,9 +307,54 @@ export class Portables3D {
     return true;
   }
 
+  /**
+   * Manger ce qu'on tient : on le porte à la bouche, une bouchée après l'autre, et il raccourcit.
+   * surTemps(nom, reste) : 'bouchee' à chaque fois, puis 'fini'.
+   */
+  manger(surTemps) {
+    const { repas } = this.etatMain ?? {};
+    if (!repas || this.geste) return false;
+    this.geste = { t: 0, repas, bouchees: 0, surTemps };
+    return true;
+  }
+
+  get etatMain() {
+    return this.partie.etat.main;
+  }
+
+  #poserRepas(dt) {
+    const { geste, poseMain: p, objetMain } = this;
+    geste.t += dt;
+    const { t, repas } = geste;
+    const [long, haut] = tailleGourmandise(repas);
+    // Un temps par bouchée : on approche, on croque, on éloigne en mâchant.
+    const [depart, cadence] = [0.34, 0.62];
+    const k = Math.floor((t - depart) / cadence + 0.5);
+    if (t > depart && k >= geste.bouchees && geste.bouchees < BOUCHEES) {
+      geste.bouchees += 1;
+      geste.surTemps('bouchee', geste.bouchees);
+      if (geste.bouchees < BOUCHEES) objetMain.children[0].geometry = modeleGourmandise(repas, geste.bouchees).children[0].geometry;
+      else objetMain.visible = false;
+    }
+    if (t > depart + cadence * BOUCHEES - 0.1) {
+      this.geste = null;
+      geste.surTemps('fini');
+      return;
+    }
+    const venir = lisse(Math.min(1, t / depart));
+    // Le côté entamé reste devant la bouche : l'objet avance d'autant qu'il raccourcit.
+    const mange = (geste.bouchees / BOUCHEES) * long * (long > 0.4 ? 0.5 : 0.92);
+    const croque = Math.cos(((t - depart) / cadence) * Math.PI * 2) * 0.5 + 0.5;
+    const e = p.e;
+    const z = -0.15 - (long / 2 - mange) * e - (1 - croque) * 0.05;
+    const y = -0.056 - (haut * e) / 2 - (1 - croque) * 0.02;
+    this.support.position.set(p.x * (1 - venir), p.y + (y - p.y) * venir, p.z + (z - p.z) * venir);
+    objetMain.rotation.set(p.rx * (1 - venir), p.ry + (Math.PI / 2 - p.ry) * venir, p.rz * (1 - venir));
+  }
+
   /** De combien la tête se penche en arrière pour boire. */
   get tete() {
-    if (!this.geste) return 0;
+    if (!this.geste?.forme) return 0;
     const { t, forme } = this.geste;
     const k = lisse(Math.min(1, Math.max(0, (t - 0.85) / 0.6))) * (1 - lisse(Math.min(1, Math.max(0, (t - 2.75) / 0.45))));
     return k * (forme.incline ? 0.3 : 0.05);
@@ -371,6 +425,7 @@ export class Portables3D {
         }
         continue;
       }
+      if (vue.estColis && vue.chose.nu) continue;
       if (vue.estColis) {
         // Petit rebond à la livraison
         const t = Math.min(1, vue.age / 0.5);
@@ -386,7 +441,9 @@ export class Portables3D {
         vue.pivot.rotation.y += dt * 0.7;
       }
     }
-    if (this.support && this.geste) {
+    if (this.support && this.geste?.repas) {
+      this.#poserRepas(dt);
+    } else if (this.support && this.geste) {
       this.#poserGeste(dt);
     } else if (this.support) {
       this.arrivee = Math.min(1, this.arrivee + dt * 5);

@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from '../lib/three.js';
-import { $, cache, classe, creer, entier, euros, nombre, texte } from './dom.js';
+import { CONFIG } from '../config.js';
+import { $, cache, classe, creer, dureeTexte, entier, euros, nombre, texte } from './dom.js';
 import { aideManette, icone, touche } from './icones.js';
 
 /** Affichage par-dessus la 3D : argent, consigne, invite d'action, messages. Que du texte, sans panneau. */
@@ -9,9 +10,10 @@ const p = new Vector3();
 /** taille : { l, h } de l'image, tenue à jour par le moteur. */
 export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, surMenu }) {
   const elements = {
-    argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
+    chiffres: $('chiffres'), argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
+    regal: $('regal'), parole: $('parole'), paroleTexte: $('parole-texte'),
     messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), tourner: $('bouton-tourner'), tournerTouche: $('bouton-tourner-touche'), touches: $('touches'),
   };
   $('bouton-saut').append(icone('saut'));
@@ -73,6 +75,10 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       texte(elements.argent, euros(argentAffiche));
       const revenu = partie.revenu();
       texte(elements.revenu, `+${nombre(revenu * vitesse)}\u00a0€/s${vitesse > 1 ? `, temps ×${vitesse}` : ''}`);
+      const { regal } = etat;
+      cache(elements.regal, !regal);
+      classe(elements.chiffres, 'regal', Boolean(regal));
+      if (regal) texte(elements.regal, `${CONFIG.repas[regal.nom].nom} : +${Math.round(regal.gain * 100)}\u00a0%, ${dureeTexte(regal.reste)}`);
       texte(elements.puissance, `${nombre(partie.puissance())}\u00a0TF`);
       const charge = partie.charge(lieu);
       const capacite = partie.capacite(lieu);
@@ -83,6 +89,20 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
     objectif(phrase) {
       cache(elements.objectif, !phrase);
       if (phrase) texte(elements.objectifTexte, phrase);
+    },
+
+    /** Ce que dit quelqu'un, au-dessus de sa tête. point : null pour effacer. */
+    parole(point, phrase, camera) {
+      const ecran = point ? projeter(point, camera) : null;
+      cache(elements.parole, !ecran);
+      if (!ecran) return;
+      texte(elements.paroleTexte, phrase);
+      const large = Math.min(150, taille.l * 0.36);
+      const x = MathUtils.clamp(ecran.x, large, taille.l - large);
+      // Au-dessus, il y a déjà la consigne, les messages et, à gauche, les chiffres.
+      const haut = taille.h > taille.l ? 268 : x - large < 150 ? 176 : 118;
+      const y = MathUtils.clamp(ecran.y, haut, Math.max(haut, taille.h * 0.62));
+      elements.parole.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     },
 
     /** Repère flottant vers l'objectif. */

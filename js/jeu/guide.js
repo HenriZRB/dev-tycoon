@@ -23,7 +23,7 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     return null;
   };
 
-  if (main?.boisson) return { phrase: '', cible: null };
+  if (main?.boisson || main?.repas) return { phrase: '', cible: null };
   if (main?.deco) return { phrase: dedans ? 'Choisis sa place, puis pose-le' : 'Rentre le poser chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
   if (main?.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
   if (main?.colis) {
@@ -67,7 +67,7 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
   }
 
   // Un PC posé par terre retourne sur l'établi, s'il y a de la place.
-  const colis = etat.colis.filter((c) => !c.nu || chercher((e, id) => id === 'appart' && e.ouvert && !e.machine));
+  const colis = etat.colis.filter((c) => !c.articles[0]?.repas && (!c.nu || chercher((e, id) => id === 'appart' && e.ouvert && !e.machine)));
   if (colis.length) {
     const c = colis[0];
     if (c.nu) return { phrase: 'Repose ton PC sur l’établi', cible: au(c, 0.8) };

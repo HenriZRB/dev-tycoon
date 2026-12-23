@@ -10,7 +10,7 @@ const GACHETTES = new Set(['l2', 'r2']);
 /** Secousses : moteur grave, moteur aigu, durée en millisecondes. Mêmes noms que les sons. */
 const SECOUSSES = {
   fit: [0.5, 0.9, 60], cable: [0.25, 0.7, 45], prendre: [0, 0.35, 28], poser: [0.35, 0.15, 40], porte: [0.25, 0.1, 70], carton: [0.3, 0.4, 80],
-  allumer: [0.3, 0.6, 420], eteindre: [0.3, 0, 160], refus: [0.55, 0.1, 130], disjoncte: [1, 1, 320], sonnette: [0.15, 0.45, 170], victoire: [0.3, 0.7, 260], atterrir: [0.35, 0.1, 45],
+  allumer: [0.3, 0.6, 420], eteindre: [0.3, 0, 160], refus: [0.55, 0.1, 130], disjoncte: [1, 1, 320], sonnette: [0.15, 0.45, 170], victoire: [0.3, 0.7, 260], atterrir: [0.35, 0.1, 45], croc: [0.2, 0.5, 40], bouchee: [0.15, 0.1, 40],
 };
 /** Au doigt, seuls les gestes forts font vibrer le téléphone, et très peu. */
 const TELEPHONE = { fit: 14, cable: 12, allumer: 40, refus: 30, disjoncte: 90 };

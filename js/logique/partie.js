@@ -61,8 +61,9 @@ export class Partie {
     return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA();
   }
 
+  /** Ce que l'IA rapporte vraiment au joueur : sans la puissance louée ni la part des investisseurs, avec l'effet d'un bon repas. */
   revenu() {
-    return this.revenuPlein() * (1 - this.partReservee() / 100);
+    return this.revenuPlein() * (1 - this.partReservee() / 100) * (1 + (this.etat.regal?.gain ?? 0)) * (1 - this.partInvestie() / 100);
   }
 
   /* Temps */
@@ -81,6 +82,8 @@ export class Partie {
     etat.temps += dt;
     etat.heure += dt / CONFIG.temps.secondesParHeure;
     this.#gagner(this.revenu() * dt);
+    this.#digerer(dt);
+    this.#suivreInvestisseurs(dt);
     this.#entrainer(dt);
     this.#livrer(dt);
     this.#contrats(dt);
@@ -249,8 +252,11 @@ export class Partie {
     const colis = this.etat.colis.find((c) => c.id === id);
     if (!colis) return false;
     this.etat.colis = this.etat.colis.filter((c) => c !== colis);
-    // Un PC déjà monté se porte tel quel.
-    this.#prendre(colis.articles.length === 1 && colis.articles[0].pc ? { pc: colis.articles[0].pc } : { colis: colis.articles });
+    // Un PC déjà monté se porte tel quel, un croissant aussi.
+    const [seul] = colis.articles.length === 1 ? colis.articles : [];
+    if (seul?.pc) this.#prendre({ pc: seul.pc });
+    else if (seul?.repas) this.#prendre({ repas: seul.repas });
+    else this.#prendre({ colis: colis.articles });
     return true;
   }
 
@@ -274,6 +280,42 @@ export class Partie {
     if (this.etat.main || !Object.hasOwn(CONFIG.boissons.liste, boisson)) return false;
     this.#prendre({ boisson });
     return true;
+  }
+
+  /* À manger */
+
+  /** On paie au comptoir, et ça arrive en main. */
+  acheterRepas(repas) {
+    if (this.etat.main || !Object.hasOwn(CONFIG.repas, repas) || !this.payer(CONFIG.repas[repas].prix)) return false;
+    this.#prendre({ repas });
+    this.emettre('repas-achete', { repas });
+    return true;
+  }
+
+  /**
+   * Mange ce qu'on tient : les gains montent un moment. Le meilleur bonus gagne, et ce qui restait de l'autre
+   * s'ajoute en durée : rien n'est perdu, rien n'est gagné à manger dans le désordre.
+   */
+  manger() {
+    const { repas } = this.etat.main ?? {};
+    if (!repas) return false;
+    const { gain, duree } = CONFIG.repas[repas];
+    const avant = this.etat.regal ?? { nom: repas, gain: 0, reste: 0 };
+    const meilleur = Math.max(gain, avant.gain);
+    const reste = Math.min(CONFIG.regalMax, (gain * duree + avant.gain * avant.reste) / meilleur);
+    this.etat.regal = { nom: gain >= avant.gain ? repas : avant.nom, gain: meilleur, reste };
+    this.#prendre(null);
+    this.emettre('regal', { repas, ...this.etat.regal });
+    return true;
+  }
+
+  #digerer(dt) {
+    const { regal } = this.etat;
+    if (!regal) return;
+    regal.reste -= dt;
+    if (regal.reste > 0) return;
+    this.etat.regal = null;
+    this.emettre('regal-fini');
   }
 
   /* Déco */
@@ -341,7 +383,7 @@ export class Partie {
   /** Peut-on poser cette pièce ici (par défaut, celle qu'on tient) ? Même réponse que « monter », sans rien changer. */
   verifier(lieu, rang, palette = null, main = this.etat.main) {
     const e = this.emplacement(lieu, rang);
-    if (!main || main.boisson || main.deco) return { ok: false, raison: '' };
+    if (!main || main.boisson || main.deco || main.repas) return { ok: false, raison: '' };
     if (!e.ouvert) return { ok: false, raison: 'Débloque d’abord cet emplacement.' };
     const genre = CONFIG.lieux[lieu].machine;
     if (main.colis) return { ok: false, raison: 'Pose le colis et ouvre-le.' };
@@ -596,7 +638,7 @@ export class Partie {
   /* Reprise */
 
   valeurReprise(objet = this.etat.main) {
-    if (!objet || objet.cable || objet.colis || objet.boisson) return 0;
+    if (!objet || objet.cable || objet.colis || objet.boisson || objet.repas) return 0;
     if (objet.deco) return Math.floor(CONFIG.deco[objet.deco].prix * CONFIG.reprise);
     const pieces = objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau]];
     return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * CONFIG.reprise * (objet.qte ?? 1));
@@ -622,8 +664,8 @@ export class Partie {
   manqueAuRedemarrage() {
     const { etat } = this;
     const { main } = etat;
-    // Une déco ne fait pas tourner un PC.
-    const utile = (c) => c.articles.some((a) => !a.deco);
+    // Une déco ou un croissant ne fait pas tourner un PC.
+    const utile = (c) => c.articles.some((a) => !a.deco && !a.repas);
     if (etat.enRoute.some(utile) || etat.colis.some(utile) || main?.colis || main?.pc) return 0;
     if (this.machines().some((m) => m.marche)) return 0;
     const finies = Object.keys(etat.lieux).flatMap((lieu) => this.machines(lieu).filter(complete).map((m) => ({ lieu, m })));
@@ -662,6 +704,82 @@ export class Partie {
     const montant = Math.ceil(manque / CONFIG.secours.arrondi) * CONFIG.secours.arrondi;
     this.etat.argent += montant;
     this.emettre('secours', { montant });
+  }
+
+  /* Investisseurs */
+
+  /** Valeur de l'entreprise, d'après les meilleurs gains jamais atteints : éteindre ses machines ne la fait pas baisser. */
+  valeur() {
+    return arrondir(this.etat.capital.sommet * 60 * CONFIG.investisseurs.minutes);
+  }
+
+  partDe(qui) {
+    return this.etat.capital.parts.find((p) => p.qui === qui) ?? null;
+  }
+
+  /** Part des gains de l'IA qui va aux investisseurs, en %. */
+  partInvestie() {
+    return this.etat.capital.parts.reduce((s, p) => s + p.part, 0);
+  }
+
+  attenteInvestisseur(qui) {
+    return Math.max(0, (this.etat.capital.attentes[qui] ?? 0) - this.etat.temps);
+  }
+
+  /** Ce qu'il propose. confiance : bonnes réponses moins mauvaises. */
+  offreInvestisseur(qui, confiance = 0, negocie = false) {
+    const { liste, confiance: paliers, negociation } = CONFIG.investisseurs;
+    const { part, multiple } = liste[qui];
+    const palier = paliers[Math.min(paliers.length - 1, Math.max(0, confiance))];
+    return arrondir(this.valeur() * (part / 100) * multiple * palier * (negocie ? negociation : 1));
+  }
+
+  investir(qui, montant) {
+    const { capital } = this.etat;
+    if (this.partDe(qui) || capital.sommet < CONFIG.investisseurs.liste[qui].seuil) return false;
+    const { part, objectif } = CONFIG.investisseurs.liste[qui];
+    capital.parts.push({ qui, part, montant, objectif: { revenu: capital.sommet * objectif.fois, reste: objectif.minutes * 60 } });
+    this.etat.argent += montant;
+    this.emettre('investissement', { qui, montant, part });
+    return true;
+  }
+
+  refuserInvestisseur(qui) {
+    this.etat.capital.attentes[qui] = this.etat.temps + CONFIG.investisseurs.attente;
+  }
+
+  prixRachat(qui) {
+    const p = this.partDe(qui);
+    if (!p) return 0;
+    return arrondir(this.valeur() * (p.part / 100) * CONFIG.investisseurs.liste[qui].multiple * CONFIG.investisseurs.rachat);
+  }
+
+  racheter(qui) {
+    const p = this.partDe(qui);
+    if (!p || !this.payer(this.prixRachat(qui))) return false;
+    this.etat.capital.parts = this.etat.capital.parts.filter((x) => x !== p);
+    this.refuserInvestisseur(qui);
+    this.emettre('rachat', { qui, part: p.part });
+    return true;
+  }
+
+  #suivreInvestisseurs(dt) {
+    const { capital } = this.etat;
+    const revenu = this.revenuPlein();
+    capital.sommet = Math.max(capital.sommet, revenu);
+    for (const p of capital.parts) {
+      if (!p.objectif) continue;
+      p.objectif.reste -= dt;
+      if (revenu >= p.objectif.revenu) {
+        const rendu = p.part / 2;
+        p.part -= rendu;
+        p.objectif = null;
+        this.emettre('objectif-atteint', { qui: p.qui, rendu, part: p.part });
+      } else if (p.objectif.reste <= 0) {
+        p.objectif = null;
+        this.emettre('objectif-manque', { qui: p.qui, part: p.part });
+      }
+    }
   }
 
   /* Contrats */

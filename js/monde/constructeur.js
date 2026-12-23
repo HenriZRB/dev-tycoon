@@ -20,7 +20,7 @@ const couleur = new Color();
 
 /** Matières qui reçoivent la lumière calculée d'avance (voir lumiere.js). */
 export const CUITES = new Set(['parquet', 'briques', 'beton', 'betonPoli', 'bitume', 'trottoir', 'enduit', 'bois', 'tissu', 'bardage', 'carton',
-  'peint', 'mat', 'plastique', 'laque', 'metal', 'metalSombre', 'feuille', 'feuillage', 'voilage', 'grille']);
+  'peint', 'mat', 'plastique', 'laque', 'metal', 'metalSombre', 'feuille', 'feuillage', 'voilage', 'grille', 'carreaux', 'faience', 'osier', 'marbre', 'gourmand']);
 
 /**
  * Découpe les triangles plus longs que la maille : la lumière cuite est rangée

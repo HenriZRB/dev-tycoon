@@ -1,6 +1,6 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, NormalBlending, Points, PointsMaterial } from '../lib/three.js';
 
-/** Deux réserves de particules : étincelles lumineuses et bouts de carton. */
+/** Trois réserves de particules : étincelles lumineuses, bouts de carton et miettes. */
 const MAX = 160;
 
 function reserve(scene, taille, melange) {
@@ -18,6 +18,7 @@ export class Particules {
   constructor(scene) {
     this.lumiere = reserve(scene, 0.018, AdditiveBlending);
     this.carton = reserve(scene, 0.035, NormalBlending);
+    this.miette = reserve(scene, 0.0032, NormalBlending);
   }
 
   #emettre(r, point, { vitesse, monte, vie, couleurs, chute }) {
@@ -39,8 +40,12 @@ export class Particules {
     for (let i = 0; i < 26; i += 1) this.#emettre(this.carton, point, { vitesse: 1.3, monte: 1.7, vie: 0.8, couleurs: ['#c99a66', '#dfb483', '#a87a4c'], chute: 6 });
   }
 
+  miettes(point) {
+    for (let i = 0; i < 16; i += 1) this.#emettre(this.miette, point, { vitesse: 0.16, monte: 0.12, vie: 0.6, couleurs: ['#e9c07a', '#c98a45', '#f7e3b8'], chute: 3 });
+  }
+
   avancer(dt) {
-    for (const r of [this.lumiere, this.carton]) {
+    for (const r of [this.lumiere, this.carton, this.miette]) {
       const p = r.g.attributes.position;
       const c = r.g.attributes.color;
       let bouge = false;
