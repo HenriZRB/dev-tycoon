@@ -3,6 +3,7 @@ import { fusionner } from '../fusion.js';
 import { atelier, contour, finir, plaque } from '../pieces/atelier.js';
 import { APPART as A, FRIGO } from '../plan.js';
 import { boisson, FORMES } from './boissons.js';
+import { arrondi } from './outils.js';
 import { imprimes } from './planche.js';
 
 /**
@@ -11,7 +12,6 @@ import { imprimes } from './planche.js';
  * Repère : x au milieu, y au sol, z contre le mur, la porte vers +z.
  */
 
-const TAU = Math.PI * 2;
 export const ROUGE = '#d8553f';
 const BLANC = '#f3f7f9';
 /** Intérieur : du plancher au plafond, et la largeur utile. */
@@ -25,18 +25,6 @@ const RANGS = [
   ['cola', -0.21, 1], ['cola', -0.134, 1], ['limonade', -0.05, 1], ['limonade', 0.026, 1], ['the', 0.11, 1], ['the', 0.186, 1],
   ['eau', -0.206, 2], ['eau', -0.134, 2], ['jus', -0.05, 2], ['jus', 0.03, 2], ['energie', 0.116, 2], ['energie', 0.18, 2],
 ];
-
-/** Rectangle aux coins ronds. */
-export function arrondi(l, h, r, cx = 0, cy = 0, n = 7) {
-  const points = [];
-  for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) {
-    for (let i = 0; i <= n; i += 1) {
-      const a = (a0 + i / n) * (Math.PI / 2);
-      points.push([cx + sx * (l / 2 - r) + Math.cos(a) * r, cy + sy * (h / 2 - r) + Math.sin(a) * r]);
-    }
-  }
-  return points;
-}
 
 function pot(c, x, y, z, r, h, cle, contenu, couvercle) {
   c.rond('verreClair', x, y, z, 'y', [[0, 0.002], [r * 0.92, 0], [r, 0.006], [r, h * 0.78], [r * 0.86, h * 0.86], [r * 0.86, h * 0.9]], '#e8f4f4', 20);

@@ -20,6 +20,8 @@ export function nouvelEtat() {
     colis: [],
     pieces: [],
     main: null,
+    // Déco posée dans l'appartement
+    deco: [],
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
     joueur: null,
     numero: 1,
@@ -41,7 +43,13 @@ function lirePiece(p) {
   return { type: p.type, niveau: p.niveau, qte: p.qte };
 }
 
+const estDeco = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.deco, v);
+
 function lireArticle(a) {
+  if (a?.deco) {
+    exiger(estDeco(a.deco));
+    return { deco: a.deco };
+  }
   if (a?.pc) return { pc: lireMachine(a.pc, 'pc') };
   return lirePiece(a);
 }
@@ -121,7 +129,8 @@ export function restaurerEtat(brut) {
     });
     e.colis = liste(brut.colis).map((c) => {
       exiger(estObjet(c) && entier(c.id, 0));
-      return { id: c.id, articles: liste(c.articles).map(lireArticle), ...lirePosition(c) };
+      // nu : un PC posé tel quel, sans carton.
+      return { id: c.id, articles: liste(c.articles).map(lireArticle), ...lirePosition(c), ...(c.nu === true ? { nu: true } : {}) };
     });
     e.pieces = liste(brut.pieces).map((p) => ({ id: entier(p?.id, 0) ? p.id : 0, ...lirePiece(p), ...lirePosition(p) }));
     if (brut.main) {
@@ -130,9 +139,16 @@ export function restaurerEtat(brut) {
       else if (brut.main.boisson) {
         exiger(Object.hasOwn(CONFIG.boissons.liste, brut.main.boisson));
         e.main = { boisson: brut.main.boisson };
-      } else if (brut.main?.pc) e.main = { pc: lireMachine(brut.main.pc, 'pc') };
+      } else if (brut.main.deco) e.main = lireArticle(brut.main);
+      else if (brut.main?.pc) e.main = { pc: lireMachine(brut.main.pc, 'pc') };
       else e.main = lirePiece(brut.main);
     }
+
+    e.deco = liste(brut.deco).map((d) => {
+      exiger(estObjet(d) && entier(d.id, 0) && estDeco(d.modele));
+      exiger([undefined, null, 'nord', 'sud', 'est', 'ouest'].includes(d.mur));
+      return { id: d.id, modele: d.modele, ...lirePosition(d), mur: d.mur ?? null, sur: entier(d.sur, 0) ? d.sur : null, eteint: d.eteint === true };
+    });
 
     exiger(estObjet(brut.contrats));
     e.contrats.offres = liste(brut.contrats.offres).map(lireContrat);

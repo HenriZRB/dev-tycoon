@@ -51,10 +51,20 @@
 
     <div id="manche"><i id="manche-pouce"></i></div>
     <button type="button" id="bouton-poser" hidden><i id="bouton-poser-touche"></i><span>Poser</span></button>
+    <button type="button" id="bouton-tourner" hidden><i id="bouton-tourner-touche"></i><span>Tourner</span></button>
     <button type="button" id="bouton-action" hidden><b id="bouton-action-texte"></b></button>
     <button type="button" id="bouton-saut" aria-label="Sauter"></button>
     <p id="touches"></p>
   </div>
+
+  <section id="penche" data-libre aria-label="PC ouvert" hidden>
+    <svg id="penche-traits" aria-hidden="true"></svg>
+    <div id="penche-gauche" class="noms"></div>
+    <div id="penche-droite" class="noms"></div>
+    <p id="penche-etat"></p>
+    <div id="penche-actions"></div>
+    <p id="penche-manette" class="aide-manette"></p>
+  </section>
 
   <section id="portable" role="dialog" aria-label="Laptop" hidden>
     <div id="portable-fonds" aria-hidden="true"><i></i><i></i></div>

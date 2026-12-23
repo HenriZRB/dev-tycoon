@@ -24,6 +24,8 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
   };
 
   if (main?.boisson) return { phrase: '', cible: null };
+  if (main?.deco) return { phrase: dedans ? 'Choisis sa place, puis pose-le' : 'Rentre le poser chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
+  if (main?.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
   if (main?.colis) {
     const tour = main.colis.some((a) => deTour(a.type));
     const place = chercher((e, id) => e.ouvert && !e.machine && (id !== 'appart') === tour) ?? { id: 'appart', rang: 1 };
@@ -64,8 +66,11 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     }
   }
 
-  if (etat.colis.length) {
-    const c = etat.colis[0];
+  // Un PC posé par terre retourne sur l'établi, s'il y a de la place.
+  const colis = etat.colis.filter((c) => !c.nu || chercher((e, id) => id === 'appart' && e.ouvert && !e.machine));
+  if (colis.length) {
+    const c = colis[0];
+    if (c.nu) return { phrase: 'Repose ton PC sur l’établi', cible: au(c, 0.8) };
     const palier = c.x > PORTE.x && c.y > 2;
     if (palier && dedans && !porteOuverte) return { phrase: 'On a sonné ! Ouvre la porte', cible: { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
     return { phrase: 'Va chercher ton colis', cible: au(c, 0.8) };

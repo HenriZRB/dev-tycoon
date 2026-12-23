@@ -380,3 +380,53 @@ test('une boisson se prend les mains libres, et suit la sauvegarde', () => {
   assert.deepEqual(relue.main, { boisson: 'cola' });
   assert.equal(restaurerEtat({ ...JSON.parse(JSON.stringify(partie.etat)), main: { boisson: 'poison' } }), null);
 });
+
+test('retirer une pièce : elle arrive en main, le PC s’éteint, et tout se remonte', () => {
+  const p = nouvelle(50000);
+  assert.ok(p.ameliorerElectricite('appart'));
+  monterPack(p, 'gaming', 0);
+  const m = p.emplacement('appart', 0).machine;
+  assert.equal(p.allumer('appart', 0), true);
+  const avant = structuredClone(m);
+  // Ce qui tient dessous attend.
+  for (const [type, dabord] of [['processeur', 'refroidisseur'], ['carteMere', 'carte graphique'], ['boitier', 'carte mère']]) {
+    assert.equal(p.retirer('appart', 0, type), false, type);
+    assert.match(p.refus.pop(), new RegExp(`Retire d’abord .*${dabord}`));
+  }
+  assert.equal(m.marche, true, 'rien n’a bougé');
+  assert.equal(p.retirer('appart', 0, 'carteGraphique', 0), true);
+  assert.deepEqual(p.main, { type: 'carteGraphique', niveau: avant.gpu[0], qte: 1 });
+  assert.equal(m.marche, false);
+  assert.equal(m.courant && m.reseau, true, 'les câbles restent branchés');
+  assert.equal(p.retirer('appart', 0, 'memoire'), false, 'les mains sont prises');
+  assert.equal(p.monter('appart', 0), true);
+  assert.equal(p.allumer('appart', 0), true);
+  assert.deepEqual(p.emplacement('appart', 0).machine, avant);
+
+  // Tout démonter, dans un ordre possible, puis reprendre le boîtier vide.
+  for (const type of ['ventirad', 'carteGraphique', 'memoire', 'processeur', 'carteMere', 'alimentation', 'ventilateurs', 'boitier']) {
+    assert.equal(p.retirer('appart', 0, type), true, type);
+    assert.equal(p.main.type, type);
+    p.viderMain();
+  }
+  assert.equal(p.emplacement('appart', 0).machine, null);
+});
+
+test('retirer le PC entier, puis le reposer ailleurs', () => {
+  const p = nouvelle(50000);
+  p.debloquer('appart', 1);
+  monterPack(p, 'debutant', 0);
+  const { pieces, gpu } = structuredClone(p.emplacement('appart', 0).machine);
+  assert.equal(p.retirerPC('appart', 0), true);
+  assert.equal(p.emplacement('appart', 0).machine, null);
+  assert.deepEqual(p.main, { pc: { genre: 'pc', pieces, gpu, courant: false, reseau: false, marche: false } });
+  assert.ok(p.valeurReprise() > 0);
+  // Posé par terre sans carton, il survit à une sauvegarde.
+  const { pc } = p.viderMain();
+  const colis = p.poserColis([{ pc }], { x: 1, y: 3.2, z: -11, cap: 0, nu: true });
+  const relue = restaurerEtat(JSON.parse(JSON.stringify(p.etat)));
+  assert.equal(relue.colis[0].nu, true);
+  assert.equal(p.prendreColis(colis.id), true);
+  assert.equal(p.monter('appart', 1), true);
+  assert.deepEqual(p.emplacement('appart', 1).machine.gpu, gpu);
+});

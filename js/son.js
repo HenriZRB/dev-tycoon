@@ -246,6 +246,33 @@ export class Sons {
     this.#souffle(0.32, 0.1, { volume: 0.13, frequence: 260 });
   }
 
+  /** Une vis qui cède, puis la pièce qui glisse. */
+  _retirer() {
+    this.#souffle(0, 0.03, { volume: 0.2, frequence: 3200, q: 2 });
+    this.#note(210, 0.02, 0.07, { volume: 0.12, vers: 120, forme: 'triangle' });
+    this.#souffle(0.07, 0.16, { volume: 0.12, frequence: 1500, q: 0.7 });
+  }
+
+  _penche() {
+    this.#souffle(0, 0.26, { volume: 0.06, frequence: 520, q: 0.5 });
+  }
+
+  _tourner() {
+    this.#souffle(0, 0.045, { volume: 0.08, frequence: 900, q: 1.4 });
+  }
+
+  _interrupteur() {
+    this.#souffle(0, 0.018, { volume: 0.24, frequence: 2600, q: 1.8 });
+    this.#souffle(0.05, 0.02, { volume: 0.14, frequence: 1700, q: 1.8 });
+  }
+
+  /** Coin ! */
+  _canard() {
+    this.#note(620, 0, 0.13, { volume: 0.1, vers: 1250, forme: 'sawtooth', attaque: 0.012 });
+    this.#note(1220, 0.15, 0.17, { volume: 0.09, vers: 560, forme: 'sawtooth', attaque: 0.01 });
+    this.#souffle(0, 0.3, { volume: 0.05, frequence: 2400, q: 0.8 });
+  }
+
   _frigo() {
     this.#souffle(0, 0.07, { volume: 0.2, frequence: 340, q: 0.8 });
     this.#souffle(0.05, 0.3, { volume: 0.05, frequence: 700, vers: 1300, q: 0.7 });

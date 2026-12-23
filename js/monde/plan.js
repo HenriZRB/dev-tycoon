@@ -29,6 +29,49 @@ export const LIT = {
   lever: { x: -1.86, y: 3.2, z: -9.1, cap: Math.PI - 0.75, tangage: -0.08 },
 };
 
+/*
+ * Où décorer l'appartement. Les hauteurs partent du sol de l'appartement.
+ */
+
+const slot = (x) => [x - 0.3, x + 0.3];
+const POUTRES = [-2.3, 0, 2.3].map((x) => [x - 0.09, x + 0.09, 2.56, 2.75]);
+
+/**
+ * Murs. axe : l'axe qui traverse le mur. pos : sa position. cap : vers où regarde un objet accroché.
+ * de, a : étendue le long du mur. pris : [de, a, bas, haut], ce qui l'occupe déjà.
+ */
+export const MURS = {
+  nord: {
+    axe: 'z', pos: APPART.z0, cap: 0, de: APPART.x0, a: APPART.x1,
+    pris: [[-3.4, -1.6, 0, 2.14], [-1.6, -0.94, 0, 1.78], [-0.96, -0.47, 1.42, 1.95], [-0.74, 2.74, 0, 0.93], ...[-0.28, 0.57, 1.42, 2.27].map((x) => [...slot(x), 0.8, 1.4]), [-0.74, 2.74, 1.95, 2.36], ...POUTRES],
+  },
+  sud: {
+    axe: 'z', pos: APPART.z1, cap: Math.PI, de: APPART.x0, a: APPART.x1,
+    pris: [[-3.05, 2.36, 0, 2.6], [-3.4, -2.7, 0, 1.65], [2.86, 3.34, 0, 1.74], ...POUTRES],
+  },
+  ouest: {
+    axe: 'x', pos: APPART.x0, cap: Math.PI / 2, de: APPART.z0, a: APPART.z1,
+    pris: [[-13.4, -12.72, 0, 2.14], [-11.7, -11.0, 1.12, 2.07], [-11.02, -10.6, 1.27, 1.84], [-10.92, -10.42, 0, 0.82], [-10.42, -8.22, 0, 0.64], [-8.38, -8.2, 0, 0.86], [-9.94, -8.32, 1.31, 2.2], [-8.12, -7.2, 0, 1.7]],
+  },
+  est: {
+    axe: 'x', pos: APPART.x1, cap: -Math.PI / 2, de: APPART.z0, a: APPART.z1,
+    pris: [[-13.08, -11.9, 0, 2.22], [-11.62, -11.08, 1.18, 2.75], [-10.92, -10.38, 0, 0.68], [-10.0, -8.1, 0, 0.88], [-7.94, -7.5, 0, 1.74]],
+  },
+};
+
+/** Meubles où poser de petits objets. x, z : centre. l, p : largeur et profondeur. pris : [x0, x1, z0, z1] dans le monde. */
+export const PLANS = [
+  { x: -0.35, z: -7.66, l: 1.7, p: 0.72, y: 0.775, pris: [[-0.58, -0.12, -7.92, -7.52], [-0.02, 0.38, -7.68, -7.38], [-0.93, -0.81, -7.84, -7.72], [-1.25, -0.84, -7.68, -7.25]] },
+  { x: 1.0, z: -13.0, l: 3.4, p: 0.76, y: 0.8, pris: [-0.28, 0.57, 1.42, 2.27].map((x) => [...slot(x), -13.4, -12.74]) },
+  { x: -2.51, z: -13.09, l: 1.74, p: 0.6, y: 0.9, pris: [[-3.24, -2.66, -13.4, -12.84], [-2.3, -1.7, -13.4, -12.82]] },
+  { x: FRIGO.x, z: -13.12, l: 0.58, p: 0.48, y: FRIGO.h, pris: [] },
+  { x: -0.35, z: -7.245, l: 4.2, p: 0.15, y: 0.722, pris: [[-1.24, 0.54, -7.4, -7.1]] },
+  { x: 2.82, z: -9.05, l: 0.56, p: 1.34, y: 0.525, pris: [[2.98, 3.3, -9.76, -9.32], [2.98, 3.3, -8.78, -8.34]] },
+];
+
+/** Au sol, on garde le passage de la porte d'entrée. */
+export const PASSAGE = [2.4, 3.4, -13.0, -11.95];
+
 /** Une tour de data center : largeur, hauteur, profondeur. */
 export const TOUR = { l: 1.2, h: 2.3, p: 0.82 };
 

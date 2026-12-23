@@ -13,6 +13,7 @@ import { construireVille } from './monde/ville.js';
 import { Ciel } from './monde/ciel.js';
 import { preparerObjets } from './monde/objets.js';
 import { FORMES } from './monde/maison/boissons.js';
+import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
 import { Frigo } from './monde/maison/frigo.js';
 import { preparerMaison } from './monde/maison/planche.js';
 import * as mobilier from './monde/mobilier.js';
@@ -30,6 +31,8 @@ import { Controles } from './jeu/controles.js';
 import { Manette } from './jeu/manette.js';
 import { Veille } from './jeu/veille.js';
 import { Interactions } from './jeu/interactions.js';
+import { Penche } from './jeu/penche.js';
+import { Placement } from './jeu/placement.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
 import { aideManette } from './ui/icones.js';
@@ -56,6 +59,7 @@ const { scene, camera } = moteur;
 const { matieres, gestionnaire } = creerMatieres();
 preparerObjets(matieres);
 preparerMaison(matieres);
+preparerDeco(matieres);
 const constructeur = new Constructeur(matieres);
 construireAppartement(constructeur);
 construireVille(constructeur);
@@ -106,11 +110,12 @@ const porte = {
 
 const invisible = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const machines = new Machines3D(scene, partie, matieres, { ...box.userData, cube: new BoxGeometry(1, 1, 1), ombre: invisible }, decorAppart);
+const deco3d = new Deco3D({ parent: decorAppart, scene, partie, matieres, collisions });
 const tours = new Tours3D(scene, partie, matieres, collisions);
 const hangars = new Hangars3D(scene, partie, zones, tours, collisions);
 /** Qui dessine les machines de ce lieu ? */
 const vues = (lieu) => (lieu === 'appart' ? machines : tours);
-const portables = new Portables3D(scene, camera, partie);
+const portables = new Portables3D(scene, camera, partie, matieres);
 const particules = new Particules(scene);
 const reflets = new Reflets(moteur, scene);
 
@@ -135,7 +140,9 @@ const toucher = (x, y) => {
   const direction = new Vector3((x / l) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
   const dessous = interactions.choisir(lieu, direction);
   if (dessous?.agir && !dessous.achat) {
-    dessous.agir();
+    // Une déco posée ne bouge pas par accident : au doigt, on l'allume, on l'éteint, on appuie dessus.
+    if (!dessous.confirmer) dessous.agir();
+    else dessous.second?.agir();
     return;
   }
   // Le milieu de l'écran vaut le gros bouton, et toucher le colis qu'on porte l'ouvre.
@@ -149,7 +156,7 @@ const poser = () => {
   if (mode !== 'jeu') return;
   const { main } = partie;
   if (!main) {
-    choix?.eteindre?.();
+    choix?.second?.agir();
     return;
   }
   if (main.boisson) {
@@ -159,14 +166,29 @@ const poser = () => {
     sons.jouer('poser');
     return;
   }
-  const p = devant(main.colis || main.pc ? 0.9 : 0.8);
-  partie.viderMain();
-  if (main.colis || main.pc) partie.poserColis(main.colis ?? [{ pc: main.pc }], p);
-  else if (!main.cable) partie.poserPiece(main, p);
-  sons.jouer('poser');
+  const gros = Boolean(main.colis || main.pc || main.deco);
+  deposer(viserSol(gros) ?? degager(devant(gros ? 0.9 : 0.8), gros));
 };
 
-const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surMode: () => presenterCommandes() });
+/** Pose à cet endroit ce qu'on tient. Une déco retourne dans son carton, un câble sur son crochet. */
+function deposer(p) {
+  const { main } = partie;
+  partie.viderMain();
+  if (main.deco) partie.poserColis([{ deco: main.deco }], p);
+  else if (main.pc) partie.poserColis([{ pc: main.pc }], { ...p, nu: true });
+  else if (main.colis) partie.poserColis(main.colis, p);
+  else if (!main.cable) partie.poserPiece(main, p);
+  sons.jouer('poser');
+}
+
+/** Un huitième de tour à la déco tenue. */
+const tourner = () => {
+  if (mode !== 'jeu' || !choix?.tourner) return;
+  interactions.tours += 1;
+  sons.jouer('tourner');
+};
+
+const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surTourner: tourner, surMode: () => presenterCommandes() });
 controles.sensibilite = reglages.sensibilite;
 
 const hud = creerHud({
@@ -174,6 +196,7 @@ const hud = creerHud({
   surSaut: () => { controles.saut = true; },
   surAction: agir,
   surPoser: poser,
+  surTourner: tourner,
   surMenu: () => ouvrirMenu(true),
 });
 
@@ -206,6 +229,7 @@ function presenterCommandes() {
   const aides = {
     'accueil-manette': [['croix', 'jouer'], [['stickGauche', 'stickDroit'], 'marcher et regarder'], ['carre', 'agir']],
     'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter']],
+    'penche-manette': [['croix', 'choisir'], ['stickDroit', 'tourner autour'], ['rond', 'reculer']],
     'portable-manette': [['croix', 'choisir'], ['rond', 'retour'], [['l1', 'r1'], 'rayons'], ['stickDroit', 'défiler']],
   };
   for (const [id, liste] of Object.entries(aides)) $(id).replaceChildren(...aideManette(liste, manette.famille));
@@ -223,10 +247,21 @@ function piloter(dt) {
     else if (manette.appui('carre', 'r2', 'rond', 'croix')) seLever();
     return;
   }
+  if (mode === 'penche') {
+    const racine = $('penche');
+    navigation.tenir(racine, penche.page, penche.depart);
+    penche.tourner(-manette.regard.x * dt * 1.5, manette.regard.y * dt * 1.2);
+    if (manette.direction) navigation.bouger(racine, manette.direction);
+    else if (manette.appui('croix', 'carre', 'r2')) navigation.activer(racine);
+    else if (manette.appui('rond')) penche.fermer();
+    else if (manette.appui('options', 'pave')) ouvrirMenu(true);
+    return;
+  }
   if (mode === 'jeu') {
     if (manette.appui('options', 'pave')) ouvrirMenu(true);
     else if (manette.appui('carre', 'r2')) agir();
     else if (manette.appui('rond')) poser();
+    else if (manette.appui('triangle')) tourner();
     if (manette.appui('croix')) controles.saut = true;
     return;
   }
@@ -266,6 +301,64 @@ function devant(distance) {
   return { x: jx, y: jy, z: jz, cap: joueur.cap + Math.PI };
 }
 
+/** Ce qu'on pose ici tomberait-il dans une machine, ou sur ce qui est déjà par terre ? */
+function encombre({ x, y, z }, gros) {
+  const marge = gros ? 0.2 : 0.06;
+  const [l, p] = lieu === 'appart' ? [0.3, 0.16] : [0.7, 0.7];
+  if (EMPLACEMENTS[lieu].some((e) => Math.abs(y - e.y) < 0.4 && Math.abs(x - e.x) < l + marge && Math.abs(z - e.z) < p + marge)) return true;
+  return [...partie.etat.pieces.map((o) => [o, ['boitier', 'tour', 'palette'].includes(o.type) ? 0.3 : 0.14]), ...partie.etat.colis.map((o) => [o, 0.3])]
+    .some(([o, rayon]) => Math.abs(o.y - y) < 0.4 && Math.hypot(o.x - x, o.z - z) < rayon + (gros ? 0.3 : 0.14));
+}
+
+/** Le point libre le plus proche de celui-ci, à la même hauteur. */
+function degager(point, gros) {
+  if (!encombre(point, gros)) return point;
+  const { yeux } = joueur;
+  for (const r of [0.2, 0.35, 0.5, 0.7, 0.9]) {
+    for (let i = 0; i < 12; i += 1) {
+      const a = joueur.cap + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6);
+      const p = { ...point, x: point.x + Math.sin(a) * r, z: point.z + Math.cos(a) * r };
+      if (Math.abs((collisions.sol(p.x, p.z, point.y + 0.1, 0.14) ?? -9) - point.y) > 0.02 || encombre(p, gros)) continue;
+      if (!collisions.coupe(yeux, new Vector3(p.x, p.y + 0.06, p.z), 0.08)) return p;
+    }
+  }
+  return point;
+}
+
+/** Endroit qu'on regarde, au sol ou sur un meuble : { x, y, z, cap }, ou null s'il est trop loin. gros : un colis ou un PC. */
+function viserSol(gros = false) {
+  const d = joueur.regard(new Vector3());
+  const { yeux } = joueur;
+  const p = new Vector3();
+  for (let r = 0.5; r < 3.4; r += 0.05) {
+    p.copy(yeux).addScaledVector(d, r);
+    if (Math.hypot(p.x - yeux.x, p.z - yeux.z) > 2.4) return null;
+    const y = collisions.sol(p.x, p.z, yeux.y - 0.35, 0.1);
+    if (y === null || p.y > y) continue;
+    // Trop vertical : ce serait sous ses propres pieds.
+    if (Math.hypot(p.x - yeux.x, p.z - yeux.z) < 0.4) return null;
+    if (collisions.coupe(yeux, new Vector3(p.x, y + 0.06, p.z), 0.08)) return null;
+    return degager({ x: p.x, y, z: p.z, cap: joueur.cap + Math.PI }, gros);
+  }
+  return null;
+}
+
+/** Place libre par terre, à côté du joueur : penché sur un PC, on n'encombre pas l'établi. */
+function aCote() {
+  const { x: jx, y: jy, z: jz } = joueur.position;
+  for (const r of [0.8, 1.15, 1.5]) {
+    for (const a of [1.1, -1.1, 1.75, -1.75, 2.4, -2.4, Math.PI]) {
+      const [x, z] = [jx + Math.sin(joueur.cap + a) * r, jz + Math.cos(joueur.cap + a) * r];
+      const y = collisions.sol(x, z, jy + 0.4, 0.17);
+      if (y === null || Math.abs(y - jy) > 0.05) continue;
+      if (collisions.coupe(new Vector3(jx, jy + 0.5, jz), new Vector3(x, jy + 0.5, z), 0)) continue;
+      if ([...partie.etat.pieces, ...partie.etat.colis].some((o) => Math.hypot(o.x - x, o.z - z) < 0.46)) continue;
+      return { x, y, z, cap: joueur.cap + a + Math.PI };
+    }
+  }
+  return devant(0.8);
+}
+
 /** Garde un point dans la pièce où se trouve le joueur. */
 function borner(point) {
   if (dedans()) {
@@ -300,7 +393,11 @@ const actions = {
     sons.jouer('frigo');
   },
   prendreBoisson: (place) => {
-    if (!partie.prendreBoisson(frigo.places[place].genre)) return;
+    const { x, y, z } = frigo.cibles.boissons.find((b) => b.place === place) ?? {};
+    if (x !== undefined) portables.origine = { position: new Vector3(x, y, z), quaternion: new Quaternion(), echelle: 1 };
+    const fait = partie.prendreBoisson(frigo.places[place].genre);
+    portables.origine = null;
+    if (!fait) return;
     frigo.prendre(place);
     sons.jouer('prendre');
   },
@@ -316,9 +413,34 @@ const actions = {
       }
     });
   },
+  poserDeco: (place) => {
+    if (!partie.poserDeco(place)) return;
+    interactions.tours = 0;
+    sons.jouer('fit');
+    particules.etincelles(new Vector3(place.x, place.y + 0.12, place.z), 12);
+  },
+  deplacerDeco: (id) => {
+    interactions.tours = 0;
+    if (partie.deplacerDeco(id)) sons.jouer('prendre');
+  },
+  basculerDeco: avecSon('interrupteur', (id) => partie.basculerDeco(id)),
+  couiner: () => sons.jouer('canard'),
   prendreColis: avecSon('prendre', (id) => partie.prendreColis(id)),
   prendrePiece: avecSon('prendre', (id) => partie.prendrePiece(id)),
-  prendreCable: avecSon('prendre', (cable) => partie.prendreCable(cable)),
+  prendreCable: avecSon('prendre', (cable) => {
+    const { x, y, z } = placeCables;
+    portables.origine = { position: new Vector3(x + (cable === 'courant' ? -0.115 : 0.115), y, z + 0.05), quaternion: new Quaternion(), echelle: 1 };
+    const fait = partie.prendreCable(cable);
+    portables.origine = null;
+    return fait;
+  }),
+  pencher: (rang) => {
+    if (mode !== 'jeu' || partie.main) return;
+    mode = 'penche';
+    controles.activer(false);
+    sons.jouer('penche');
+    penche.ouvrir(rang);
+  },
   debloquer: avecSon('victoire', (l, r) => partie.debloquer(l, r)),
   electricite: avecSon('victoire', (l) => partie.ameliorerElectricite(l)),
   brancher: avecSon('cable', (l, r) => partie.brancher(l, r)),
@@ -338,7 +460,11 @@ const actions = {
       });
     });
     const cable = Boolean(partie.main?.cable);
+    // La pièce remplacée quitte la machine et vient en main.
+    const essai = partie.verifier(l, r);
+    if (essai.ok && l === 'appart' && (essai.remplace ?? null) !== null) portables.origine = machines.repere(l, r, partie.main.type, essai.place ?? 0);
     const fait = partie.monter(l, r);
+    portables.origine = null;
     arret();
     if (!fait) return;
     if (cable) sons.jouer('cable');
@@ -358,6 +484,12 @@ const actions = {
 
 /** Dispose les pièces d'un colis en éventail devant le joueur. */
 function etaler(articles, p) {
+  // Une déco arrive directement en main, prête à poser.
+  if (articles.length === 1 && articles[0].deco) {
+    interactions.tours = 0;
+    partie.prendreDeco(articles[0].deco);
+    return;
+  }
   const avant = joueur.regard(new Vector3()).setY(0).normalize();
   const droite = new Vector3(-avant.z, 0, avant.x);
   const large = articles.some((a) => a.type === 'tour' || a.type === 'palette') ? 0.95 : 0.44;
@@ -380,7 +512,7 @@ function enchainer(l, r) {
   if (partie.main) return;
   const { machine } = partie.emplacement(l, r);
   if (!machine) return;
-  const ensuite = (action) => setTimeout(() => { if (!partie.main && mode === 'jeu') action(); }, 260);
+  const ensuite = (action) => setTimeout(() => { if (!partie.main && (mode === 'jeu' || mode === 'penche')) action(); }, 260);
   // Un câble branché : le second vient tout seul.
   const cable = ['courant', 'reseau'].find((c) => !machine[c]);
   if (machine.genre === 'pc' && cable && (machine.courant || machine.reseau)) {
@@ -403,7 +535,18 @@ function ecarter(l, r) {
   joueur.placer({ x: place.x + Math.sin(place.cap) * 1.15, y: joueur.position.y, z: place.z + Math.cos(place.cap) * 1.15 });
 }
 
-const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, actions });
+const placement = new Placement({ partie, collisions, joueur });
+const penche = new Penche({
+  moteur, partie, machines, portables, joueur, surface: $('jeu'), actions, sons,
+  deposer: () => deposer(aCote()),
+  surFin: () => {
+    if (mode !== 'penche') return;
+    mode = 'jeu';
+    navigation.lacher();
+    controles.activer(true);
+  },
+});
+const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, placement, dedans, actions });
 
 /* Laptop et bornes */
 
@@ -598,6 +741,7 @@ partie.sur('nouvelle-partie', () => {
 /** note : une phrase à afficher sous le titre, par exemple si la manette s'est éteinte. */
 function ouvrirMenu(oui, note = '') {
   if (oui && mode === 'lit') seLever(true);
+  if (oui && mode === 'penche') penche.fermer(true);
   if (oui && mode !== 'jeu') return;
   if (oui) {
     // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
@@ -690,8 +834,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (mode === 'ordi') quitterOrdi();
     else if (mode === 'menu') ouvrirMenu(false);
+    else if (mode === 'penche') penche.fermer();
   }
-  if (e.code === 'KeyM' && (mode === 'jeu' || mode === 'lit')) ouvrirMenu(true);
+  if (e.code === 'KeyE' && mode === 'penche' && penche.actif && !e.repeat) penche.fermer();
+  if (e.code === 'KeyM' && ['jeu', 'lit', 'penche'].includes(mode)) ouvrirMenu(true);
 });
 
 /* Sauvegarde */
@@ -703,7 +849,7 @@ function sauver() {
 }
 const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 setInterval(sauverEnJeu, CONFIG.sauvegarde.intervalle * 1000);
-for (const signal of ['commande', 'monte', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => { if (document.hidden) sauverEnJeu(); });
 addEventListener('pagehide', sauverEnJeu);
 
@@ -779,6 +925,7 @@ function animer(maintenant) {
   const textesEcran = { heure: heureTexte(heure), argent: euros(argent), mails: contrats.offres.length, fond: fondDe(heure) };
   const etiquette = [...Object.values(textesEcran), imagesArrivees].join('|');
   machines.avancer(dt, camera);
+  if (abri === 'appart') deco3d.avancer(dt, camera);
   tours.avancer(dt, camera);
   hangars.avancer(dt, camera, { textes: textesEcran, etiquette, imageArrivee }, (id, distance) => visibilite.hangar(id, abri, distance));
   portables.avancer(dt, joueur);
@@ -787,21 +934,35 @@ function animer(maintenant) {
     choix = interactions.choisir(lieu);
     const { fantome = null } = choix ?? {};
     machines.montrerFantome(fantome?.lieu === 'appart' ? fantome : null);
-    tours.montrerFantome(fantome && fantome.lieu !== 'appart' ? fantome : null);
+    deco3d.montrerFantome(fantome?.lieu === 'deco' ? fantome : null);
+    tours.montrerFantome(HANGARS[fantome?.lieu] ? fantome : null);
     if (portables.geste) choix = null;
-    hud.invite(choix, (partie.main !== null && !portables.geste) || Boolean(choix?.eteindre), partie.main && (partie.main.boisson ? 'Ranger' : 'Poser'));
+    const { main } = partie;
+    portables.viserPose(main && !main.boisson && !main.cable && !fantome ? viserSol(!main.type) : null);
+    hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
     const but = guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() });
     hud.objectif(but.phrase);
     hud.repere(but.cible, camera, position);
+  } else if (mode === 'penche') {
+    choix = null;
+    portables.viserPose(null);
+    deco3d.montrerFantome(null);
+    tours.montrerFantome(null);
+    penche.avancer();
+    hud.invite(null);
+    hud.objectif(penche.actif ? penche.phrase : '');
+    hud.repere(null, camera, position);
   } else if (mode === 'lit') {
     choix = lit.sens > 0 && lit.t > 0.6 ? { ok: true, texte: 'Te lever', court: 'Te lever', agir: () => seLever() } : null;
-    hud.invite(choix, false);
+    hud.invite(choix);
     hud.objectif('');
     hud.repere(null, camera, position);
   } else {
     machines.montrerFantome(null);
+    deco3d.montrerFantome(null);
     tours.montrerFantome(null);
-    hud.invite(null, false);
+    portables.viserPose(null);
+    hud.invite(null);
     hud.repere(null, camera, position);
   }
   hud.chiffres(partie, lieu, dt, vitesse);
@@ -824,7 +985,7 @@ function animer(maintenant) {
     moteur.reposer(brut);
     return;
   }
-  moteur.mainVisible = portables.tient && mode === 'jeu';
+  moteur.mainVisible = portables.tient && (mode === 'jeu' || mode === 'penche');
   moteur.dessiner();
   if (mode !== 'accueil') moteur.surveiller(brut);
 }
@@ -860,6 +1021,8 @@ function cadrer(dt, maintenant) {
     camera.rotation.set(-0.05 + Math.sin(t * 0.13) * 0.012, Math.PI - 0.58 + Math.sin(t * 0.1) * 0.07, 0);
   } else if (mode === 'lit') {
     cadrerLit(dt);
+  } else if (mode === 'penche') {
+    penche.cadrer(dt);
   } else if (zoom.actif) {
     zoom.t = Math.min(1, zoom.t + dt * 2.8);
     const k = zoom.t * zoom.t * (3 - 2 * zoom.t);

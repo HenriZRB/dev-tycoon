@@ -7,12 +7,12 @@ import { aideManette, icone, touche } from './icones.js';
 const p = new Vector3();
 
 /** taille : { l, h } de l'image, tenue à jour par le moteur. */
-export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
+export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, surMenu }) {
   const elements = {
     argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
-    messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), touches: $('touches'),
+    messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), tourner: $('bouton-tourner'), tournerTouche: $('bouton-tourner-touche'), touches: $('touches'),
   };
   $('bouton-saut').append(icone('saut'));
   $('bouton-menu').append(icone('menu', 26));
@@ -30,6 +30,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
   appui(elements.action, surAction);
   appui(elements.invite, surAction);
   appui(elements.poser, surPoser);
+  appui(elements.tourner, surTourner);
   $('bouton-menu').addEventListener('click', surMenu);
 
   let argentAffiche = null;
@@ -51,6 +52,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
       const manette = mode === 'manette';
       elements.touche.replaceChildren(manette ? touche('carre', famille, 22) : 'E');
       elements.poserTouche.replaceChildren(...(manette ? [touche('rond', famille, 22)] : []));
+      elements.tournerTouche.replaceChildren(...(manette ? [touche('triangle', famille, 22)] : []));
       elements.touches.classList.remove('sortie');
       clearTimeout(finAide);
       if (!manette) {
@@ -112,13 +114,14 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surMenu }) {
       texte(elements.repereTexte, `${Math.round(d)}\u00a0m`);
     },
 
-    /** Invite d'action près de l'objet visé. choix : { texte, detail, ok, point } ou null. tient : ce que fait le second bouton, les mains prises. */
-    invite(choix, second, tient) {
+    /** Invite d'action près de l'objet visé. choix : { texte, detail, ok, tourner } ou null. second : ce que fait le second bouton, vide pour le cacher. */
+    invite(choix, second = '') {
       const visible = Boolean(choix);
+      cache(elements.tourner, !(visible && choix.tourner));
       cache(elements.invite, !visible);
       cache(elements.action, !(visible && choix.ok));
       cache(elements.poser, !second);
-      if (second) texte(elements.poserTexte, tient || 'Éteindre');
+      if (second) texte(elements.poserTexte, second);
       classe(elements.viseur, 'actif', visible && choix.ok);
       if (!visible) return;
       // Au doigt, l'anneau dit déjà « FIT » : on n'écrit que le nom de la pièce.

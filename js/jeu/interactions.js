@@ -24,12 +24,15 @@ export const nomTenu = (main) => {
   if (main.colis) return 'colis';
   if (main.pc) return 'PC monté';
   if (main.boisson) return CONFIG.boissons.liste[main.boisson];
+  if (main.deco) return CONFIG.deco[main.deco].nom.toLowerCase();
   return nomPiece(main.type, main.niveau) + (main.qte > 1 ? ` ×${main.qte}` : '');
 };
 
 export class Interactions {
-  constructor({ partie, joueur, collisions, portables, porte, frigo, actions }) {
-    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, actions });
+  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, placement, dedans, actions }) {
+    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, placement, dedans, actions });
+    /** Huitièmes de tour donnés à la déco tenue. */
+    this.tours = 0;
   }
 
   /** Une dépense. Sans l'argent, on dit le prix et ce qui manque, sans proposer de bouton. */
@@ -69,6 +72,7 @@ export class Interactions {
     if (appart) {
       if (!main) {
         ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);
+        for (const d of this.deco.cibles()) ajouter(d.x, d.y, d.z, d.rayon, () => this.#deco(d), d.infos.plat ? -0.45 : -0.2);
         const { ouvert, cibles } = this.frigo;
         ajouter(cibles.porte.x, cibles.porte.y, cibles.porte.z, ouvert ? 0.26 : 0.4, () => ({ texte: ouvert ? 'Fermer le frigo' : 'Ouvrir le frigo', court: ouvert ? 'Fermer' : 'Frigo', agir: () => actions.frigo() }), ouvert ? -0.3 : -0.1);
         for (const b of cibles.boissons) ajouter(b.x, b.y, b.z, 0.04, () => ({ texte: `Prendre ${CONFIG.boissons.liste[b.genre]}`, court: 'Prendre', agir: () => actions.prendreBoisson(b.place) }), 0.12);
@@ -107,20 +111,28 @@ export class Interactions {
     if (!m) return { texte: 'Emplacement libre', detail: appart ? 'Commande un PC sur ton laptop' : 'Commande une tour sur la borne', ok: false };
     if (!complete(m)) {
       const manque = pieceManquante(m);
-      return { texte: appart ? `Il manque ${avecArticle(manque)}` : manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: appart ? '' : 'À commander sur la borne', ok: false };
+      if (appart) return this.#regarder(rang, `Il manque ${avecArticle(manque)}`, 'Regarder dedans');
+      return { texte: manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: 'À commander sur la borne', ok: false };
     }
     if (!prete(m)) {
       if (!appart) return { texte: 'BRANCHER', detail: 'Courant et Ethernet', court: 'Brancher', fit: true, fantome: { cable: 'tour', lieu, rang }, agir: () => actions.brancher(lieu, rang) };
-      return { texte: `Il manque le ${(m.courant ? CABLES.reseau : CABLES.courant).replace('Câble', 'câble')}`, detail: 'Il est accroché au mur, à gauche', ok: false };
+      return this.#regarder(rang, `Il manque le ${(m.courant ? CABLES.reseau : CABLES.courant).replace('Câble', 'câble')}`, 'Il est accroché au mur, à gauche');
     }
-    if (!m.marche) return { texte: 'Allumer', detail: `${entier(watts(m))} W`, court: 'Allumer', fit: true, agir: () => actions.allumer(lieu, rang) };
+    if (!m.marche) return { texte: 'Allumer', detail: `${entier(watts(m))} W`, court: 'Allumer', fit: true, agir: () => actions.allumer(lieu, rang), second: appart ? { court: 'Voir', agir: () => actions.pencher(rang) } : null };
     const details = [`${Math.round(temperature(m))} °C`, `${entier(watts(m))} W`];
     if (m.genre === 'tour') {
       const { cartes, places } = remplissage(m);
       details.unshift(`${cartes} cartes sur ${places}`);
     }
     if (allure(m) < 1) details.push('trop chaud : ajoute du refroidissement');
-    return { texte: `${nombre(puissance(m))} TF`, detail: details.join(', '), ok: false, info: true, eteindre: () => actions.eteindre(lieu, rang) };
+    const second = { court: 'Éteindre', agir: () => actions.eteindre(lieu, rang) };
+    if (appart) return { ...this.#regarder(rang, 'Regarder dedans', [`${nombre(puissance(m))} TF`, ...details].join(', ')), second };
+    return { texte: `${nombre(puissance(m))} TF`, detail: details.join(', '), ok: false, info: true, second };
+  }
+
+  /** Se pencher sur un PC. « passif » : ce qui se fait vraiment passe avant. */
+  #regarder(rang, texte, detail) {
+    return { texte, detail, court: 'Voir', passif: true, agir: () => this.actions.pencher(rang) };
   }
 
   /** FIT : la pièce tenue sur cet emplacement. */
@@ -143,6 +155,24 @@ export class Interactions {
       detail = `${nomPiece(type, niveau)} ×${prevues.length}${remplace === null ? '' : ', remplace les anciennes'}`;
     }
     return { texte: 'FIT', detail, court: 'FIT', fit: true, fantome: { type, niveau, lieu, rang, place: essai.place ?? 0, places }, agir };
+  }
+
+  /** Une déco posée : on peut la reprendre, et éteindre celles qui brillent. */
+  #deco({ objet, infos }) {
+    const { actions } = this;
+    let second = null;
+    if (infos.lumiere) second = { court: objet.eteint ? 'Allumer' : 'Éteindre', agir: () => actions.basculerDeco(objet.id) };
+    else if (infos.couine) second = { court: 'Appuyer', agir: () => actions.couiner(objet.id) };
+    return { texte: 'Déplacer', detail: infos.nom, court: 'Déplacer', confirmer: true, agir: () => actions.deplacerDeco(objet.id), second };
+  }
+
+  /** La déco tenue : où elle irait, là où on regarde. */
+  #placer(direction) {
+    const { deco } = this.partie.main;
+    const { nom, pose, rond } = CONFIG.deco[deco];
+    const place = this.placement.chercher(deco, this.joueur.yeux, direction, this.tours);
+    if (!place) return { texte: pose === 'mur' ? 'Vise un mur libre' : 'Pas la place ici', detail: nom, ok: false, point: null };
+    return { ok: true, texte: 'Poser ici', detail: nom, court: 'Poser', point: null, tourner: pose !== 'mur' && !rond, fantome: { deco, lieu: 'deco', ...place }, agir: () => this.actions.poserDeco(place) };
   }
 
   #tableau(lieu) {
@@ -168,6 +198,12 @@ export class Interactions {
     if (partie.main?.boisson) return { ok: true, texte: 'Boire', detail: CONFIG.boissons.liste[partie.main.boisson], court: 'Boire', agir: () => actions.boire(), point: null };
     if (direction) regard.copy(direction);
     else joueur.regard(regard);
+    if (partie.main?.deco && lieu === 'appart' && this.dedans()) {
+      const { bac } = OBJETS.appart;
+      versCible.set(bac.x, bac.y + 0.5, bac.z).sub(joueur.yeux);
+      const d = versCible.length();
+      if (d > PORTEE || versCible.angleTo(regard) > 0.2) return this.#placer(regard);
+    }
     const marge = direction ? MARGES.doigt : MARGES.regard;
     let meilleur = null;
     let note = Infinity;
@@ -183,7 +219,7 @@ export class Interactions {
       const choix = c.decrire();
       if (!choix) continue;
       // Ce qui se fait passe avant ce qui ne fait qu'informer.
-      const score = angle / tolerance + d * 0.09 - c.bonus + (choix.agir ? 0 : 0.22);
+      const score = angle / tolerance + d * 0.09 - c.bonus + (choix.agir && !choix.passif ? 0 : 0.22);
       if (portee && score >= note) continue;
       if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) continue;
       if (!portee) {

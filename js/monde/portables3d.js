@@ -1,10 +1,19 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
-import { DE_PRES, ECHELLE_PC } from './machines3d.js';
+import { CanvasTexture, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
+import { jeter } from './fusion.js';
+import { DE_PRES, ECHELLE_PC, pcEntier } from './machines3d.js';
+import { CONFIG } from '../config.js';
 import { boisson, FORMES } from './maison/boissons.js';
+import { modeleDeco } from './maison/deco3d.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
 
-/** Colis et pièces posés dans le monde, et ce que le joueur tient en main. */
+/**
+ * Colis et pièces posés dans le monde, et ce que le joueur tient en main.
+ * Rien n'apparaît par magie : ce qu'on prend vole de sa place à la main, ce qu'on pose vole de la main à sa place.
+ */
+
+/** Durée d'un vol, en secondes. */
+const VOL = 0.3;
 
 const lisse = (t) => t * t * (3 - 2 * t);
 
@@ -40,7 +49,12 @@ const LOURDS = ['boitier', 'tour', 'palette'];
 // Décalage entre deux exemplaires d'un même lot
 const PILES = { palette: [0, 0.43, 0], carteGraphique: [0.012, 0.062, 0.02], memoire: [0.05, 0, 0] };
 
-export const tailleColis = (articles) => {
+/** Encombrement d'un colis. nu : un PC posé sans carton. */
+export const tailleColis = (articles, nu = false) => {
+  if (nu) return [0.56, 0.56, 0.28];
+  const deco = articles[0]?.deco && CONFIG.deco[articles[0].deco];
+  // Une affiche arrive à plat, un meuble en gros carton.
+  if (deco) return deco.pose === 'mur' ? [0.7, 0.16, 0.5] : deco.pose === 'sol' ? [0.7, 0.56, 0.56] : [0.32, 0.26, 0.28];
   if (articles.some((a) => a.type === 'tour')) return [1.1, 0.8, 0.85];
   if (articles.some((a) => a.type === 'palette')) return [1.0, 0.55, 0.7];
   const gros = articles.some((a) => a.pc || a.type === 'boitier' || a.type === 'tour');
@@ -61,24 +75,34 @@ function pile(type, niveau, qte = 1) {
   return g;
 }
 
-function objetDe(chose) {
+function objetDe(chose, matieres) {
   if (chose.cable) return rouleau(chose.cable);
   if (chose.boisson) return boisson(chose.boisson);
+  if (chose.deco) return modeleDeco(chose.deco);
   if (chose.colis) return modeleColis(...tailleColis(chose.colis));
-  if (chose.pc) return modele('boitier', chose.pc.pieces.boitier);
+  if (chose.pc) return pcEntier(chose.pc, matieres);
   return pile(chose.type, chose.niveau, chose.type === 'palette' ? 1 : chose.qte);
 }
 
 const typeDe = (chose) => {
   if (chose.cable) return 'cable';
   if (chose.boisson) return 'boisson';
+  if (chose.deco) return 'deco';
   if (chose.colis) return tailleColis(chose.colis)[0] > 0.9 ? 'colisLourd' : 'colis';
   return chose.pc ? 'boitier' : chose.type;
 };
 
+/** Une déco tenue en main est montrée en petit, en bas à droite : c'est son aperçu blanc qui compte. */
+function poseDeco(nom) {
+  const [l, h, p] = CONFIG.deco[nom].taille;
+  const e = Math.min(1, 0.2 / Math.max(l, h, p));
+  return [0.21, -0.125 - (h * e) / 2, -0.52, CONFIG.deco[nom].plat ? 0.9 : 0.12, -0.45, 0, e];
+}
+
 export class Portables3D {
-  constructor(scene, camera, partie) {
+  constructor(scene, camera, partie, matieres) {
     this.scene = scene;
+    this.matieres = matieres;
     this.camera = camera;
     this.partie = partie;
     this.vues = new Map();
@@ -86,6 +110,10 @@ export class Portables3D {
     this.main = new Group();
     camera.add(this.main);
     this.arrivee = 0;
+    /** D'où vient ce qui arrive en main : { position, quaternion, echelle } dans le monde, ou null. */
+    this.origine = null;
+    /** Ce qui vient de quitter la main, pour le faire voler jusqu'à sa place. */
+    this.lache = null;
 
     // Sous chaque pièce : une ombre douce et un cercle fin, comme le repère de la consigne.
     const c = document.createElement('canvas');
@@ -106,6 +134,10 @@ export class Portables3D {
     this.halo.map.anisotropy = 8;
     this.plan = new PlaneGeometry(0.36, 0.36);
     this.plan.rotateX(-Math.PI / 2);
+    // Le même cercle montre où l'on va poser.
+    this.repere = new Mesh(this.plan, this.halo);
+    this.repere.visible = false;
+    scene.add(this.repere);
 
     partie.sur('colis', ({ colis }) => this.#ajouter(`c${colis.id}`, colis, true));
     partie.sur('piece-posee', ({ piece }) => this.#ajouter(`p${piece.id}`, piece, false));
@@ -116,6 +148,8 @@ export class Portables3D {
 
   synchroniser() {
     for (const cle of [...this.vues.keys()]) this.#retirer(cle);
+    this.origine = null;
+    this.lache = null;
     for (const colis of this.partie.etat.colis) this.#ajouter(`c${colis.id}`, colis, true);
     for (const piece of this.partie.etat.pieces) this.#ajouter(`p${piece.id}`, piece, false);
     this.#rafraichirMain();
@@ -123,7 +157,8 @@ export class Portables3D {
 
   #ajouter(cle, chose, estColis) {
     const groupe = new Group();
-    const objet = estColis ? modeleColis(...tailleColis(chose.articles)) : pile(chose.type, chose.niveau, chose.qte);
+    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : chose.nu ? pcEntier(chose.articles[0].pc, this.matieres) : modeleColis(...tailleColis(chose.articles));
+    if (chose.nu) objet.scale.setScalar(ECHELLE_PC);
     const pivot = new Group();
     pivot.add(objet);
     if (!estColis) {
@@ -142,40 +177,76 @@ export class Portables3D {
     const base = estColis ? 0 : HAUTEURS[chose.type] ?? 0.36;
     const fins = [];
     objet.traverse((o) => { if (o.userData.fin) fins.push(o); });
-    this.vues.set(cle, { groupe, pivot, chose, estColis, base, fins, age: 0, vitesse: 0 });
+    const vue = { groupe, pivot, objet, chose, estColis, base, fins, age: 0, vol: null };
+    // Vient-il tout juste de quitter la main ? Alors il en part. D'un colis ouvert sortent toutes les pièces.
+    const { lache } = this;
+    if (lache && lache.temps === this.temps && (lache.colis || lache.type === (estColis ? 'colis' : chose.type))) {
+      groupe.updateMatrixWorld(true);
+      const sorti = lache.colis && !estColis;
+      const q = new Quaternion();
+      if (!sorti) q.copy(groupe.quaternion).invert().multiply(lache.quaternion).multiply(new Quaternion().setFromEuler(objet.rotation).invert());
+      vue.vol = { t: 0, p: groupe.worldToLocal(lache.position.clone()), q, e: sorti ? 0.15 : lache.echelle / objet.scale.x };
+    }
+    this.vues.set(cle, vue);
   }
 
   #retirer(cle) {
-    this.vues.get(cle)?.groupe.removeFromParent();
+    const vue = this.vues.get(cle);
+    if (vue?.chose.nu) jeter(vue.objet);
+    vue?.groupe.removeFromParent();
     this.vues.delete(cle);
+  }
+
+  /** Position d'un objet dans le monde, au format des vols. */
+  #ou(objet) {
+    objet.updateWorldMatrix(true, false);
+    return { position: objet.getWorldPosition(new Vector3()), quaternion: objet.getWorldQuaternion(new Quaternion()), echelle: objet.getWorldScale(new Vector3()).x };
   }
 
   /** Ce qui n'est plus par terre disparaît tout de suite : la pièce passe du sol à la main. */
   #ramasser() {
     const poses = new Set([...this.partie.etat.colis.map((c) => `c${c.id}`), ...this.partie.etat.pieces.map((p) => `p${p.id}`)]);
-    for (const cle of [...this.vues.keys()]) if (!poses.has(cle)) this.#retirer(cle);
+    for (const [cle, vue] of [...this.vues]) {
+      if (poses.has(cle)) continue;
+      if (this.partie.etat.main) this.origine ??= this.#ou(vue.objet);
+      this.#retirer(cle);
+    }
   }
 
   /** Point à viser et taille d'un objet posé. */
   cibles() {
     this.#ramasser();
     return [...this.vues.values()].map(({ groupe, chose, estColis, base }) => {
-      const h = estColis ? tailleColis(chose.articles)[1] / 2 : { boitier: 0.24, tour: 1.2, palette: 0.25 }[chose.type] ?? 0;
+      const h = estColis ? tailleColis(chose.articles, chose.nu)[1] / 2 : { boitier: 0.24, tour: 1.2, palette: 0.25 }[chose.type] ?? 0;
       const rayon = { tour: 0.7, palette: 0.45 }[chose.type] ?? (estColis || chose.type === 'boitier' ? 0.3 : 0.2);
       return { chose, estColis, point: new Vector3(groupe.position.x, groupe.position.y + base + h, groupe.position.z), rayon };
     });
   }
 
+  /** Montre (ou cache) l'endroit où l'on va poser ce qu'on tient. */
+  viserPose(point) {
+    this.repere.visible = Boolean(point);
+    if (point) this.repere.position.set(point.x, point.y + 0.012, point.z);
+  }
+
   #rafraichirMain() {
     this.#ramasser();
+    if (this.objetMain) this.lache = { ...this.depart(), temps: this.temps, type: this.typeMain, colis: this.typeMain === 'colis' && !this.nuMain };
+    if (this.jetable) jeter(this.objetMain);
     this.main.clear();
     this.geste = null;
+    this.vol = null;
     const { main } = this.partie.etat;
     this.objetMain = null;
+    const { origine } = this;
+    this.origine = null;
     if (!main) return;
+    this.typeMain = main.colis || main.pc || main.deco ? 'colis' : main.type;
+    this.nuMain = Boolean(main.pc);
+    this.jetable = Boolean(main.pc);
     const type = typeDe(main);
-    const [x, y, z, rx, ry, rz, e] = TENUES[`${type}-${main.niveau}`] ?? TENUES[type];
-    const objet = objetDe(main);
+    const [x, y, z, rx, ry, rz, e] = type === 'deco' ? poseDeco(main.deco) : TENUES[`${type}-${main.niveau}`] ?? TENUES[type];
+    const objet = objetDe(main, this.matieres);
     const support = new Group();
     support.position.set(x, y, z);
     objet.rotation.set(rx, ry, rz);
@@ -193,6 +264,19 @@ export class Portables3D {
     this.objetMain = objet;
     this.poseMain = { x, y, z, rx, ry, rz, e };
     this.arrivee = 0;
+    if (!origine) return;
+    // Le départ, vu depuis la main.
+    this.main.updateWorldMatrix(true, false);
+    const versMain = new Matrix4().copy(this.main.matrixWorld).invert();
+    this.vol = {
+      t: 0,
+      p: origine.position.clone().applyMatrix4(versMain),
+      q: this.camera.getWorldQuaternion(new Quaternion()).invert().multiply(origine.quaternion),
+      e: origine.echelle,
+      arriveeQ: new Quaternion().setFromEuler(new Euler(rx, ry, rz)),
+      arriveeE: objet.scale.x,
+    };
+    this.arrivee = 1;
   }
 
   get tient() {
@@ -269,6 +353,20 @@ export class Portables3D {
       vue.age += dt;
       const pres = this.camera.position.distanceTo(vue.groupe.position) < DE_PRES;
       for (const m of vue.fins) m.visible = pres;
+      if (vue.vol) {
+        const { vol, pivot } = vue;
+        vol.t = Math.min(1, vol.t + dt / VOL);
+        const k = lisse(vol.t);
+        const y = vue.estColis ? 0 : vue.base;
+        pivot.position.set(vol.p.x * (1 - k), vol.p.y + (y - vol.p.y) * k + Math.sin(k * Math.PI) * 0.06, vol.p.z * (1 - k));
+        pivot.quaternion.copy(vol.q).slerp(new Quaternion(), k);
+        pivot.scale.setScalar(vol.e + (1 - vol.e) * k);
+        if (vol.t === 1) {
+          vue.vol = null;
+          vue.age = 9;
+        }
+        continue;
+      }
       if (vue.estColis) {
         // Petit rebond à la livraison
         const t = Math.min(1, vue.age / 0.5);
@@ -293,6 +391,15 @@ export class Portables3D {
       const b = joueur.balance ?? 0;
       const p = joueur.pas * Math.PI * 2;
       this.support.position.set(x + Math.sin(p) * 0.012 * b, y - (1 - k) * 0.3 + Math.abs(Math.cos(p)) * 0.012 * b, z);
+      const { vol } = this;
+      if (vol) {
+        vol.t = Math.min(1, vol.t + dt / VOL);
+        const t = lisse(vol.t);
+        this.support.position.lerp(vol.p, 1 - t);
+        this.objetMain.quaternion.slerpQuaternions(vol.q, vol.arriveeQ, t);
+        this.objetMain.scale.setScalar(vol.e + (vol.arriveeE - vol.e) * t);
+        if (vol.t === 1) this.vol = null;
+      }
     }
   }
 }

@@ -63,6 +63,22 @@ function assemblerPC(m) {
   return g;
 }
 
+/** Éteint ce qui brille quand la machine est arrêtée. */
+const eteint = (matieres) => (matiere) => {
+  if (matiere === matieres.lumineux) return matieres.lumineuxEteint;
+  if (matiere === matieres.gravureNeon) return matieres.gravure;
+  return matiere === matieres.neon ? matieres.etiquette : matiere;
+};
+
+/** Un PC complet d'un seul tenant, éteint et vitre fermée : pour le porter ou le poser par terre. */
+export function pcEntier(m, matieres) {
+  const g = assemblerPC({ ...m, marche: false });
+  g.add(vitreBoitier(m.pieces.boitier));
+  const corps = fusionner(g, { matierePale: matieres.pale, remplacer: eteint(matieres), clarte: clarteBoitier });
+  for (const f of corps.userData.fins) f.userData.fin = true;
+  return corps;
+}
+
 const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
 /** Prix d'un emplacement à débloquer : deux lignes blanches, sans panneau. */
@@ -118,8 +134,8 @@ export function empreinte(l, p, force = 1) {
  * Aperçu blanc d'une pièce à sa future place. Une première passe n'écrit que la profondeur :
  * on voit une seule surface nette, pas l'empilement de tout ce qu'il y a derrière.
  */
-export function apercu(objet, matieres) {
-  const g = fusionner(objet, { remplacer: () => matieres.fantome, sansFin: true });
+export function apercu(objet, matieres, matiere = matieres.fantome) {
+  const g = fusionner(objet, { remplacer: () => matiere, sansFin: true });
   for (const m of [...g.children]) {
     const fond = new Mesh(m.geometry, matieres.fantomeFond);
     fond.renderOrder = 4;
@@ -178,6 +194,10 @@ export class Machines3D {
       fragmentShader: `uniform float uTemps; varying vec3 vN; varying vec3 vV; varying vec3 vM;
         void main() { float bord = 1.0 - abs( dot( normalize( vN ), normalize( vV ) ) ); vec3 m = abs( normalize( vM ) ); float jour = 0.8 * m.x + 0.9 * m.z + m.y; gl_FragColor = vec4( vec3( min( 1.0, jour ) ), ( 0.4 + 0.42 * bord * bord ) * ( 0.92 + 0.08 * sin( uTemps * 2.6 ) ) ); }`,
     });
+    // Le même blanc, à peine posé : la pièce qu'on désigne.
+    matieres.surligne = matieres.fantome.clone();
+    matieres.surligne.fragmentShader = matieres.fantome.fragmentShader.replace('0.4 + 0.42 * bord * bord', '0.2 + 0.62 * bord * bord');
+    matieres.surligne.uniforms = matieres.fantome.uniforms;
     const uniforms = { uTemps: matieres.fantome.uniforms.uTemps, uArrivee: { value: new Vector3() } };
     const cable = (force, options) => new ShaderMaterial({
       transparent: true,
@@ -251,13 +271,8 @@ export class Machines3D {
       return;
     }
     const { matieres } = this;
-    const eteindre = (matiere) => {
-      if (m.marche) return matiere;
-      if (matiere === matieres.lumineux) return matieres.lumineuxEteint;
-      if (matiere === matieres.gravureNeon) return matieres.gravure;
-      return matiere === matieres.neon ? matieres.etiquette : matiere;
-    };
-    vue.corps = fusionner(assemblerPC(m), { matierePale: matieres.pale, remplacer: eteindre, clarte: clarteBoitier });
+    vue.corps = fusionner(assemblerPC(m), { matierePale: matieres.pale, remplacer: m.marche ? undefined : eteint(matieres), clarte: clarteBoitier });
+    vue.vitre = vue.corps.children.find((o) => o.material === matieres.verreFume) ?? null;
     vue.corps.scale.setScalar(ECHELLE_PC);
     vue.rotors = vue.corps.userData.rotors;
     // Une boîte simple projette l'ombre de toute la machine.
@@ -371,6 +386,28 @@ export class Machines3D {
     this.scene.add(o);
   }
 
+  /** Voile blanc sur une pièce montée : { lieu, rang, type, niveau, place }, ou rien. */
+  surligner(cible) {
+    const cle = cible ? `${cible.type}/${cible.niveau}/${cible.place}/${cible.rang}` : '';
+    if (cle === this.cleSurligne) return;
+    this.cleSurligne = cle;
+    jeter(this.surligne);
+    this.surligne = null;
+    if (!cible) return;
+    const o = apercu(modele(cible.type, cible.niveau, true), this.matieres, this.matieres.surligne);
+    const r = this.repere(cible.lieu, cible.rang, cible.type, cible.place);
+    o.position.copy(r.position);
+    o.quaternion.copy(r.quaternion);
+    o.scale.setScalar(r.echelle * 1.004);
+    this.surligne = o;
+    this.scene.add(o);
+  }
+
+  /** Ouvre la vitre d'un PC le temps de regarder dedans. */
+  ouvrirVitre(rang) {
+    this.vitreOuverte = rang;
+  }
+
   avancer(dt, camera) {
     this.temps += dt;
     this.matieres.fantome.uniforms.uTemps.value = this.temps;
@@ -383,6 +420,7 @@ export class Machines3D {
         vue.pancarte.position.y = 0.3 + Math.sin(this.temps * 2 + vue.rang) * 0.015;
       }
       if (!vue.corps) continue;
+      if (vue.vitre) vue.vitre.visible = this.vitreOuverte !== vue.rang;
       const pres = camera.position.distanceTo(vue.groupe.position) < DE_PRES;
       for (const m of vue.corps.userData.fins) m.visible = pres;
       const vise = vue.marche ? 1 : 0;

@@ -142,6 +142,8 @@ body[data-mode="manette"] #touches { display: flex; flex-wrap: wrap; justify-con
 
 #touches.sortie { opacity: 0; }
 
+body[data-mode="manette"] #bouton-tourner { position: absolute; left: calc(50% + 62px); bottom: calc(48px + var(--bas)); display: flex; align-items: center; gap: 8px; font-size: 15px; pointer-events: none; }
+
 body[data-mode="manette"] #bouton-poser { position: absolute; left: 50%; bottom: calc(48px + var(--bas)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 15px; pointer-events: none; }
 
 body[data-mode="manette"] :focus-visible { outline: 0; }
@@ -181,11 +183,11 @@ body[data-mode="manette"] .ouvre :is(#portable-heure, #portable-fermer) { displa
 
 /* Boutons tactiles : des anneaux, on voit le jeu à travers. */
 
-#manche, #bouton-action, #bouton-poser, #bouton-saut { display: none; }
+#manche, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut { display: none; }
 
-#bouton-poser-touche { display: contents; }
+#bouton-poser-touche, #bouton-tourner-touche { display: contents; }
 
-body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-saut) {
+body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut) {
   position: absolute;
   display: grid;
   place-items: center;
@@ -196,7 +198,7 @@ body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-saut) {
   touch-action: none;
 }
 
-body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-saut):active { background: rgba(255, 255, 255, 0.3); }
+body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut):active { background: rgba(255, 255, 255, 0.3); }
 
 body[data-mode="tactile"] #touches { display: none; }
 
@@ -217,6 +219,8 @@ body[data-mode="tactile"] #bouton-action { right: calc(20px + var(--droite)); bo
 
 #bouton-action.fit b { font-size: 17px; }
 
+#bouton-tourner { right: calc(116px + var(--droite)); bottom: calc(104px + var(--bas)); width: 60px; height: 60px; font-size: 13.5px; }
+
 #bouton-poser { right: calc(94px + var(--droite)); bottom: calc(26px + var(--bas)); width: 60px; height: 60px; font-size: 13.5px; }
 
 /* Allongé sur le lit : on ne marche pas, l'image se repose. */
@@ -226,6 +230,69 @@ body[data-repos="lit"] :is(#manche, #bouton-saut, #viseur, #touches) { visibilit
 #hud::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 78% 82% at 50% 46%, transparent 55%, rgba(6, 8, 12, 0.62)); opacity: 0; transition: opacity 0.9s; }
 
 body[data-repos="lit"] #hud::after { opacity: 1; }
+
+/* Penché sur un PC : le nom de chaque pièce autour, relié par un trait fin. */
+
+body[data-repos="penche"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #viseur, #touches, #invite, #repere) { visibility: hidden; }
+
+body[data-repos="penche"] #hud::after { opacity: 1; background: radial-gradient(ellipse 58% 84% at 50% 50%, transparent 34%, rgba(6, 8, 12, 0.52) 62%, rgba(6, 8, 12, 0.72)); transition-duration: 0.45s; }
+
+#penche { --ombre: 0 0 2px rgba(0, 0, 0, 0.8), 0 0 5px rgba(0, 0, 0, 0.6), 0 0 16px rgba(0, 0, 0, 0.5); --ecart: 170px; --descente: 0px; position: absolute; inset: 0; pointer-events: none; opacity: 0; text-shadow: var(--ombre); transition: opacity 0.2s; }
+
+#penche.pret { opacity: 1; }
+
+#penche-traits { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+#penche-traits path { fill: none; stroke: #fff; stroke-width: 1.2; opacity: 0.75; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.7)); }
+
+#penche-traits path.vise { stroke-width: 2; opacity: 1; }
+
+.noms { position: absolute; top: calc(58px + var(--haut)); bottom: calc(76px + var(--bas)); display: flex; flex-direction: column; justify-content: space-evenly; }
+
+#penche-gauche { right: calc(50% + var(--ecart)); align-items: flex-end; text-align: right; }
+
+#penche-droite { left: calc(50% + var(--ecart)); align-items: flex-start; text-align: left; }
+
+.piece { position: relative; display: grid; align-content: center; min-height: 46px; max-width: 190px; padding: 2px 6px; border-radius: 6px; text-align: inherit; }
+
+/* Une ombre très douce derrière chaque nom : lisible aussi devant un mur blanc. */
+.piece::before { content: ""; position: absolute; z-index: -1; inset: -16px -26px; background: radial-gradient(closest-side, rgba(6, 8, 12, 0.5), rgba(6, 8, 12, 0.28) 55%, transparent); }
+
+#penche.pret .piece { pointer-events: auto; }
+
+.piece b { font-weight: 600; line-height: 1.2; }
+
+.piece small { font-size: 13.5px; line-height: 1.25; color: rgba(255, 255, 255, 0.86); }
+
+.piece.fit b { font-size: 20px; }
+
+.piece.vise b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+
+#penche.debout .noms { left: calc(10px + var(--gauche)); right: calc(10px + var(--droite)); flex-flow: row wrap; justify-content: space-evenly; align-content: center; gap: 4px 6px; text-align: center; }
+
+#penche.debout #penche-gauche { top: calc(172px + var(--haut)); bottom: calc(50% + var(--ecart) - var(--descente)); }
+
+#penche.debout #penche-droite { top: calc(50% + var(--ecart) + var(--descente)); bottom: calc(84px + var(--bas)); }
+
+#penche.debout.tient #penche-droite { right: calc(128px + var(--droite)); }
+
+#penche.debout #penche-etat { top: calc(153px + var(--haut)); }
+
+#penche.debout .piece { max-width: 172px; }
+
+#penche-etat { position: absolute; left: 0; right: 0; top: calc(41px + var(--haut)); text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.86); font-variant-numeric: tabular-nums; }
+
+#penche-actions { position: absolute; left: 0; right: 0; bottom: calc(14px + var(--bas)); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 12px; }
+
+#penche-actions button { min-height: 46px; padding: 0 17px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 23px; background: rgba(12, 14, 16, 0.46); font-size: 15px; pointer-events: auto; }
+
+#penche-actions button:active { background: rgba(255, 255, 255, 0.3); }
+
+#penche-manette { position: absolute; left: 0; right: 0; bottom: 4px; justify-content: center; font-size: 13px; }
+
+body[data-mode="manette"] #penche-actions { transform: translateY(-20px); }
+
+body[data-mode="manette"] #penche #penche-actions .choisi { border-color: #fff; background: rgba(255, 255, 255, 0.24); }
 
 /* Fondu au noir pendant un changement de lieu */
 

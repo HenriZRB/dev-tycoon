@@ -53,7 +53,7 @@ export class Navigation {
   }
 
   /** Voisin le plus logique dans une direction, ou rien. */
-  #voisin(liste, actuel, sens) {
+  #voisin(liste, actuel, sens, libre) {
     const a = cadre(actuel);
     const vertical = sens === 'haut' || sens === 'bas';
     const signe = sens === 'bas' || sens === 'droite' ? 1 : -1;
@@ -64,8 +64,8 @@ export class Navigation {
       const avance = (vertical ? b.y - a.y : b.x - a.x) * signe;
       if (e === actuel || avance < 6) continue;
       const cote = vertical ? ecart(a.left, a.right, b.left, b.right) : ecart(a.top, a.bottom, b.top, b.bottom);
-      // Vers la gauche ou la droite, on ne quitte pas la ligne.
-      if (!vertical && cote > 0) continue;
+      // Vers la gauche ou la droite, on ne quitte pas la ligne. Semés autour d'un objet, les noms se suivent entre eux.
+      if (!vertical && (libre ? Boolean(e.closest('.noms')) !== Boolean(actuel.closest('.noms')) : cote > 0)) continue;
       const bord = vertical ? ecart(a.top, a.bottom, b.top, b.bottom) : ecart(a.left, a.right, b.left, b.right);
       const score = bord + avance * 0.3 + cote * 0.7 + Math.abs(vertical ? b.x - a.x : b.y - a.y) * 0.1;
       if (score < note) {
@@ -91,7 +91,7 @@ export class Navigation {
       return;
     }
     const barre = actuel.closest('.onglets');
-    const cible = this.#voisin(barre && !vertical ? [...barre.querySelectorAll('button')] : liste.filter((e) => !(barre && barre.contains(e))), actuel, sens);
+    const cible = this.#voisin(barre && !vertical ? [...barre.querySelectorAll('button')] : liste.filter((e) => !(barre && barre.contains(e))), actuel, sens, 'libre' in racine.dataset);
     // En arrivant sur une rangée d'onglets, on se pose sur celui qui est ouvert.
     const rangee = vertical ? cible?.closest('.onglets') : null;
     this.viser(rangee?.querySelector('.actif') ?? cible);

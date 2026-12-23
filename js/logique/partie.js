@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { nouvelEtat } from './etat.js';
 import {
-  allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, watts,
+  allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, watts,
 } from './machines.js';
 
 /**
@@ -276,6 +276,53 @@ export class Partie {
     return true;
   }
 
+  /* Déco */
+
+  commanderDeco(deco) {
+    return this.commander('appart', [{ deco }], CONFIG.deco[deco].prix);
+  }
+
+  /** Sort un objet de son colis : il arrive directement en main. */
+  prendreDeco(deco) {
+    if (this.etat.main) return false;
+    this.#prendre({ deco });
+    return true;
+  }
+
+  /** Pose l'objet tenu. place : { x, y, z, cap, mur, sur }. */
+  poserDeco({ x, y, z, cap, mur = null, sur = null }) {
+    const modele = this.etat.main?.deco;
+    if (!modele) return null;
+    const objet = { id: this.etat.numero, modele, x, y, z, cap, mur, sur, eteint: false };
+    this.etat.numero += 1;
+    this.etat.deco.push(objet);
+    this.#prendre(null);
+    this.emettre('deco', { objet });
+    return objet;
+  }
+
+  deplacerDeco(id) {
+    const objet = this.etat.deco.find((d) => d.id === id);
+    if (!objet || this.etat.main) return false;
+    if (this.etat.deco.some((d) => d.sur === id)) {
+      this.emettre('refus', { raison: 'Enlève d’abord ce qui est posé dessus.' });
+      return false;
+    }
+    this.etat.deco = this.etat.deco.filter((d) => d !== objet);
+    this.#prendre({ deco: objet.modele });
+    this.emettre('deco', { objet: null });
+    return true;
+  }
+
+  /** Éteint ou rallume une lampe, un écran… */
+  basculerDeco(id) {
+    const objet = this.etat.deco.find((d) => d.id === id);
+    if (!objet || !CONFIG.deco[objet.modele].lumiere) return false;
+    objet.eteint = !objet.eteint;
+    this.emettre('deco', { objet });
+    return true;
+  }
+
   /* Montage */
 
   emplacement(lieu, rang) {
@@ -294,7 +341,7 @@ export class Partie {
   /** Peut-on poser cette pièce ici (par défaut, celle qu'on tient) ? Même réponse que « monter », sans rien changer. */
   verifier(lieu, rang, palette = null, main = this.etat.main) {
     const e = this.emplacement(lieu, rang);
-    if (!main || main.boisson) return { ok: false, raison: '' };
+    if (!main || main.boisson || main.deco) return { ok: false, raison: '' };
     if (!e.ouvert) return { ok: false, raison: 'Débloque d’abord cet emplacement.' };
     const genre = CONFIG.lieux[lieu].machine;
     if (main.colis) return { ok: false, raison: 'Pose le colis et ouvre-le.' };
@@ -445,6 +492,44 @@ export class Partie {
     }
   }
 
+  /** Retire une pièce d'un PC : elle arrive en main. Sans elle, le PC s'éteint. */
+  retirer(lieu, rang, type, place = 0) {
+    const e = this.emplacement(lieu, rang);
+    const m = e.machine;
+    if (m?.genre !== 'pc' || this.etat.main) return false;
+    const niveau = type === 'carteGraphique' ? m.gpu[place] : m.pieces[type];
+    if (niveau === undefined || niveau === null) return false;
+    const avant = retenue(m, type);
+    if (avant) {
+      this.emettre('refus', { raison: `Retire d’abord ${avecArticle(avant)}.` });
+      return false;
+    }
+    if (type === 'boitier') e.machine = null;
+    else if (type === 'carteGraphique') m.gpu.splice(place, 1);
+    else m.pieces[type] = null;
+    if (m.marche && !(e.machine && this.#peutTourner(lieu, m))) {
+      m.marche = false;
+      this.emettre('extinction', { lieu, rang });
+    }
+    this.#prendre({ type, niveau, qte: 1 });
+    this.emettre('machine', { lieu, rang });
+    return true;
+  }
+
+  /** Prend le PC entier, débranché. Un boîtier vide redevient une simple pièce. */
+  retirerPC(lieu, rang) {
+    const e = this.emplacement(lieu, rang);
+    const m = e.machine;
+    if (m?.genre !== 'pc' || this.etat.main) return false;
+    if (!retenue(m, 'boitier')) return this.retirer(lieu, rang, 'boitier');
+    if (m.marche) this.emettre('extinction', { lieu, rang });
+    Object.assign(m, { courant: false, reseau: false, marche: false });
+    e.machine = null;
+    this.#prendre({ pc: m });
+    this.emettre('machine', { lieu, rang });
+    return true;
+  }
+
   /** Une tour se branche d'un geste : ses câbles descendent du plafond. */
   brancher(lieu, rang) {
     const { machine } = this.emplacement(lieu, rang);
@@ -511,7 +596,8 @@ export class Partie {
   /* Reprise */
 
   valeurReprise(objet = this.etat.main) {
-    if (!objet || objet.cable || objet.colis) return 0;
+    if (!objet || objet.cable || objet.colis || objet.boisson) return 0;
+    if (objet.deco) return Math.floor(CONFIG.deco[objet.deco].prix * CONFIG.reprise);
     const pieces = objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau]];
     return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * CONFIG.reprise * (objet.qte ?? 1));
   }
@@ -536,7 +622,9 @@ export class Partie {
   manqueAuRedemarrage() {
     const { etat } = this;
     const { main } = etat;
-    if (etat.enRoute.length || etat.colis.length || main?.colis || main?.pc) return 0;
+    // Une déco ne fait pas tourner un PC.
+    const utile = (c) => c.articles.some((a) => !a.deco);
+    if (etat.enRoute.some(utile) || etat.colis.some(utile) || main?.colis || main?.pc) return 0;
     if (this.machines().some((m) => m.marche)) return 0;
     const finies = Object.keys(etat.lieux).flatMap((lieu) => this.machines(lieu).filter(complete).map((m) => ({ lieu, m })));
     if (finies.length) {

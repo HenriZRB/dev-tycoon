@@ -1,5 +1,6 @@
 import { MeshBasicMaterial, MeshStandardMaterial } from '../../lib/three.js';
 import { Etiquettes } from '../etiquettes.js';
+import { preparerAffiches } from './affiches.js';
 
 /** Tout ce qui est imprimé dans la maison : canettes, emballages, petits mots, affiches. Dessins et marques inventés. */
 
@@ -334,7 +335,15 @@ function preparerCuisine(e) {
 /** À appeler une fois au chargement, police prête. */
 export function preparerMaison(matieres) {
   planche = new Etiquettes(2048);
-  preparerCuisine(planche);
+  // Les plus hauts d'abord : tout tient sur une seule planche.
+  const file = [];
+  const attente = {
+    dessin: (cle, l, h, peindre) => file.push([h, () => planche.dessin(cle, l, h, peindre)]),
+    texte: (cle, contenu, options) => file.push([options.px, () => planche.texte(cle, contenu, options)]),
+  };
+  preparerAffiches(attente);
+  preparerCuisine(attente);
+  for (const [, peindre] of file.sort((a, b) => b[0] - a[0])) peindre();
   const commun = { map: planche.texture, vertexColors: true };
   const pose = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   matieres.imprime = new MeshStandardMaterial({ ...commun, ...pose, roughness: 0.6 });

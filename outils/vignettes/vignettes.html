@@ -5,11 +5,14 @@ import { CONFIG } from '../../js/config.js';
 import { creerMatieres } from '../../js/monde/matieres.js';
 import { cablesInternes, colis, preparerObjets, modele, SUPPORTS, vitreBoitier } from '../../js/monde/objets.js';
 import { etage, placeCarte } from '../../js/monde/tours.js';
+import { modeleDeco } from '../../js/monde/maison/deco3d.js';
+import { preparerMaison } from '../../js/monde/maison/planche.js';
 await Promise.all([400, 500, 600].map((g) => document.fonts.load(`${g} 20px Barlow`)));
 const rendu = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
 rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.02; rendu.setClearColor(0, 0);
 const { matieres, gestionnaire } = creerMatieres('../../assets/textures/');
 preparerObjets(matieres);
+preparerMaison(matieres);
 // Les lueurs s'ajoutent à la couleur sans toucher à la transparence de l'image, et la vitre reste claire.
 Object.assign(matieres.halo, { blending: THREE.CustomBlending, blendSrc: 201, blendDst: 201, blendSrcAlpha: 200, blendDstAlpha: 201 });
 matieres.verreFume.opacity = 0.07;
@@ -76,9 +79,21 @@ window.rendre = (nom, taille = [480, 360]) => {
   const contre = new THREE.DirectionalLight('#9fc4ff', 1.6); contre.position.set(-2, 1.2, -1.6); scene.add(contre);
   let o;
   if (type === 'appli') { o = APPLIS[niv][0](); o.rotation.set(...APPLIS[niv][1]); taille = [256, 256]; }
+  else if (type === 'deco') {
+    o = modeleDeco(niv);
+    const partie = { etat: { argent: 12480, contrats: { actifs: [1, 2] } }, revenu: () => 38.4, puissance: () => 214, charge: () => 1640 };
+    // Quelques secondes d'animation, pour une photo vivante
+    for (let i = 0; i < 90; i += 1) o.traverse((x) => x.userData.animer?.({ temps: 12 + i * 0.05, dt: 1.05, heure: 10.17, partie: { ...partie, revenu: () => 8 + i * 0.5 + Math.sin(i * 0.7) * 3 }, pres: 1 }));
+    // Les lueurs s'étalent bien au-delà de l'objet : elles n'ont pas de sens sur fond blanc.
+    const lueurs = []; o.traverse((x) => { if (x.material === matieres.halo) lueurs.push(x); }); for (const x of lueurs) x.removeFromParent();
+    o.rotation.set(...{ mur: [0.05, -0.42, 0], sol: [0.16, -0.5, 0], objet: [0.18, -0.42, 0] }[CONFIG.deco[niv].pose]);
+    if (CONFIG.deco[niv].plat) o.rotation.set(0.75, 0, 0);
+  }
   else if (type === 'packtour') { o = tourComplete(CONFIG.packsTour.find((p) => p.id === niv)); o.rotation.set(0.05, -0.42, 0); }
   else if (type === 'pack') { o = assembler(CONFIG.packs.find((p) => p.id === niv).pieces); o.rotation.set(0.1, -0.5, 0); }
   else { o = modele(type, +niv); const [x, y, z] = POSES[type]; o.rotation.set(x, y, z); }
+  // Sur fond blanc, une lampe trop forte perd sa couleur.
+  matieres.lumineux.color.setScalar(type === 'deco' ? 0.62 : 1);
   const pivot = new THREE.Group(); pivot.add(o); scene.add(pivot); pivot.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(pivot, true); const c = b.getCenter(new THREE.Vector3()); const t = b.getSize(new THREE.Vector3());
   // Un PC fermé cache la lumière : on éclaire un peu plus l'intérieur.
@@ -90,6 +105,6 @@ window.rendre = (nom, taille = [480, 360]) => {
   rendu.render(scene, cam);
   return rendu.domElement.toDataURL('image/webp', 0.86);
 };
-window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`)];
+window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...Object.keys(CONFIG.deco).map((d) => `deco-${d}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`)];
 gestionnaire.onLoad = () => setTimeout(() => { window.pret = true; }, 100);
 </script>

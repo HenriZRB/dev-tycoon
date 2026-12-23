@@ -20,6 +20,12 @@ const AVANT = {
   carteGraphique: 'carteMere', alimentation: 'boitier', ventilateurs: 'boitier',
 };
 
+/** Ce qu'il faut retirer d'un PC avant cette pièce : sa voisine du dessus, ou null si elle vient toute seule. */
+export function retenue(m, type) {
+  const presente = (t) => (t === 'carteGraphique' ? m.gpu.length > 0 : m.pieces[t] !== null);
+  return ['ventirad', 'carteGraphique', 'memoire', 'processeur', 'carteMere', 'alimentation', 'ventilateurs'].find((t) => AVANT[t] === type && presente(t)) ?? null;
+}
+
 export const nouveauPC = (niveauBoitier) => ({
   genre: 'pc',
   pieces: { boitier: niveauBoitier, carteMere: null, processeur: null, ventirad: null, memoire: null, alimentation: null, ventilateurs: null },

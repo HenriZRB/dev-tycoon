@@ -157,6 +157,42 @@ export const CONFIG = {
   livraison: { delai: 6 },
 
   // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
+  /*
+   * Déco de l'appartement. pose : 'mur', 'sol', ou 'objet' (petit, se pose aussi sur les meubles).
+   * taille : largeur, hauteur, profondeur en mètres. rond : inutile de le tourner. plat : on marche dessus.
+   * lumiere : s'éteint et se rallume. plateau : [largeur, profondeur, hauteur] où poser de petits objets.
+   */
+  deco: {
+    eclair: { nom: 'Néon éclair', prix: 79, pose: 'mur', taille: [0.4, 0.64, 0.05], lumiere: true, texte: 'Un éclair jaune qui illumine le mur.' },
+    neonIA: { nom: 'Néon IA', prix: 99, pose: 'mur', taille: [0.6, 0.44, 0.05], lumiere: true, texte: 'Une puce rose et bleue, juste au-dessus des PC.' },
+    manette: { nom: 'Néon manette', prix: 119, pose: 'mur', taille: [0.66, 0.44, 0.05], lumiere: true, texte: 'Pour que personne n’ait de doute.' },
+    affFusee: { nom: 'Affiche Fusée', prix: 24, pose: 'mur', taille: [0.54, 0.74, 0.03], texte: 'Direction la lune.' },
+    affVille: { nom: 'Affiche Nuit', prix: 24, pose: 'mur', taille: [0.54, 0.74, 0.03], texte: 'La ville quand tout le monde dort.' },
+    affPlan: { nom: 'Affiche Vue éclatée', prix: 29, pose: 'mur', taille: [0.74, 0.54, 0.03], texte: 'Une carte graphique, pièce par pièce.' },
+    horloge: { nom: 'Horloge', prix: 35, pose: 'mur', taille: [0.36, 0.36, 0.05], rond: true, texte: 'Elle donne la vraie heure du jeu.' },
+    barre: { nom: 'Barre LED', prix: 49, pose: 'mur', taille: [0.07, 1.1, 0.05], lumiere: true, texte: 'Les couleurs défilent doucement.' },
+    etagere: { nom: 'Étagère murale', prix: 39, pose: 'mur', taille: [0.9, 0.2, 0.24], plateau: [0.84, 0.18, 0.2], texte: 'Pour exposer tes petits objets.' },
+    cible: { nom: 'Fléchettes', prix: 45, pose: 'mur', taille: [0.48, 0.48, 0.07], rond: true, texte: 'Dans le mille, presque.' },
+    ecran: { nom: 'Écran de contrôle', prix: 349, pose: 'mur', taille: [1.0, 0.58, 0.06], lumiere: true, texte: 'Les gains de ton IA, en direct.' },
+    panier: { nom: 'Panier de basket', prix: 35, pose: 'mur', taille: [0.5, 0.52, 0.36], texte: 'Taille chambre.' },
+    fauteuil: { nom: 'Fauteuil gaming', prix: 249, pose: 'sol', taille: [0.7, 1.3, 0.7], texte: 'Rouge, donc plus rapide.' },
+    monstera: { nom: 'Grande plante', prix: 45, pose: 'sol', taille: [0.62, 1.2, 0.62], rond: true, texte: 'Elle pousse mieux que ta chaise.' },
+    tapis: { nom: 'Tapis rond', prix: 69, pose: 'sol', taille: [1.6, 0.014, 1.6], rond: true, plat: true, texte: 'Un mètre soixante de douceur.' },
+    pouf: { nom: 'Pouf', prix: 59, pose: 'sol', taille: [0.74, 0.44, 0.74], rond: true, texte: 'On s’y enfonce, on n’en sort plus.' },
+    lampadaire: { nom: 'Lampadaire', prix: 89, pose: 'sol', taille: [0.5, 1.62, 0.5], rond: true, lumiere: true, texte: 'Trois pieds en bois, lumière douce.' },
+    arcade: { nom: 'Borne d’arcade', prix: 1290, pose: 'sol', taille: [0.68, 1.74, 0.8], lumiere: true, texte: 'Une vraie, avec son jeu qui tourne.' },
+    enceinte: { nom: 'Enceinte', prix: 179, pose: 'sol', taille: [0.3, 1.02, 0.34], texte: 'Les voisins l’adorent.' },
+    aquarium: { nom: 'Aquarium', prix: 349, pose: 'sol', taille: [0.92, 1.26, 0.44], lumiere: true, texte: 'Cinq poissons, déjà nourris.' },
+    table: { nom: 'Table basse', prix: 89, pose: 'sol', taille: [0.95, 0.38, 0.52], plateau: [0.88, 0.46, 0.38], texte: 'Pieds en épingle, plateau en chêne.' },
+    guitare: { nom: 'Guitare électrique', prix: 289, pose: 'sol', taille: [0.42, 1.08, 0.36], texte: 'Sur son pied, prête pour le solo.' },
+    cactus: { nom: 'Cactus', prix: 12, pose: 'objet', taille: [0.12, 0.21, 0.12], rond: true, texte: 'Un arrosage par mois.' },
+    lave: { nom: 'Lampe à lave', prix: 39, pose: 'objet', taille: [0.13, 0.4, 0.13], rond: true, lumiere: true, texte: 'On peut la regarder des heures.' },
+    robot: { nom: 'Robot', prix: 29, pose: 'objet', taille: [0.17, 0.26, 0.12], texte: 'Il surveille tes PC la nuit.' },
+    canard: { nom: 'Canard', prix: 6, pose: 'objet', taille: [0.1, 0.1, 0.12], couine: true, texte: 'Explique-lui ton bug, il écoute.' },
+    fusee: { nom: 'Fusée', prix: 35, pose: 'objet', taille: [0.16, 0.34, 0.16], rond: true, texte: 'Prête au décollage.' },
+    lune: { nom: 'Lampe Lune', prix: 45, pose: 'objet', taille: [0.2, 0.24, 0.2], rond: true, lumiere: true, texte: 'La pleine lune, tous les soirs.' },
+  },
+
   /* Boissons du frigo : on marche tant de fois plus vite, pendant tant de secondes. */
   boissons: {
     elan: 1.3,

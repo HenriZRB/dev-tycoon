@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
-import { HANGARS, OBJETS } from '../js/monde/plan.js';
+import { EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const RACINE = fileURLToPath(new URL('..', import.meta.url));
@@ -338,6 +338,108 @@ test('un câble en main montre en blanc où il va se brancher', async () => {
   assert.ok((await trajet())?.blanc);
   await j.agir();
   assert.equal(await trajet(), null);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('se pencher sur un PC : toucher une pièce la retire, la retoucher la remet, et le PC entier se prend', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 500 });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const [place] = EMPLACEMENTS.appart;
+  etat.joueur = { x: place.x, y: 3.2, z: place.z + 1.5, cap: Math.PI, tangage: -0.2 };
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  const toucher = async (dx, dy, dz) => {
+    await j.page.touchscreen.tap(...await j.ecran({ x: place.x + dx, y: place.y + dy, z: place.z + dz }));
+    await j.avancer(1);
+  };
+  const etatPC = () => j.lire(() => {
+    const { machine } = jeu.partie.emplacement('appart', 0);
+    return { mode: jeu.mode, main: jeu.partie.main?.type ?? (jeu.partie.main?.pc ? 'pc' : null), gpu: machine?.gpu.length ?? null, marche: machine?.marche ?? null, sol: jeu.partie.etat.pieces.length };
+  });
+  await j.viser({ x: place.x, y: place.y + 0.3, z: place.z });
+  await toucher(0, 0.3, 0.12);
+  assert.deepEqual(await etatPC(), { mode: 'penche', main: null, gpu: 1, marche: true, sol: 0 }, 'toucher le PC : on se penche dessus');
+  assert.ok((await j.lire(() => [...document.querySelectorAll('.piece b')].map((b) => b.textContent))).includes('GX 50'), 'chaque pièce porte son nom');
+
+  await toucher(-0.15, 0.308, 0.05);
+  assert.deepEqual(await etatPC(), { mode: 'penche', main: 'carteGraphique', gpu: 0, marche: false, sol: 0 }, 'la carte est en main');
+  await toucher(-0.15, 0.308, 0.05);
+  assert.deepEqual(await etatPC(), { mode: 'penche', main: null, gpu: 1, marche: false, sol: 0 }, 'la carte est remise');
+  await j.page.tap('[data-geste="allumer"]');
+  await j.avancer(0.2);
+  assert.equal((await etatPC()).marche, true);
+
+  // Glisser fait le tour du PC, sans rien retirer.
+  const angle = () => j.lire(() => jeu.camera.position.x);
+  const avant = await angle();
+  await j.lire(() => {
+    const toile = document.getElementById('jeu');
+    const doigt = (type, x) => (type === 'pointerdown' ? toile : window).dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', clientX: x, clientY: 190, bubbles: true }));
+    doigt('pointerdown', 420);
+    for (let x = 420; x >= 320; x -= 10) doigt('pointermove', x);
+    doigt('pointerup', 320);
+  });
+  await j.avancer(1);
+  assert.ok(Math.abs(await angle() - avant) > 0.25, 'la caméra tourne autour');
+  assert.equal((await etatPC()).main, null);
+
+  // Les mains pleines, prendre une autre pièce pose la première par terre.
+  for (const type of ['ventirad', 'memoire']) {
+    await j.page.tap(`.piece[data-piece="${type}"]`);
+    await j.avancer(0.6);
+    assert.equal((await etatPC()).main, type);
+  }
+  assert.equal((await etatPC()).sol, 1);
+  await j.page.tap('.piece.fit');
+  await j.avancer(1);
+  await j.page.waitForTimeout(320);
+  await j.avancer(0.6);
+  assert.equal((await etatPC()).main, 'ventirad', 'la pièce posée à côté revient toute seule en main');
+  await j.page.tap('.piece.fit');
+  await j.avancer(0.8);
+
+  await j.page.tap('[data-geste="retirer"]');
+  await j.avancer(1);
+  assert.deepEqual(await etatPC(), { mode: 'jeu', main: 'pc', gpu: null, marche: null, sol: 0 }, 'le PC entier est en main, et l’on recule');
+  assert.equal((await j.viser({ x: place.x, y: place.y + 0.3, z: place.z })).texte, 'FIT');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('se pencher sur un PC à la manette', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 500 });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const [place] = EMPLACEMENTS.appart;
+  etat.joueur = { x: place.x, y: 3.2, z: place.z + 1.5, cap: Math.PI, tangage: -0.2 };
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, manette: true, sauvegarde: etat });
+  assert.equal((await j.viser({ x: place.x, y: place.y + 0.3, z: place.z })).texte, 'Regarder dedans');
+  await j.bouton('carre');
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.mode), 'penche');
+  const vues = new Set([await j.choisi()]);
+  for (const sens of ['bas', 'droite', 'haut', 'bas', 'bas', 'bas', 'gauche', 'gauche']) {
+    await j.bouton(sens);
+    vues.add(await j.choisi());
+  }
+  assert.ok(vues.size >= 6, `la croix passe de pièce en pièce (${[...vues].join(', ')})`);
+  while (!/Carte graphique/.test(await j.choisi())) {
+    await j.bouton('haut');
+    if (!/Carte graphique/.test(await j.choisi())) await j.bouton('droite');
+  }
+  await j.bouton('croix');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.partie.main?.type), 'carteGraphique');
+  assert.match(await j.choisi(), /^FIT/, 'le bouton choisi propose de la remettre');
+  await j.bouton('croix');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  await j.bouton('rond');
+  await j.avancer(0.8);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });
