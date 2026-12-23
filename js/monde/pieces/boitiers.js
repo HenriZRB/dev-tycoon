@@ -20,8 +20,9 @@ const CACHE = 0.1145;
 
 export const STYLE_BOITIER = [
   { coque: '#24272c', interieur: '#2d3137', facade: '#2a2e33', second: '#3b4148', liseres: '#6a727a', cable: ['#1b1d21', '#24272c'], gaine: '#1b1d21' },
-  { coque: '#1b1e22', interieur: '#262a2f', facade: '#1f2327', second: '#343a41', liseres: '#98a2ab', lueur: '#7d6bff', cable: ['#1b1d21', '#5b4fd0'], gaine: '#1b1d21' },
-  { coque: '#eceeef', interieur: '#dfe3e5', facade: '#f4f5f6', second: '#c6ccd0', liseres: '#aab2b9', lueur: '#5fe0ff', cable: ['#f1f3f4', '#b9c2c9'], gaine: '#e4e8ea' },
+  { coque: '#1b1e22', interieur: '#262a2f', facade: '#1f2327', second: '#343a41', liseres: '#98a2ab', lueur: '#7d6bff', halo: 1.1, cable: ['#1b1d21', '#5b4fd0'], gaine: '#1b1d21' },
+  { coque: '#eceeef', interieur: '#dfe3e5', facade: '#f4f5f6', second: '#c6ccd0', liseres: '#aab2b9', lueur: '#5fe0ff', halo: 0.55, cable: ['#f1f3f4', '#b9c2c9'], gaine: '#e4e8ea' },
+  { coque: '#15171a', interieur: '#1c1f23', facade: '#15171a', second: '#2b2f34', liseres: '#d9ab58', lueur: '#ffb35c', halo: 0.95, cable: ['#17191c', '#c08c4e'], gaine: '#17191c' },
 ];
 
 /** Repères de montage, pour chaque type de pièce. Les sorties arrière touchent le dos. */
@@ -193,6 +194,18 @@ function facade(c, niveau, s) {
       c.forme('lumineux', barreRGB(0.0009, 0.36, 0.0022, 'y', 0.62, 0.95), x - 0.0002, 0.234, k * 0.0955, { couleurs: true });
     }
     c.imprimer('cube-1', { h: 0.0108 }, x + 0.0002, 0.0238, 0, { ry: DEMI });
+  } else if (niveau === 3) {
+    // Lames de noyer debout devant la grille, dans un cadre d'acier noir, soulignées de laiton
+    profil(c, 'grain', coupe(P, H - PIED, 0.01, 0, (H + PIED) / 2), x - 0.004, 0.0108, s.facade, { biseau: 0.0022, trous: [rect(-0.0985, 0.0985, 0.062, 0.456)] });
+    c.grain('nid', x - 0.0125, 0.259, 0, 0.0003, 0.394, 0.197, '#33383e');
+    const n = 11;
+    for (let i = 0; i < n; i += 1) {
+      const zc = -0.0885 + i * 0.0177;
+      c.bloc('bois', x - 0.0052, 0.064, zc, 0.0146, 0.39, 0.0104, i % 3 === 1 ? '#8b5c3a' : i % 3 ? '#7a4f31' : '#946643', 0.0022);
+    }
+    for (const y of [0.0605, 0.4575]) c.grain('brosse', x - 0.0034, y, 0, 0.0012, 0.0016, 0.196, s.liseres);
+    c.grain('lumineux', x - 0.0088, 0.0595, 0, 0.0008, 0.0014, 0.19, s.lueur);
+    c.imprimer('cube-3', { h: 0.0118 }, x - 0.0036, 0.0365, 0, { ry: DEMI });
   } else {
     // Panneau blanc plissé : l'air passe entre les plis, la lumière aussi
     profil(c, 'grain', coupe(P, H - PIED, 0.014, 0, (H + PIED) / 2), x - 0.0052, 0.0096, s.facade, { biseau: 0.002, trous: [rect(-0.09, 0.09, 0.054, 0.45)] });
@@ -221,7 +234,7 @@ export function boitier(niveau, monte = false) {
   if (!monte) for (const y of EXTENSION) cacheExtension(c, y, s.second);
   const g = finir(c);
   // Un ventilateur d'extraction est fourni avec chaque boîtier.
-  const v = ventilateur(0.12, { niveau: niveau === 2 ? 2 : 0, rgb: false, couleur: niveau === 2 ? s.lueur : null, sens: -1 });
+  const v = ventilateur(0.12, { niveau: niveau >= 2 ? niveau : 0, couleur: niveau >= 2 ? s.lueur : null, sens: -1 });
   v.rotation.y = DEMI;
   v.position.set(-L / 2 + 0.0155, 0.3655, 0.0185);
   g.add(v);
@@ -271,7 +284,8 @@ function cablageDe({ pieces, gpu }) {
     // Alimentation des cartes graphiques : la nappe sort du passe-câbles et plonge vers la carte
     gpu.forEach((niveau, i) => {
       const g = GX[niveau];
-      const [n, prises] = niveau === undefined || !g ? [4, 1] : [[4, 1], [4, 1], [4, 2], [6, 1], [6, 2]][niveau];
+      // La plus petite carte n'a pas de prise : le connecteur de la carte mère lui suffit.
+      const [n, prises] = g ? [g.broches[0], g.broches[2]] : [4, 1];
       const { l, p } = g ?? { l: 0.27, p: 0.115 };
       const y = MERE.y + CM.pcie[i] - 0.012;
       const z = p - 0.0795;
@@ -323,7 +337,7 @@ export function vitreBoitier(niveau) {
   for (const x of [-0.2135, 0.2]) for (const y of [0.034, H - 0.03]) c.rond('metal', x, y, z + 0.0034, 'z', [[0.0066, 0], [0.0066, 0.0032], [0.0058, 0.0042], [0.0046, 0.0042], [0.0042, 0.0034], [0, 0.0034]], s.liseres, 20);
   const teinte = s.lueur ?? '#dfe9ff';
   // Sur un intérieur blanc, la même lumière paraît deux fois plus forte.
-  const force = s.lueur ? [1, 1.1, 0.55][niveau] : 0.12;
+  const force = s.halo ?? 0.12;
   c.boite('lumineux', -0.01, H - 0.0128, z - 0.0125, L - 0.07, 0.002, 0.0036, { solide: false, teinte, force: 1.6 });
   if (s.lueur) c.boite('lumineux', 0.045, CACHE + 0.0002, 0.1035, 0.27, 0.0014, 0.0022, { solide: false, teinte, force: 1.6 });
   c.forme('halo', new PlaneGeometry(0.44, 0.42), 0.0, 0.3, PLATEAU + 0.0026, { uvMonde: false, teinte, force: 0.75 * force });

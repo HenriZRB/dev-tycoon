@@ -10,6 +10,14 @@ import { CONFIG } from '../config.js';
 
 export const infos = (type, niveau) => CONFIG.pieces[type].modeles[niveau];
 
+/** Pour savoir si une pièce est meilleure qu'une autre : la puissance pour les cartes graphiques, le niveau pour le reste. */
+export const rang = (type, niveau) => (type === 'carteGraphique' ? infos(type, niveau).tf : niveau);
+/** La carte la plus faible d'un lot. */
+export const plusFaible = (cartes) => cartes.reduce((a, b) => (rang('carteGraphique', b) < rang('carteGraphique', a) ? b : a));
+
+/** Modèles d'une pièce, du moins cher au plus cher : [{ niveau, ...infos }]. */
+export const catalogue = (type) => CONFIG.pieces[type].modeles.map((m, niveau) => ({ niveau, ...m })).sort((a, b) => a.prix - b.prix);
+
 export const nomPiece = (type, niveau) => infos(type, niveau).nom;
 
 const SOCLE = ['boitier', 'carteMere', 'processeur', 'ventirad', 'memoire', 'alimentation', 'ventilateurs'];
@@ -128,8 +136,8 @@ export function essayer(m, piece, palette = null) {
     if (infos(type, niveau).pro) return refus('Cette carte va dans une palette de data center.');
     const libre = m.gpu.length < placesGpu(m);
     // Tout est pris : on remplace la carte la plus faible, si la nouvelle est meilleure.
-    const place = libre ? m.gpu.length : m.gpu.indexOf(Math.min(...m.gpu));
-    if (!libre && m.gpu[place] >= niveau) return refus('Tu as déjà aussi bien dans ce PC.');
+    const place = libre ? m.gpu.length : m.gpu.indexOf(plusFaible(m.gpu));
+    if (!libre && rang(type, m.gpu[place]) >= rang(type, niveau)) return refus('Tu as déjà aussi bien dans ce PC.');
     const besoin = alimentationSuffit(m, type, niveau, place);
     if (besoin) return refus(`Alimentation trop faible : il faut ${besoin} W.`, 'une alimentation plus puissante');
     return { ok: true, place, remplace: libre ? null : m.gpu[place] };
@@ -165,8 +173,8 @@ function essayerTour(m, { type, niveau }, palette) {
       if (watts(m) + besoin > capacite) return refus('Cette tour ne fournit pas assez de courant.');
       return { ok: true, place: i, rang: p.gpu.length, remplace: null };
     }
-    const faible = Math.min(...p.gpu);
-    if (faible < niveau) {
+    const faible = plusFaible(p.gpu);
+    if (rang(type, faible) < rang(type, niveau)) {
       if (watts(m) + besoin - infos('carteGraphique', faible).watts > capacite) return refus('Cette tour ne fournit pas assez de courant.');
       return { ok: true, place: i, rang: p.gpu.indexOf(faible), remplace: faible };
     }

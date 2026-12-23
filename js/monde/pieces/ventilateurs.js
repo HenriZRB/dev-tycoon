@@ -67,13 +67,14 @@ export function carre(cote, r, haut = cote) {
 }
 
 /**
- * Trois gammes : 0 noir simple, 1 noir à anneau lumineux, 2 blanc haut de gamme.
+ * Quatre gammes : 0 noir simple, 1 noir à anneau lumineux, 2 blanc haut de gamme, 3 noir à pales de cuivre.
  * « arriere » : dos soigné, pour les ventilateurs qu'on tient en main.
  */
 const GAMMES = [
   { cadre: '#24282d', corps: '#1a1d21', pale: '#3b4148', patin: '#14161a', vis: '#737a81', pales: 9, corde: 0.72, pastille: 'moyeu-sombre', gaine: '#17191c' },
   { cadre: '#1f2227', corps: '#17191d', pale: '#b9c4cc', patin: '#0f1114', vis: '#8b9299', pales: 9, corde: 0.74, pastille: 'moyeu-sombre', gaine: '#17191c' },
   { cadre: '#eceeef', corps: '#dfe3e5', pale: '#cfd6db', patin: '#3a4047', vis: ACIER, pales: 9, corde: 0.78, pastille: 'moyeu-clair', gaine: '#e6e9eb' },
+  { cadre: '#15171a', corps: '#101214', pale: '#c08c4e', patin: '#0b0c0e', vis: '#d9ab58', pales: 11, corde: 0.7, pastille: 'moyeu-cuivre', gaine: '#17191c' },
 ];
 
 export function ventilateur(cote, { niveau = 0, rgb = false, couleur = null, sens = 1, arriere = false, cable = false } = {}) {
@@ -100,7 +101,7 @@ export function ventilateur(cote, { niveau = 0, rgb = false, couleur = null, sen
     }
   }
   // Bras arrière et moteur
-  const bras = niveau === 2 ? 5 : 4;
+  const bras = niveau >= 2 ? 5 : 4;
   for (let i = 0; i < bras; i += 1) {
     const a = (i / bras) * TAU + 0.35;
     c.boite('grain', Math.cos(a) * r * 0.66, Math.sin(a) * r * 0.66 - cote * 0.011, -e * 0.43, r * 0.72, cote * 0.022, e * 0.12, { teinte: s.corps, rz: a + 0.22, solide: false });
@@ -126,13 +127,13 @@ export function ventilateur(cote, { niveau = 0, rgb = false, couleur = null, sen
   return g;
 }
 
-export const LUEUR_VENTILO = [null, '#7d6bff', '#5fe0ff'];
+export const LUEUR_VENTILO = [null, '#7d6bff', '#5fe0ff', '#ffb35c'];
 
 /** Trio : empilé en main, aligné en façade une fois monté. */
 export function trio(niveau, monte = false) {
   const g = new Group();
   for (let i = 0; i < 3; i += 1) {
-    const v = ventilateur(0.12, { niveau, rgb: niveau === 1, couleur: niveau === 2 ? LUEUR_VENTILO[2] : null, arriere: !monte, cable: !monte });
+    const v = ventilateur(0.12, { niveau, rgb: niveau === 1, couleur: niveau >= 2 ? LUEUR_VENTILO[niveau] : null, arriere: !monte, cable: !monte });
     if (monte) {
       v.position.set(0, 0.123 * (i - 1), 0);
       v.rotation.y = Math.PI / 2;

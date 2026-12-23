@@ -1,5 +1,4 @@
 import { AdditiveBlending, CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping } from '../lib/three.js';
-import { CONFIG } from '../config.js';
 import { Etiquettes } from './etiquettes.js';
 import { alimentation } from './pieces/alimentation.js';
 import { atelier, finir, libre, preparerAtelier } from './pieces/atelier.js';
@@ -8,6 +7,7 @@ import { carteGraphique, GX } from './pieces/cartes.js';
 import { carteMere, memoire, PLAN_CIRCUIT, processeur } from './pieces/mere.js';
 import { ventirad } from './pieces/froid.js';
 import { preparerGravures } from './pieces/gravures.js';
+import { preparerImprimesTours } from './pieces/imprimes-tours.js';
 import { brosse, circuit, circuitMere, grain, nid, tresse } from './pieces/textures.js';
 import { helice, rotor, trio } from './pieces/ventilateurs.js';
 
@@ -45,37 +45,8 @@ function texturePerforee() {
 
 function preparerEtiquettes() {
   const e = new Etiquettes();
-  for (const { nom, pro } of CONFIG.pieces.carteGraphique.modeles) {
-    e.texte(nom, nom, { px: 96, italique: !pro, espace: 2 });
-    e.texte(`${nom}/s`, nom, { px: 44, couleur: '#cfd6dd' });
-  }
-  for (const { nom } of CONFIG.pieces.processeur.modeles) e.texte(nom, nom.replace('Processeur ', ''), { px: 120, couleur: '#4a4f55' });
-  for (const { nom } of CONFIG.pieces.memoire.modeles) e.texte(nom, nom, { px: 60 });
-  for (const { nom } of CONFIG.pieces.boitier.modeles) e.texte(nom, nom.replace('Boîtier ', 'CUBE '), { px: 48, couleur: '#dfe4e8', espace: 4 });
-  for (const { nom } of CONFIG.pieces.carteMere.modeles) e.texte(nom, nom.replace('Carte mère ', ''), { px: 84, couleur: '#e8ecef' });
-  for (const { nom, watts } of CONFIG.pieces.alimentation.modeles) {
-    e.dessin(nom, 420, 230, (x, l, h, police) => {
-      x.fillStyle = '#f2f3f0';
-      x.fillRect(0, 0, l, h);
-      x.fillStyle = '#16191d';
-      x.font = `900 92px ${police}`;
-      x.fillText(`${watts} W`, 18, 98);
-      x.font = `600 24px ${police}`;
-      x.fillText('Alimentation 80+ Or', 20, 138);
-      x.fillStyle = '#d9a441';
-      x.fillRect(0, 160, l, 10);
-      x.fillStyle = '#5b6167';
-      x.font = `500 17px ${police}`;
-      x.fillText('+12 V   +5 V   +3,3 V      230 V ~ 50 Hz', 20, 200);
-    });
-  }
-  for (const { nom } of CONFIG.pieces.tour.modeles) e.texte(nom, nom.toUpperCase(), { px: 60, espace: 5, couleur: '#e9eef2' });
-  for (const { nom } of CONFIG.pieces.palette.modeles) e.texte(nom, nom, { px: 44, couleur: '#dfe6ec' });
-  for (let i = 1; i <= 4; i += 1) e.texte(`n${i}`, String(i), { px: 60, marge: 6 });
+  preparerImprimesTours(e);
   e.texte('cube', 'CUBE', { px: 70, espace: 14, couleur: '#c9d0d6' });
-  e.texte('neura', 'NEURA', { px: 80, espace: 12, couleur: '#3a2f1c' });
-  e.texte('vent', 'AIR', { px: 60, espace: 6, couleur: '#d7dce0' });
-  e.texte('eau', '27°', { px: 90, couleur: '#e6fbff', graisse: 600 });
   e.texte('livraison', 'LIVRAISON', { px: 90, espace: 8 });
   for (const nom of ['CAFÉ DU QUAI', 'LIBRAIRIE', 'FLEURS', 'BOULANGERIE', 'ÉPICERIE', 'BISTROT', 'CAFÉ DES ARTS']) e.texte(nom, nom, { px: 62, espace: 9, graisse: 700 });
   e.texte('TRAVAUX', 'TRAVAUX', { px: 90, espace: 10 });
@@ -219,7 +190,7 @@ export function preparerObjets(mat) {
   matieres.circuit = new MeshStandardMaterial({ map: pistes, roughnessMap: pistesMetal, metalnessMap: pistesMetal, vertexColors: true, roughness: 1, metalness: 1 });
   const [plan, planMetal] = circuitMere(PLAN_CIRCUIT);
   matieres.circuitMere = new MeshStandardMaterial({ map: plan, roughnessMap: planMetal, metalnessMap: planMetal, vertexColors: true, roughness: 1, metalness: 1 });
-  preparerAtelier(matieres, gravures);
+  preparerAtelier(matieres, gravures, planche);
   matieres.grille = new MeshStandardMaterial({ alphaMap: texturePerforee(), alphaToCoverage: true, vertexColors: true, roughness: 0.45, metalness: 0.7, side: DoubleSide });
   matieres.etiquette = new MeshStandardMaterial({ map: planche.texture, transparent: true, vertexColors: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   matieres.neon = new MeshBasicMaterial({ map: planche.texture, transparent: true, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });

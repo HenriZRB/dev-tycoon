@@ -444,6 +444,42 @@ test('se pencher sur un PC à la manette', async () => {
   await j.ctx.close();
 });
 
+test('toutes les pièces du catalogue ont leur image et une forme saine, seules, montées ou dans une tour', async () => {
+  const p = await ouvrir({ jouer: false });
+  const defauts = await p.page.evaluate(async (config) => {
+    const { cablesInternes, modele, vitreBoitier } = await import(new URL('js/monde/objets.js', document.baseURI).href);
+    const liste = [];
+    // Un seul nombre invalide suffit à noircir tous les reflets de la scène.
+    const verifier = (nom, objet) => {
+      let triangles = 0;
+      objet.traverse((o) => {
+        if (!o.geometry) return;
+        triangles += o.geometry.index.count / 3;
+        for (const [k, { array }] of Object.entries(o.geometry.attributes)) if (!array.every(Number.isFinite)) liste.push(`${nom} : ${k}`);
+      });
+      if (!triangles) liste.push(`${nom} : vide`);
+    };
+    for (const [type, { modeles }] of Object.entries(config.pieces)) {
+      for (const n of modeles.keys()) {
+        if (!(await fetch(`assets/vignettes/${type}-${n}.webp`)).ok) liste.push(`${type}-${n} : pas d’image`);
+        for (const monte of [false, true]) verifier(`${type}-${n}`, modele(type, n, monte));
+        const autres = { carteGraphique: ['cartePalette', 'carteVoisine', 'carteLoin'], tour: ['tourLoin'], palette: ['paletteLoin'] }[type] ?? [];
+        for (const nom of autres) verifier(`${nom}-${n}`, modele(nom, n, true));
+      }
+    }
+    for (const { id, pieces: { carteGraphique, ...pieces } } of config.packs) {
+      if (!(await fetch(`assets/vignettes/pack-${id}.webp`)).ok) liste.push(`pack ${id} : pas d’image`);
+      verifier(`câbles de ${id}`, cablesInternes({ genre: 'pc', pieces, gpu: [carteGraphique], marche: true }));
+      verifier(`vitre de ${id}`, vitreBoitier(pieces.boitier));
+    }
+    for (const { id } of config.packsTour) if (!(await fetch(`assets/vignettes/packtour-${id}.webp`)).ok) liste.push(`tour ${id} : pas d’image`);
+    return liste;
+  }, CONFIG);
+  assert.deepEqual(defauts, []);
+  assert.deepEqual(p.journal, []);
+  await p.ctx.close();
+});
+
 test('un contrat s’accepte depuis le mail et rapporte à la fin', async () => {
   const etat = nouvelEtat();
   etat.temps = 60;

@@ -19,7 +19,8 @@ export const CONFIG = {
   depart: { argent: 900 },
 
   /*
-   * Pièces détachées. L'ordre des modèles est celui des niveaux.
+   * Pièces détachées. L'ordre des modèles est celui des niveaux ; il ne change jamais, les sauvegardes s'en servent :
+   * une nouveauté s'ajoute toujours à la fin. Les cartes graphiques se comparent par leur puissance (tf), pas par leur rang.
    * bonus : multiplie la puissance des cartes graphiques de la machine.
    * froid : chaleur évacuée, en watts. watts : consommation (ou capacité pour une alimentation et une tour).
    */
@@ -30,6 +31,7 @@ export const CONFIG = {
         { nom: 'Boîtier S', prix: 69, gpu: 1, froid: 60 },
         { nom: 'Boîtier M', prix: 129, gpu: 1, froid: 130 },
         { nom: 'Boîtier L', prix: 219, gpu: 2, froid: 220 },
+        { nom: 'Boîtier XL', prix: 349, gpu: 2, froid: 320 },
       ],
     },
     carteMere: {
@@ -37,6 +39,7 @@ export const CONFIG = {
       modeles: [
         { nom: 'Carte mère B6', prix: 119, bonus: 1, watts: 20 },
         { nom: 'Carte mère Z9', prix: 329, bonus: 1.1, watts: 30 },
+        { nom: 'Carte mère X1', prix: 549, bonus: 1.2, watts: 35 },
       ],
     },
     processeur: {
@@ -46,6 +49,7 @@ export const CONFIG = {
         { nom: 'Processeur C5', prix: 209, bonus: 1.12, watts: 65 },
         { nom: 'Processeur C7', prix: 379, bonus: 1.25, watts: 105 },
         { nom: 'Processeur C9', prix: 599, bonus: 1.4, watts: 160 },
+        { nom: 'Processeur C12', prix: 1190, bonus: 1.55, watts: 230 },
       ],
     },
     ventirad: {
@@ -54,6 +58,7 @@ export const CONFIG = {
         { nom: 'Air 120', prix: 35, froid: 120 },
         { nom: 'Air Duo', prix: 89, froid: 260 },
         { nom: 'Eau 360', prix: 169, froid: 520 },
+        { nom: 'Eau 420', prix: 279, froid: 760 },
       ],
     },
     memoire: {
@@ -63,6 +68,7 @@ export const CONFIG = {
         { nom: '32 Go', prix: 109, bonus: 1.06, watts: 8 },
         { nom: '64 Go', prix: 219, bonus: 1.12, watts: 10 },
         { nom: '128 Go', prix: 449, bonus: 1.2, watts: 15 },
+        { nom: '256 Go', prix: 899, bonus: 1.3, watts: 22 },
       ],
     },
     carteGraphique: {
@@ -76,6 +82,12 @@ export const CONFIG = {
         { nom: 'N100', prix: 9900, tf: 140, watts: 400, pro: true },
         { nom: 'N200', prix: 27900, tf: 320, watts: 700, pro: true },
         { nom: 'N300', prix: 44900, tf: 500, watts: 1000, pro: true },
+        { nom: 'GX 40', prix: 179, tf: 6, watts: 75 },
+        { nom: 'GX 70 Ti', prix: 899, tf: 29, watts: 285 },
+        { nom: 'GX 80 Ti', prix: 1799, tf: 47, watts: 380 },
+        { nom: 'GX 95', prix: 3990, tf: 88, watts: 575 },
+        { nom: 'N50', prix: 5900, tf: 80, watts: 300, pro: true },
+        { nom: 'N400', prix: 84900, tf: 900, watts: 1500, pro: true },
       ],
     },
     alimentation: {
@@ -84,6 +96,7 @@ export const CONFIG = {
         { nom: 'Alim 500 W', prix: 59, watts: 500 },
         { nom: 'Alim 750 W', prix: 109, watts: 750 },
         { nom: 'Alim 1200 W', prix: 229, watts: 1200 },
+        { nom: 'Alim 1600 W', prix: 399, watts: 1600 },
       ],
     },
     ventilateurs: {
@@ -92,6 +105,7 @@ export const CONFIG = {
         { nom: 'Trio 120', prix: 29, froid: 150 },
         { nom: 'Trio RGB', prix: 69, froid: 280 },
         { nom: 'Trio Pro', prix: 119, froid: 500 },
+        { nom: 'Trio Max', prix: 189, froid: 720 },
       ],
     },
     /* Centre de données : une tour reçoit quatre palettes, une palette reçoit des cartes graphiques. */
@@ -101,6 +115,7 @@ export const CONFIG = {
         { nom: 'Tour 10 kW', prix: 2900, watts: 10000 },
         { nom: 'Tour 20 kW', prix: 7900, watts: 20000 },
         { nom: 'Tour 40 kW', prix: 19900, watts: 40000 },
+        { nom: 'Tour 60 kW', prix: 39900, watts: 60000 },
       ],
     },
     palette: {
@@ -109,6 +124,7 @@ export const CONFIG = {
         { nom: 'Palette 4 GPU', prix: 2490, gpu: 4, bonus: 1, watts: 300 },
         { nom: 'Palette 6 GPU', prix: 5990, gpu: 6, bonus: 1.15, watts: 500 },
         { nom: 'Palette 8 GPU', prix: 14900, gpu: 8, bonus: 1.3, watts: 800 },
+        { nom: 'Palette 8 GPU Eau', prix: 32900, gpu: 8, bonus: 1.5, watts: 900 },
       ],
     },
   },
@@ -136,6 +152,10 @@ export const CONFIG = {
       id: 'monstre', nom: 'PC monstre', texte: 'Il chauffe l’appartement tout seul.',
       pieces: { boitier: 2, carteMere: 1, processeur: 3, ventirad: 2, memoire: 3, carteGraphique: 4, alimentation: 2, ventilateurs: 2 },
     },
+    {
+      id: 'legende', nom: 'PC légende', texte: 'La plus grosse carte du magasin, et tout ce qui va avec.',
+      pieces: { boitier: 3, carteMere: 2, processeur: 4, ventirad: 3, memoire: 4, carteGraphique: 11, alimentation: 3, ventilateurs: 3 },
+    },
   ],
   // Supplément pour recevoir le PC déjà monté.
   montageInclus: 0.2,
@@ -143,9 +163,11 @@ export const CONFIG = {
   /* Tours complètes pour les hangars : quatre palettes remplies de la même carte. */
   packsTour: [
     { id: 'gx', nom: 'Tour GX 80', texte: '16 cartes de joueur. Parfait pour démarrer un hangar.', tour: 0, palette: 0, carte: 3 },
+    { id: 'n50', nom: 'Tour N50', texte: '16 cartes de data center, au meilleur prix.', tour: 0, palette: 0, carte: 12 },
     { id: 'n100', nom: 'Tour N100', texte: '16 cartes de data center.', tour: 0, palette: 0, carte: 5 },
     { id: 'n200', nom: 'Tour N200', texte: '24 cartes sur des palettes de 6.', tour: 1, palette: 1, carte: 6 },
-    { id: 'n300', nom: 'Tour N300', texte: '32 cartes à refroidissement liquide. Le sommet.', tour: 2, palette: 2, carte: 7 },
+    { id: 'n300', nom: 'Tour N300', texte: '32 cartes à refroidissement liquide.', tour: 2, palette: 2, carte: 7 },
+    { id: 'n400', nom: 'Tour N400', texte: '32 cartes, de l’eau partout, 60 kW. Le sommet.', tour: 3, palette: 3, carte: 13 },
   ],
   // Supplément pour qu'un technicien installe, branche et allume la tour.
   installation: 0.15,

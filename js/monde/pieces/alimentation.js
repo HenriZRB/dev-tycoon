@@ -11,6 +11,7 @@ const STYLES = [
   { coque: '#8a9198', grille: '#c4c9ce', moyeu: 'moyeu-sombre', lisere: '#5f666c' },
   { coque: '#23272c', grille: '#3b4148', moyeu: 'moyeu-sombre', lisere: '#d3a24c' },
   { coque: '#1a1c20', grille: '#26292e', moyeu: 'moyeu-cuivre', lisere: '#d3a24c' },
+  { coque: '#141619', grille: '#b98a4e', moyeu: 'moyeu-cuivre', lisere: '#e2bb7a' },
 ];
 
 /** Prises modulaires de la face avant : [colonnes, rangée, place]. */
@@ -18,6 +19,7 @@ const PRISES = [
   [],
   [[4, 1, -0.05], [4, 1, -0.026], [4, 1, -0.002], [3, 1, 0.022], [4, 0, -0.05], [3, 0, -0.026]],
   [[6, 1, -0.0545], [6, 1, -0.0255], [4, 1, 0.0005], [4, 1, 0.0225], [4, 1, 0.0445], [6, 0, -0.0545], [4, 0, -0.0285], [4, 0, -0.0065], [3, 0, 0.0145], [3, 0, 0.0335], [3, 0, 0.0525]],
+  [[6, 1, -0.0545], [6, 1, -0.0255], [6, 1, 0.0035], [6, 1, 0.0325], [2, 1, 0.0555], [6, 0, -0.0545], [6, 0, -0.0255], [4, 0, 0.0], [4, 0, 0.0215], [4, 0, 0.043]],
 ];
 
 export function alimentation(niveau, monte = false) {
@@ -29,7 +31,7 @@ export function alimentation(niveau, monte = false) {
 
   /* Coque en deux tôles : un bac et un couvercle percé, avec leur jonction */
   c.bloc(matiere, 0, -h, 0, L, H - 0.0016, P, s.coque, 0.0016);
-  const trou = niveau === 2 ? [coupe(0.128, 0.128, 0.026).reverse()] : [[0, 0, R]];
+  const trou = niveau >= 2 ? [coupe(0.128, 0.128, 0.026).reverse()] : [[0, 0, R]];
   c.forme(matiere, plaque(coupe(L - 0.0006, P - 0.0006, 0.001), 0.0016, { biseau: 0.0004, trous: trou, segments: 24 }), 0, h, 0, { rx: DEMI, teinte: s.coque });
   c.grain('mat', 0, h - 0.0185, P / 2 + 0.00005, L - 0.004, 0.0006, 0.0002, '#08090a');
   c.grain('mat', 0, h - 0.00168, 0, 0.134, 0.0002, 0.134, '#050607');
@@ -57,7 +59,7 @@ export function alimentation(niveau, monte = false) {
     c.rond('metal', 0, h - 0.0008, 0, 'y', [[0.0238, 0], [0.0238, 0.0014], [0.0225, 0.0022], [0.0212, 0.0014], [0.0212, 0]], OR, 40);
     for (const z of [-1, 1]) c.grain('metal', 0, h + 0.0001, z * 0.0645, 0.074, 0.0004, 0.0009, OR);
   }
-  c.imprimer(s.moyeu, { h: 0.0385 }, 0, h - 0.0002 + (niveau === 2 ? 0.0004 : 0.0005), 0, { rx: -DEMI });
+  c.imprimer(s.moyeu, { h: 0.0385 }, 0, h - 0.0002 + (niveau >= 2 ? 0.0004 : 0.0005), 0, { rx: -DEMI });
 
   /* Face arrière : aération, prise secteur, interrupteur */
   const x = -L / 2;
@@ -91,7 +93,7 @@ export function alimentation(niveau, monte = false) {
   c.imprimer(`serie-${niveau}`, { h: 0.0165 }, 0.04, -0.018, -P / 2 - 0.0002, { ry: Math.PI });
 
   const g = finir(c);
-  const v = rotor(0.0605, { nombre: 9, teinte: niveau === 2 ? '#2a2e33' : '#1e2125', corde: 0.74, balayage: 0.6 });
+  const v = rotor(0.0605, { nombre: 9, teinte: niveau >= 2 ? '#2a2e33' : '#1e2125', corde: 0.74, balayage: 0.6 });
   v.rotation.x = -DEMI;
   v.position.y = h - 0.0125;
   v.userData.vitesse = 5;

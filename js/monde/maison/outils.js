@@ -107,7 +107,7 @@ export function decoupe(c, cle, points, x, y, z, o = {}) {
   const ys = points.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const { position, uv } = g.attributes;
-  const r = imprimes().rects.get(cle);
+  const r = imprimes().rect(cle);
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, r.u0 + ((position.getX(i) - x0) / (x1 - x0)) * (r.u1 - r.u0), r.v0 + ((position.getY(i) - y0) / (y1 - y0)) * (r.v1 - r.v0));
   return c.forme('imprime', g, x, y, z, { uvMonde: false, ...o });
 }

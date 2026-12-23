@@ -133,15 +133,20 @@ function connecteur(c, y, x0, x1, blinde) {
   c.bloc('plastique', x1 + 0.0066, y - 0.0032, 0.0122, 0.0072, 0.0064, 0.0026, '#3a4047', 0.0006, { ry: -0.3 });
 }
 
+/** Habillage de chaque gamme : radiateurs, second ton, lumière, capot des sorties, condensateurs. */
+const STYLE_MERE = [
+  { corps: '#2a2e34', second: '#3c424a', accent: null, capot: '#1d2024', manchon: '#1b1d21', m2: '#c9ced2' },
+  { corps: '#d3d8dc', second: '#5b636b', accent: '#8f7bff', capot: '#eceeef', manchon: '#c9ced2', m2: '#3b4148' },
+  { corps: '#26292e', second: '#b58a50', accent: '#ffb35c', capot: '#15171a', manchon: '#c08c4e', m2: '#ecd2a0' },
+];
+
 export function carteMere(niveau) {
   const c = atelier();
   const { l, h } = CM;
-  const beau = niveau === 1;
+  const beau = niveau > 0;
   const z = 0.0008;
   const habit = beau ? 'brosse' : 'grain';
-  const corps = beau ? '#d3d8dc' : '#2a2e34';
-  const second = beau ? '#5b636b' : '#3c424a';
-  const accent = beau ? '#8f7bff' : null;
+  const { corps, second, accent, capot: teinteCapot, manchon, m2 } = STYLE_MERE[niveau];
 
   /* Circuit imprimé percé, texturé à ses vraies dimensions */
   const carte = plaque(coupe(l, h, 0.0015), 0.0016, { biseau: 0, trous: TROUS.map(([x, y]) => [x, y, 0.0021]) });
@@ -170,15 +175,15 @@ export function carteMere(niveau) {
     c.bloc('mat', x, 0.1035 - 0.0043, z + 0.0032, 0.0086, 0.0086, 0.006, '#4b525a', 0.0009);
     if (i % 2 === 1) c.fin(() => c.imprimer('r47', { h: 0.0038 }, x, 0.1035, z + 0.0063));
   }
-  for (let i = 0; i < 6; i += 1) c.condensateur(SX + 0.0325, SY - 0.026 + i * 0.0105, z, 'z', 0.0031, 0.0078, { manchon: beau ? '#c9ced2' : '#1b1d21' });
-  for (let i = 0; i < 4; i += 1) c.condensateur(SX - 0.022 + i * 0.0145, SY - 0.0375, z, 'z', 0.0031, 0.0078, { manchon: beau ? '#c9ced2' : '#1b1d21' });
+  for (let i = 0; i < 6; i += 1) c.condensateur(SX + 0.0325, SY - 0.026 + i * 0.0105, z, 'z', 0.0031, 0.0078, { manchon });
+  for (let i = 0; i < 4; i += 1) c.condensateur(SX - 0.022 + i * 0.0145, SY - 0.0375, z, 'z', 0.0031, 0.0078, { manchon });
   const zr = z + 0.0044;
   dissipateur(c, habit, [[-0.0905, 0.02], [-0.0705, 0.02], [-0.066, 0.0245], [-0.066, 0.11], [-0.0725, 0.1165], [-0.0905, 0.1165]], zr, 0.0205, corps, { rainures: 11, sens: 'y' });
   dissipateur(c, habit, [[-0.06, 0.111], [0.012, 0.111], [0.0165, 0.1155], [0.0165, 0.134], [-0.06, 0.134]], zr, 0.0205, corps, { rainures: 9 });
   c.cable('metal', [[-0.078, 0.03, zr + 0.009], [-0.078, 0.1, zr + 0.009], [-0.0765, 0.118, zr + 0.009], [-0.066, 0.1235, zr + 0.009], [-0.05, 0.1235, zr + 0.009]], 0.003, '#c98a5a', { segments: 18, cotes: 7 });
   // Capot des sorties
   const capot = [[-0.1215, -0.0115], [-0.103, -0.0115], [-0.0925, -0.001], [-0.0925, 0.1225], [-0.0985, 0.1435], [-0.1215, 0.1435]];
-  c.forme('grain', plaque(capot, 0.0355, { biseau: 0.0016 }), 0, 0, z + 0.001, { teinte: beau ? '#eceeef' : '#1d2024' });
+  c.forme('grain', plaque(capot, 0.0355, { biseau: 0.0016 }), 0, 0, z + 0.001, { teinte: teinteCapot });
   c.forme(habit, plaque([[-0.119, 0.0], [-0.1045, 0.0], [-0.0955, 0.0085], [-0.0955, 0.058], [-0.119, 0.0815]], 0.0014, { biseau: 0.0005 }), 0, 0, z + 0.036, { teinte: second });
   c.imprimer(`mere-${niveau}`, { h: 0.0125 }, -0.1075, 0.112, z + 0.0367, { rz: DEMI, teinte: '#ffffff' });
   if (accent) c.forme('lumineux', barreRGB(0.0014, 0.1, 0.0006, 'y', 0.58, 0.9), -0.094, 0.06, z + 0.0366, { couleurs: true });
@@ -204,7 +209,7 @@ export function carteMere(niveau) {
   const ssd = (y, x0, x1) => {
     dissipateur(c, habit, [[x0, y - 0.0098], [x1 - 0.0065, y - 0.0098], [x1, y - 0.0033], [x1, y + 0.0098], [x0 + 0.0065, y + 0.0098], [x0, y + 0.0033]], z + 0.003, 0.0072, corps, {});
     for (let i = 0; i < 4; i += 1) c.grain('mat', x0 + 0.024 + i * 0.0034, y, z + 0.01026, 0.0011, 0.0135, 0.0002, '#0b0c0e', { rz: -0.5 });
-    c.imprimer('m2', { h: 0.0062 }, x1 - 0.016, y, z + 0.0103, { teinte: beau ? '#3b4148' : '#c9ced2' });
+    c.imprimer('m2', { h: 0.0062 }, x1 - 0.016, y, z + 0.0103, { teinte: m2 });
     c.vis(x0 + 0.0062, y - 0.0045, z + 0.0102, 'z', 0.002, '#cfd4d8', { segments: 9 });
     c.vis(x1 - 0.0052, y + 0.0045, z + 0.0102, 'z', 0.002, '#cfd4d8', { segments: 9 });
   };
@@ -280,10 +285,10 @@ export function carteMere(niveau) {
 
 export function processeur(niveau) {
   const c = atelier();
-  const capot = ['#dfe2e4', '#dfe2e4', '#e6e9eb', '#e9d29c'][niveau];
+  const capot = ['#dfe2e4', '#dfe2e4', '#e6e9eb', '#e9d29c', '#3a3d42'][niveau];
   // Circuit avec ses deux encoches de détrompage
   const cote = (s) => [[s * 0.02, -s * 0.0194], [s * 0.02, 0.0062 - s * 0.0012], [s * 0.0188, 0.0062 - s * 0.0007], [s * 0.0188, 0.0062 + s * 0.0007], [s * 0.02, 0.0062 + s * 0.0012], [s * 0.02, s * 0.0194], [s * 0.0194, s * 0.02], [-s * 0.0194, s * 0.02]];
-  c.forme('circuit', plaque([...cote(1), ...cote(-1)], 0.0013, { biseau: 0 }), 0, 0, -0.0006, { teinte: niveau === 3 ? '#ffffff' : '#8fdcae' });
+  c.forme('circuit', plaque([...cote(1), ...cote(-1)], 0.0013, { biseau: 0 }), 0, 0, -0.0006, { teinte: niveau >= 3 ? '#ffffff' : '#8fdcae' });
   // Capot : une semelle à oreilles, puis le plateau
   const e = 0.0168;
   const semelle = [[-0.0085, -e - 0.0018], [0.0085, -e - 0.0018], [0.0095, -e], [e, -e], [e, -0.0085], [e + 0.0018, -0.0075], [e + 0.0018, 0.0075], [e, 0.0085], [e, e], [0.0095, e], [0.0085, e + 0.0018], [-0.0085, e + 0.0018], [-0.0095, e], [-e, e], [-e, 0.0085], [-e - 0.0018, 0.0075], [-e - 0.0018, -0.0075], [-e, -0.0085], [-e, -e], [-0.0095, -e]];
@@ -309,6 +314,7 @@ const RAM = [
   { coque: '#2c3137', second: '#434a52', crete: '#383e45' },
   { coque: '#d0d5d9', second: '#9aa2a9', crete: '#e2e6e8', lueur: '#6fe3ff' },
   { coque: '#1b1d21', second: '#aab2b9', crete: '#26292e', lueur: 'rgb' },
+  { coque: '#15171a', second: '#c99a5c', crete: '#e2bb7a', lueur: '#ffb35c' },
 ];
 
 function barrette(c, x, niveau) {
@@ -339,7 +345,7 @@ function barrette(c, x, niveau) {
     c.imprimer('ram-0', { h: 0.0112 }, x + 0.00172, -0.036, 0.0036, { ry: DEMI, rz: DEMI });
     return;
   }
-  const haut = [0, 0.0185, 0.0215, 0.0235][niveau];
+  const haut = [0, 0.0185, 0.0215, 0.0235, 0.0262][niveau];
   for (const cote of [-1, 1]) {
     // Coque en tôle pliée, dessus en dents de scie, renfort au centre
     const crete = niveau === 1 ? [[y1, haut], [y1 - 0.012, haut + 0.0022], [0.022, haut + 0.0022], [0.016, haut - 0.0008], [-0.016, haut - 0.0008], [-0.022, haut + 0.0022], [y0 + 0.012, haut + 0.0022], [y0, haut]]

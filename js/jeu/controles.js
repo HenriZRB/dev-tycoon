@@ -87,7 +87,13 @@ export class Controles {
       this.glisse = true;
     });
     addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.glisse = false; });
+    // Le premier mouvement après la capture compte le trajet du curseur depuis bien plus tôt : on l'oublie.
+    document.addEventListener('pointerlockchange', () => { this.neuve = document.pointerLockElement === this.surface; });
     document.addEventListener('mousemove', (e) => {
+      if (this.neuve) {
+        this.neuve = false;
+        return;
+      }
       if (!this.actif) return;
       // Sans capture de la souris, on regarde en gardant le bouton enfoncé.
       if (document.pointerLockElement === this.surface || this.glisse) this.#regarder(e.movementX, e.movementY, 0.0021);

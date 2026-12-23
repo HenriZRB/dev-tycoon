@@ -16,6 +16,7 @@ export class Etiquettes {
     // Rangées ouvertes : { y, h, x }, du haut vers le bas
     this.rangs = [];
     this.y = 4;
+    this.attente = [];
     this.rects = new Map();
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
@@ -44,49 +45,61 @@ export class Etiquettes {
     const police = `${italique ? 'italic ' : ''}${graisse} ${px}px ${famille}`;
     ctx.font = police;
     ctx.letterSpacing = `${espace}px`;
-    const l = Math.ceil(ctx.measureText(contenu).width) + marge * 2;
-    const h = Math.ceil(px * 1.12) + marge;
-    const p = this.#place(l, h);
-    if (fond) {
-      ctx.fillStyle = fond;
-      ctx.fillRect(p.x, p.y, l, h);
-    }
-    ctx.fillStyle = couleur;
-    ctx.font = police;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.fillText(contenu, p.x + l / 2, p.y + h / 2 + px * 0.04);
+    const large = Math.ceil(ctx.measureText(contenu).width) + marge * 2;
     ctx.letterSpacing = '0px';
-    return this.#noter(cle, p);
+    return this.dessin(cle, large, Math.ceil(px * 1.12) + marge, (x, l, h) => {
+      if (fond) {
+        x.fillStyle = fond;
+        x.fillRect(0, 0, l, h);
+      }
+      x.fillStyle = couleur;
+      x.font = police;
+      x.letterSpacing = `${espace}px`;
+      x.textBaseline = 'middle';
+      x.textAlign = 'center';
+      x.fillText(contenu, l / 2, h / 2 + px * 0.04);
+      x.letterSpacing = '0px';
+    });
   }
 
-  /** Dessin libre : la fonction reçoit le contexte déjà placé et la taille. */
-  dessin(cle, l, h, peindre) {
-    const p = this.#place(l, h);
-    const { ctx } = this;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.beginPath();
-    ctx.rect(0, 0, l, h);
-    ctx.clip();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    peindre(ctx, l, h, POLICE);
-    ctx.restore();
-    return this.#noter(cle, p);
-  }
-
-  #noter(cle, { x, y, l, h }) {
-    const t = this.taille;
-    this.rects.set(cle, { u0: (x + 0.5) / t, u1: (x + l - 0.5) / t, v0: 1 - (y + h - 0.5) / t, v1: 1 - (y + 0.5) / t, ratio: l / h });
-    this.texture.needsUpdate = true;
+  /** Dessin libre : la fonction reçoit le contexte déjà placé et la taille. « echelle » réduit la place prise dans l'image. */
+  dessin(cle, l, h, peindre, echelle = 1) {
+    this.attente.push({ cle, l, h, peindre, echelle, place: [Math.round(l * echelle), Math.round(h * echelle)] });
     return this;
+  }
+
+  /** Range tout ce qui attend, du plus haut au plus bas pour ne rien gâcher, et le dessine. */
+  #composer() {
+    const { ctx, taille: t } = this;
+    for (const { cle, l, h, peindre, echelle, place: [L, H] } of this.attente.sort((a, b) => b.place[1] - a.place[1])) {
+      const { x, y } = this.#place(L, H);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      ctx.rect(0, 0, L, H);
+      ctx.clip();
+      ctx.scale(echelle, echelle);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      peindre(ctx, l, h, POLICE);
+      ctx.restore();
+      this.rects.set(cle, { u0: (x + 0.5) / t, u1: (x + L - 0.5) / t, v0: 1 - (y + H - 0.5) / t, v1: 1 - (y + 0.5) / t, ratio: l / h });
+    }
+    this.attente = [];
+    this.texture.needsUpdate = true;
+  }
+
+  /** Place d'une étiquette dans l'image. */
+  rect(cle) {
+    if (this.attente.length) this.#composer();
+    const r = this.rects.get(cle);
+    if (!r) throw new Error(`Étiquette inconnue : ${cle}`);
+    return r;
   }
 
   /** Plan texturé avec l'étiquette, de la hauteur demandée (ou largeur si l'autre manque). */
   plan(cle, { h, l }) {
-    const r = this.rects.get(cle);
-    if (!r) throw new Error(`Étiquette inconnue : ${cle}`);
+    const r = this.rect(cle);
     const largeur = l ?? h * r.ratio;
     const hauteur = h ?? l / r.ratio;
     const g = new PlaneGeometry(largeur, hauteur);
@@ -96,8 +109,7 @@ export class Etiquettes {
   }
 
   #coller(g, cle) {
-    const r = this.rects.get(cle);
-    if (!r) throw new Error(`Étiquette inconnue : ${cle}`);
+    const r = this.rect(cle);
     const { uv } = g.attributes;
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, r.u0 + (r.u1 - r.u0) * uv.getX(i), r.v0 + (r.v1 - r.v0) * uv.getY(i));
     return g;

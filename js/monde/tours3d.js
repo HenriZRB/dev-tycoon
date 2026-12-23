@@ -14,6 +14,10 @@ import { etage, placeCarte } from './tours.js';
 
 const PROCHE = 4.6;
 const MAX_PROCHES = 3;
+/** Sous cette distance, la tour la plus proche montre aussi ses plus petits détails : vis, grilles, inscriptions. */
+const TOUT_PRES = 2.4;
+/** Matières dont une tour peut avoir besoin, préparées dès le chargement. */
+const MATIERES = ['grain', 'brosse', 'metal', 'plastique', 'mat', 'laque', 'tresse', 'circuit', 'grille', 'lumineux', 'etiquette', 'neon', 'gravure', 'gravureNeon', 'pale'];
 const un = new Vector3(1, 1, 1);
 const m1 = new Matrix4();
 const m2 = new Matrix4();
@@ -64,7 +68,7 @@ export class Tours3D {
         const boite = collisions.mobile({ x0: p.x - dx, x1: p.x + dx, y0: 0, y1: TOUR.h, z0: p.z - dz, z1: p.z + dz, active: false });
         return { rang, x: p.x, z: p.z, cap: p.cap, base, boite, pancarte: null };
       });
-      this.lieux.set(id, { id, h, groupe, places, lots: new Map(), proches: new Set(), angle: 0 });
+      this.lieux.set(id, { id, h, groupe, places, lots: new Map(), proches: new Set(), toutPres: null, angle: 0 });
     }
     partie.sur('machine', ({ lieu, rang }) => {
       if (this.lieux.has(lieu) && !this.vols.some((v) => v.cle === `${lieu}/${rang}`)) this.rafraichir(lieu);
@@ -84,7 +88,7 @@ export class Tours3D {
     if (!this.clones.has(m)) {
       const copie = m.clone();
       copie.envMapIntensity = m.envMapIntensity;
-      copie.userData.lampe = m === this.matieres.lumineux || m === this.matieres.neon;
+      copie.userData.lampe = m === this.matieres.lumineux || m === this.matieres.neon || m === this.matieres.gravureNeon;
       this.clones.set(m, copie);
     }
     return this.clones.get(m);
@@ -93,14 +97,18 @@ export class Tours3D {
   #gabarit(type, niveau) {
     const cle = `${type}/${niveau}`;
     if (!this.gabarits.has(cle)) {
-      const f = fusionner(modele(type, niveau), { matierePale: this.matieres.pale });
-      const { rotors } = f.userData;
+      const f = fusionner(modele(type, niveau, true), { matierePale: this.matieres.pale });
+      const { rotors, fins } = f.userData;
+      // Les hélices de même forme se dessinent toutes ensemble.
+      const groupes = new Map();
+      for (const o of rotors) {
+        o.updateMatrix();
+        if (!groupes.has(o.geometry)) groupes.set(o.geometry, { geometrie: o.geometry, matiere: this.#matiere(o.material), poses: [] });
+        groupes.get(o.geometry).poses.push({ locale: o.matrix.clone(), vitesse: o.userData.vitesse });
+      }
       this.gabarits.set(cle, {
-        parties: f.children.filter((o) => !rotors.includes(o)).map((o) => ({ geometrie: o.geometry, matiere: this.#matiere(o.material) })),
-        rotors: rotors.map((o) => {
-          o.updateMatrix();
-          return { geometrie: o.geometry, matiere: this.#matiere(o.material), locale: o.matrix.clone(), vitesse: o.userData.vitesse };
-        }),
+        parties: f.children.filter((o) => !rotors.includes(o)).map((o) => ({ geometrie: o.geometry, matiere: this.#matiere(o.material), fin: fins.includes(o) })),
+        rotors: [...groupes.values()],
       });
     }
     return this.gabarits.get(cle);
@@ -108,8 +116,7 @@ export class Tours3D {
 
   /** Un objet minuscule par matière de tour, pour préparer l'affichage avant la première tour. */
   echantillons(geometrie) {
-    for (const type of ['tour', 'tourLoin', 'cablesTour', 'palette', 'paletteLoin', 'cartePalette', 'carteLoin']) this.#gabarit(type, 0);
-    return [...this.clones.values(), this.ombre].map((matiere) => {
+    return [...MATIERES.map((nom) => this.#matiere(this.matieres[nom])), this.ombre].map((matiere) => {
       const mesh = new InstancedMesh(geometrie, matiere, 1);
       if (matiere.userData.lampe) mesh.setColorAt(0, allume);
       return mesh;
@@ -121,16 +128,17 @@ export class Tours3D {
     if (!vue.lots.has(cle)) {
       const g = this.#gabarit(type, niveau);
       const n = vue.places.length;
-      const max = { tour: n, tourLoin: n, cablesTour: n, palette: MAX_PROCHES * 4, paletteLoin: n * 4, cartePalette: MAX_PROCHES * 32, carteLoin: n * 32 }[type];
-      const creer = ({ geometrie, matiere }, nombre) => {
+      const max = { tour: n, tourLoin: n, cablesTour: n, palette: MAX_PROCHES * 4, paletteLoin: n * 4, cartePalette: MAX_PROCHES * 32, carteVoisine: MAX_PROCHES * 32, carteLoin: n * 32 }[type];
+      const creer = ({ geometrie, matiere, fin }, nombre) => {
         const mesh = new InstancedMesh(geometrie, matiere, nombre);
         mesh.count = 0;
+        mesh.userData.fin = fin;
         mesh.receiveShadow = false;
         if (matiere.userData.lampe) mesh.setColorAt(0, allume);
         vue.groupe.add(mesh);
         return mesh;
       };
-      vue.lots.set(cle, { parties: g.parties.map((p) => creer(p, max)), rotors: g.rotors.map((r) => ({ ...r, mesh: creer(r, MAX_PROCHES) })), liste: [], max });
+      vue.lots.set(cle, { parties: g.parties.map((p) => creer(p, max)), rotors: g.rotors.map((r) => ({ ...r, mesh: creer(r, max * r.poses.length) })), liste: [], details: 0, max });
     }
     return vue.lots.get(cle);
   }
@@ -138,10 +146,14 @@ export class Tours3D {
   rafraichir(id) {
     const vue = this.lieux.get(id);
     const lieu = this.partie.etat.lieux[id];
-    for (const lot of vue.lots.values()) lot.liste = [];
+    for (const lot of vue.lots.values()) Object.assign(lot, { liste: [], details: 0 });
+    // Ce qui est tout près passe en tête de liste : les détails minuscules ne se dessinent que pour ce début.
+    let detail = false;
     const ajouter = (type, niveau, matrice, marche) => {
       const lot = this.#lot(vue, type, niveau);
-      if (lot.liste.length < lot.max) lot.liste.push({ matrice, marche });
+      if (lot.liste.length >= lot.max) return;
+      lot.liste[detail ? 'unshift' : 'push']({ matrice, marche });
+      if (detail) lot.details += 1;
     };
     const ombres = [];
     for (const p of vue.places) {
@@ -169,6 +181,7 @@ export class Tours3D {
       const m = e.machine;
       if (!m) continue;
       const pres = vue.proches.has(p.rang);
+      detail = vue.toutPres === p.rang;
       ombres.push(p.base);
       ajouter(pres ? 'tour' : 'tourLoin', m.niveau, p.base, m.marche);
       if (m.courant) ajouter('cablesTour', 0, p.base, true);
@@ -177,14 +190,16 @@ export class Tours3D {
         ajouter(pres ? 'palette' : 'paletteLoin', pal.niveau, new Matrix4().multiplyMatrices(p.base, place(0, etage(i), 0)), m.marche);
         pal.gpu.forEach((n, r) => {
           const c = placeCarte(pal.niveau, r);
-          ajouter(pres ? 'cartePalette' : 'carteLoin', n, new Matrix4().multiplyMatrices(p.base, place(c.x, etage(i) + c.y, c.z)), m.marche);
+          const complete = detail || CONFIG.pieces.carteGraphique.modeles[n].pro;
+          ajouter(pres ? (complete ? 'cartePalette' : 'carteVoisine') : 'carteLoin', n, new Matrix4().multiplyMatrices(p.base, place(c.x, etage(i) + c.y, c.z)), m.marche);
         });
       });
     }
     for (const lot of vue.lots.values()) {
       for (const mesh of lot.parties) {
-        mesh.count = lot.liste.length;
+        mesh.count = mesh.userData.fin ? lot.details : lot.liste.length;
         lot.liste.forEach(({ matrice, marche }, i) => {
+          if (i >= mesh.count) return;
           mesh.setMatrixAt(i, matrice);
           if (mesh.material.userData.lampe) mesh.setColorAt(i, marche ? allume : eteint);
         });
@@ -194,7 +209,7 @@ export class Tours3D {
         mesh.visible = mesh.count > 0;
       }
       for (const r of lot.rotors) {
-        r.mesh.count = lot.liste.length;
+        r.mesh.count = lot.liste.length * r.poses.length;
         r.mesh.visible = r.mesh.count > 0;
       }
     }
@@ -218,8 +233,10 @@ export class Tours3D {
         lot.liste.forEach(({ matrice, marche }, i) => {
           if (!marche && !force) return;
           bouge = true;
-          m2.makeRotationFromQuaternion(q.setFromAxisAngle(axeZ, marche ? vue.angle * r.vitesse * 2.2 : 0));
-          r.mesh.setMatrixAt(i, m1.multiplyMatrices(matrice, r.locale).multiply(m2));
+          r.poses.forEach(({ locale, vitesse }, k) => {
+            m2.makeRotationFromQuaternion(q.setFromAxisAngle(axeZ, marche ? vue.angle * vitesse * 2.2 : 0));
+            r.mesh.setMatrixAt(i * r.poses.length + k, m1.multiplyMatrices(matrice, locale).multiply(m2));
+          });
         });
         if (bouge) {
           r.mesh.instanceMatrix.needsUpdate = true;
@@ -290,6 +307,10 @@ export class Tours3D {
     this.scene.add(g);
   }
 
+  #distance(camera, p) {
+    return Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+  }
+
   /** Affiche ou cache tout le contenu d'un hangar. */
   montrer(id, oui) {
     this.lieux.get(id).groupe.visible = oui;
@@ -305,14 +326,17 @@ export class Tours3D {
       if (trier) {
         const pres = vue.places
           .filter((p) => p.boite.active)
-          .map((p) => [Math.hypot(camera.position.x - p.x, camera.position.z - p.z), p.rang])
+          .map((p) => [this.#distance(camera, p), p.rang])
           // Une marge évite de changer sans arrêt de modèle à la limite.
           .filter(([d, r]) => d < (vue.proches.has(r) ? PROCHE + 0.6 : PROCHE))
           .sort((a, b) => a[0] - b[0])
           .slice(0, MAX_PROCHES)
           .map(([, r]) => r);
-        if (pres.length !== vue.proches.size || pres.some((r) => !vue.proches.has(r))) {
+        const [premier] = pres;
+        const toutPres = premier !== undefined && this.#distance(camera, vue.places[premier]) < (vue.toutPres === premier ? TOUT_PRES + 0.4 : TOUT_PRES) ? premier : null;
+        if (toutPres !== vue.toutPres || pres.length !== vue.proches.size || pres.some((r) => !vue.proches.has(r))) {
           vue.proches = new Set(pres);
+          vue.toutPres = toutPres;
           this.rafraichir(vue.id);
         }
       }

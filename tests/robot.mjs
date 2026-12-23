@@ -5,7 +5,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { CONFIG } from '../js/config.js';
-import { infos, nouveauPC, nouvelleTour, prixPiece, puissance, watts } from '../js/logique/machines.js';
+import { catalogue, infos, nouveauPC, nouvelleTour, plusFaible, prixPiece, puissance, rang, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
 
 const GESTE = 3.2; // secondes par action du joueur
@@ -59,11 +59,11 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
     for (const e of appart) {
       if (!e.machine) continue;
       for (const type of CONFIG.montage) {
-        const actuel = type === 'carteGraphique' ? Math.min(...e.machine.gpu) : e.machine.pieces[type];
-        const suivant = CONFIG.pieces[type].modeles[actuel + 1];
-        if (!suivant || suivant.pro) continue;
+        const actuel = type === 'carteGraphique' ? plusFaible(e.machine.gpu) : e.machine.pieces[type];
+        const suivant = catalogue(type).find((m) => !m.pro && rang(type, m.niveau) > rang(type, actuel));
+        if (!suivant) continue;
         const essai = structuredClone(e.machine);
-        if (type === 'carteGraphique') essai.gpu[essai.gpu.indexOf(actuel)] = actuel + 1; else essai.pieces[type] = actuel + 1;
+        if (type === 'carteGraphique') essai.gpu[essai.gpu.indexOf(actuel)] = suivant.niveau; else essai.pieces[type] = suivant.niveau;
         if (watts(essai) > infos('alimentation', essai.pieces.alimentation).watts || watts(essai) - watts(e.machine) > marge('appart')) continue;
         const prix = suivant.prix - Math.floor(prixPiece(type, actuel) * CONFIG.reprise);
         ajouter(prix, gain(puissance(essai) - puissance(e.machine)), 6 + 4 * GESTE, () => { p.etat.argent -= prix; e.machine = essai; }, null);

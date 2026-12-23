@@ -1,5 +1,6 @@
-import { TorusGeometry } from '../../lib/three.js';
+import { BoxGeometry, TorusGeometry } from '../../lib/three.js';
 import { plante } from '../appartement.js';
+import { biseau } from '../pieces/atelier.js';
 import { COMMERCES } from '../plan.js';
 import { empiler, membre } from '../surfaces.js';
 import { buis, coller, DEMI, fin, hasard, LAITON, salle, TAU, tasse } from './commun.js';
@@ -222,7 +223,8 @@ function bibliotheque(c) {
       const vide = (n * 3 + k) % 4 === 1;
       while (z < (vide ? a + (b - a) * 0.5 : b - 0.05)) {
         const [e, h] = [0.02 + r() * 0.032, 0.22 + r() * 0.13];
-        c.boite('peint', x - 0.01, y + 0.028, z + e / 2, 0.19 + r() * 0.05, h, e, { ...fin, teinte: dos[Math.floor(r() * dos.length)], arrondi: 0.003 });
+        const large = 0.19 + r() * 0.05;
+        c.forme('peint', biseau(large, h, e, 0.0024), x - 0.01, y + 0.028 + h / 2, z + e / 2, { teinte: dos[Math.floor(r() * dos.length)], silhouette: new BoxGeometry(large, h, e) });
         z += e + 0.002;
       }
       if (!vide) continue;

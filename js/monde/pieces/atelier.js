@@ -15,11 +15,13 @@ export const CUIVRE = '#c77b4a';
 
 let matieres = null;
 let gravures = null;
+let planche = null;
 
-/** À appeler avant tout modelage : les matières du monde et la planche des gravures. */
-export function preparerAtelier(m, g) {
+/** À appeler avant tout modelage : les matières du monde, la planche des gravures et celle des étiquettes. */
+export function preparerAtelier(m, g, e) {
   matieres = m;
   gravures = g;
+  planche = e;
 }
 
 const TAU = Math.PI * 2;
@@ -145,8 +147,8 @@ export function barreRGB(l, h, p, axe, de = 0, a = 1) {
 }
 
 /** Anneau lumineux dont la couleur tourne autour du cercle. */
-export function anneauRGB(rayon, epais, tours = 1) {
-  const g = new TorusGeometry(rayon, epais, 4, 42);
+export function anneauRGB(rayon, epais, tours = 1, segments = 42) {
+  const g = new TorusGeometry(rayon, epais, 4, segments);
   const { position } = g.attributes;
   const couleurs = [];
   for (let i = 0; i < position.count; i += 1) {
@@ -169,6 +171,11 @@ export class Atelier extends Constructeur {
   /** Imprime une gravure (voir gravures.js), face vers +z avant rotation. taille : { l } ou { h }. */
   imprimer(cle, taille, x, y, z, { neon = false, ...o } = {}) {
     return this.forme(neon ? 'gravureNeon' : 'gravure', gravures.plan(cle, taille), x, y, z, { uvMonde: false, ...o });
+  }
+
+  /** Colle une étiquette de la planche commune (voir imprimes-tours.js), face vers +z avant rotation. « neon » : elle éclaire. */
+  etiqueter(cle, taille, x, y, z, { neon = false, ...o } = {}) {
+    return this.forme(neon ? 'neon' : 'etiquette', planche.plan(cle, taille), x, y, z, { uvMonde: false, ...o });
   }
 
   /** Bloc posé sur y, arêtes cassées. */
@@ -275,6 +282,12 @@ export class Atelier extends Constructeur {
       for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) * long) / trame, uv.getY(i) * Math.max(1, Math.round((TAU * rayon) / trame)));
     }
     return this.forme(matiere, g, 0, 0, 0, { teinte, uvMonde: !trame });
+  }
+
+  /** Profilé tiré le long d'un axe : « x » avec des points [z, y], « y » avec des points [x, z]. de, a : début et fin. */
+  tirer(matiere, axe, points, de, a, teinte, { biseau: b = 0.0006, ...o } = {}) {
+    if (axe === 'x') return this.forme(matiere, plaque(points.map(([z, y]) => [-z, y]), a - de, { biseau: b }), de, 0, 0, { ry: Math.PI / 2, teinte, ...o });
+    return this.forme(matiere, plaque(points.map(([x, z]) => [x, -z]), a - de, { biseau: b }), 0, de, 0, { rx: -Math.PI / 2, teinte, ...o });
   }
 
   /** Rangée de lames fines, espacées le long d'un axe. */

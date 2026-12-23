@@ -188,7 +188,7 @@ function lune() {
   const r = 0.094;
   const g = new SphereGeometry(r, 44, 30);
   const { uv } = g.attributes;
-  const p = imprimes().rects.get('lune');
+  const p = imprimes().rect('lune');
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, p.u0 + uv.getX(i) * (p.u1 - p.u0), p.v0 + uv.getY(i) * (p.v1 - p.v0));
   c.forme('imprimeNeon', g, 0, 0.142, 0, { teinte: '#ffe3ae', force: 1.35, uvMonde: false, rz: 0.3 });
   // Trois branches de hêtre qui se croisent

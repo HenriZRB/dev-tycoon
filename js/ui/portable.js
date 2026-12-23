@@ -1,6 +1,6 @@
 import { adresseFond, adresseIcone, APPLIS, fondDe, imageDe } from '../bureau.js';
 import { CONFIG } from '../config.js';
-import { allure, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
+import { allure, catalogue, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
 import { CATEGORIES, CATEGORIES_DECO, CATEGORIES_TOUR, client } from '../textes.js';
 import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
 import { Gains } from './gains.js';
@@ -276,7 +276,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
 
   function produits(type, { vers, qte = 1, pro = false }) {
     const liste = creer('ul', { classe: 'produits' });
-    CONFIG.pieces[type].modeles.forEach((m, niveau) => {
+    catalogue(type).forEach(({ niveau, ...m }) => {
       if (m.pro && !pro) return;
       const prix = m.prix * qte;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-produit': `${type}-${niveau}`, texte: 'Acheter', clic: () => { if (partie.commander(vers, [{ type, niveau, qte }], prix)) surFermer(); } });
