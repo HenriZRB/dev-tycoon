@@ -1,0 +1,530 @@
+/* Dev Tycoon : panneaux de verre posés sur la chambre, touches de clavier pour les actions. */
+
+:root {
+  --nuit: #07070b;
+  --accent: #ff2e3e;
+  --accent-ombre: #9c1521;
+  --sur-accent: #16060a;
+  --texte: #f4f2f6;
+  --texte-2: #b9b5c6;
+  --lumiere: #a9d8ff;
+  --bord: rgba(255, 255, 255, 0.16);
+  --verre: rgba(14, 12, 22, 0.94);
+  --verre-fonce: rgba(9, 8, 14, 0.96);
+  --touche: #2d2939;
+  --touche-ombre: #17141f;
+  --police: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --ecart: 8px;
+  --haut: env(safe-area-inset-top, 0px);
+  --bas: env(safe-area-inset-bottom, 0px);
+  --gauche: env(safe-area-inset-left, 0px);
+  --droite: env(safe-area-inset-right, 0px);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --verre: rgba(15, 13, 24, 0.66);
+    --verre-fonce: rgba(9, 8, 14, 0.8);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+[hidden] { display: none !important; }
+
+html {
+  height: 100%;
+  background: var(--nuit);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--nuit);
+  color: var(--texte);
+  font: 500 14px/1.35 var(--police);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Pas de zoom au double-tap, pas de sélection en tapant vite. */
+html, body, button, #jeu, #jeu * { touch-action: manipulation; }
+
+#jeu, dialog {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+h1, h2 { font: inherit; font-weight: 700; }
+ul { list-style: none; }
+
+:focus-visible { outline: 2px solid var(--lumiere); outline-offset: 2px; }
+
+.hors-ecran {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.secours { position: fixed; inset: auto 16px 16px; text-align: center; }
+
+.icone { display: block; width: 24px; height: 24px; }
+
+.grande-icone { display: block; width: 48px; height: 48px; image-rendering: pixelated; }
+
+/* Verre */
+
+.verre {
+  background: var(--verre);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+}
+
+/* Structure : portrait d'abord */
+
+#jeu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  gap: var(--ecart);
+  grid-template: "barre" auto "ecrans" minmax(0, 1fr) "projet" auto "onglets" auto / minmax(0, 1fr);
+}
+
+#chambre {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+#chambre canvas { display: block; }
+
+#chambre.indisponible::after {
+  content: "La chambre n’a pas pu se charger. Le jeu continue sans décor.";
+  position: absolute;
+  inset: 40% 24px auto;
+  text-align: center;
+  color: var(--texte-2);
+}
+
+#barre, #ecrans, #projet, #onglets, #messages { position: relative; min-width: 0; }
+
+#libre { grid-area: ecrans; pointer-events: none; }
+
+/* Barre du haut */
+
+#barre {
+  grid-area: barre;
+  display: grid;
+  grid-template: "argent outils" auto "jauges jauges" auto / minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: calc(6px + var(--haut)) calc(12px + var(--droite)) 10px calc(12px + var(--gauche));
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
+.portefeuille { grid-area: argent; display: flex; flex-direction: column; min-width: 0; white-space: nowrap; }
+
+#argent { font-size: 25px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+
+#revenu { font-size: 13px; color: var(--lumiere); }
+
+.jauges { grid-area: jauges; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.jauge { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 3px 6px; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+
+.jauge-nom { color: var(--texte-2); }
+
+.jauge .crans { grid-column: 1 / -1; }
+
+.outils { grid-area: outils; display: flex; gap: 4px; margin-right: -8px; }
+
+.outil { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; color: var(--texte-2); }
+
+.outil:active { background: rgba(255, 255, 255, 0.12); }
+
+/* Jauges à crans, façon moniteur système */
+
+.crans {
+  --cran: rgba(255, 255, 255, 0.15);
+  height: 9px;
+  background: repeating-linear-gradient(90deg, var(--cran) 0 4px, transparent 4px 6px);
+}
+
+.crans > i {
+  --cran: var(--plein, #d9e4f5);
+  display: block;
+  width: 0;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--cran) 0 4px, transparent 4px 6px);
+}
+
+.crans-projet { height: 12px; --plein: var(--accent); }
+
+/* Onglets */
+
+#onglets {
+  grid-area: onglets;
+  display: flex;
+  margin-top: calc(-1 * var(--ecart));
+  padding: 0 var(--droite) var(--bas) var(--gauche);
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+#onglets button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  padding: 7px 2px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.1;
+  color: var(--texte-2);
+}
+
+#onglets button[aria-selected="true"] { color: var(--texte); }
+
+#onglets button[aria-selected="true"] .icone { color: var(--accent); }
+
+#onglets button[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px 12px auto;
+  height: 3px;
+  background: var(--accent);
+}
+
+/* Écrans */
+
+#ecrans {
+  grid-area: ecrans;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecart);
+  min-height: 0;
+  padding: 0 calc(var(--ecart) + var(--droite)) 0 calc(var(--ecart) + var(--gauche));
+  pointer-events: none;
+}
+
+.ecran {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecart);
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.ecran > * { pointer-events: auto; }
+
+/* Panneau du projet */
+
+#projet {
+  grid-area: projet;
+  width: calc(100% - 2 * var(--ecart) - var(--gauche) - var(--droite));
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.projet-tete { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+
+#projet-nom { font-size: 16px; line-height: 1.25; }
+
+#projet-compte { font-size: 13px; color: var(--texte-2); white-space: nowrap; }
+
+#projet-note { font-size: 13px; line-height: 1.35; color: var(--lumiere); }
+
+.projet-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
+
+/* Touches de clavier */
+
+.touche {
+  --face: var(--touche);
+  --tranche: var(--touche-ombre);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 7px 12px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--face);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -5px 0 var(--tranche);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.touche b { font-weight: 800; }
+
+.touche small { font-size: 12px; font-weight: 500; opacity: 0.86; }
+
+.touche-accent { --face: var(--accent); --tranche: var(--accent-ombre); color: var(--sur-accent); }
+
+.touche-accent small { font-weight: 700; opacity: 1; }
+
+.touche:active:not(:disabled) {
+  padding-top: 10px;
+  padding-bottom: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 var(--tranche);
+}
+
+.touche:disabled { --face: #211e2b; padding: 9px 12px; color: #9d98ac; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+
+.projet-actions .touche { min-height: 60px; }
+
+.projet-actions .touche b { font-size: 17px; }
+
+@keyframes appel {
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -5px 0 var(--tranche), 0 0 0 4px rgba(255, 46, 62, 0.35); }
+}
+
+.appel { animation: appel 1.1s ease-in-out infinite; }
+
+/* Éditeur */
+
+#editeur {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--verre-fonce);
+}
+
+.editeur-titre {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--bord);
+  font-size: 13px;
+}
+
+#editeur-langage { color: var(--texte-2); }
+
+#editeur-code { flex: 1 1 auto; min-height: 0; padding: 6px 0; overflow: hidden; cursor: pointer; font-size: 12px; }
+
+.ligne { display: flex; height: 20px; line-height: 20px; white-space: pre; }
+
+.numero { flex: 0 0 44px; padding-right: 10px; text-align: right; color: #7d788d; }
+
+.c-com { color: #9d98ac; }
+.c-txt { color: #ffb8ad; }
+.c-fon { color: #a9d8ff; }
+.c-num { color: #ffd98a; }
+.c-mot { color: #ff6470; }
+
+@keyframes curseur { 50% { opacity: 0; } }
+
+.curseur { display: inline-block; width: 7px; height: 14px; margin-left: 1px; vertical-align: -3px; background: var(--accent); animation: curseur 1s steps(1) infinite; }
+
+/* Boutique */
+
+#boutique { min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+.article {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+}
+
+.article + .article { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+
+.article h2 { font-size: 15px; line-height: 1.25; }
+
+.article-niveau { font-size: 12px; color: var(--texte-2); }
+
+.article-effet { font-size: 13px; color: var(--lumiere); }
+
+.article .touche { min-width: 104px; min-height: 48px; }
+
+.article.au-max .touche { min-width: 104px; }
+
+.pastilles { display: flex; gap: 3px; margin-top: 4px; }
+
+.pastilles:empty { display: none; }
+
+.pastilles i { width: 10px; height: 5px; background: rgba(255, 255, 255, 0.18); }
+
+.pastilles i.plein { background: var(--accent); }
+
+/* Messages et envolées */
+
+#messages {
+  grid-area: ecrans;
+  align-self: end;
+  justify-self: center;
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: min(560px, 100% - 24px);
+  pointer-events: none;
+}
+
+@keyframes arrivee { from { opacity: 0; transform: translateY(8px); } }
+
+.message {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f4f2f6;
+  color: #16121d;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  animation: arrivee 0.18s ease-out;
+}
+
+.message.sortie { opacity: 0; transition: opacity 0.2s; }
+
+#envolees { position: fixed; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+
+@keyframes envolee {
+  from { transform: translate(-50%, -50%); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translate(-50%, calc(-50% - 58px)); opacity: 0; }
+}
+
+.envolee {
+  position: absolute;
+  font-size: 19px;
+  font-weight: 800;
+  text-shadow: 0 0 3px #000, 0 2px 0 #000;
+  white-space: nowrap;
+  animation: envolee 0.75s ease-out forwards;
+}
+
+.envolee.alerte { color: #ff8a93; }
+
+.envolee.argent { font-size: 24px; color: var(--lumiere); animation-duration: 1.2s; }
+
+/* Boîte de dialogue */
+
+dialog {
+  width: min(420px, 100vw - 32px);
+  margin: auto;
+  padding: 18px;
+  color: var(--texte);
+}
+
+dialog::backdrop { background: rgba(4, 3, 8, 0.7); }
+
+dialog h2 { font-size: 19px; margin-bottom: 8px; }
+
+dialog p { color: var(--texte-2); }
+
+.dialogue-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+
+.dialogue-actions .touche { white-space: normal; min-height: 52px; }
+
+/* Paysage : onglets à gauche, panneaux à droite, chambre toujours visible au milieu */
+
+@media (min-width: 560px) and (min-aspect-ratio: 1/1) {
+  #jeu {
+    --panneau: clamp(290px, 42vw, 470px);
+    grid-template:
+      "onglets barre barre" auto
+      "onglets libre ecrans" minmax(0, 1fr)
+      "onglets libre projet" auto
+      / auto minmax(0, 1fr) var(--panneau);
+    gap: 0;
+  }
+
+  #libre { grid-area: libre; }
+
+  #barre {
+    grid-template: "argent jauges outils" auto / auto minmax(0, 1fr) auto;
+    gap: 16px;
+    padding: calc(4px + var(--haut)) calc(8px + var(--droite)) 4px 14px;
+  }
+
+  .jauges { justify-self: end; width: 100%; max-width: 480px; }
+
+  #argent { font-size: 20px; }
+
+  #revenu { font-size: 12px; }
+
+  #onglets {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    margin: 0;
+    padding: var(--haut) 0 var(--bas) var(--gauche);
+    border-width: 0 1px 0 0;
+  }
+
+  #onglets button { flex: 0 1 84px; width: 84px; }
+
+  #onglets button[aria-selected="true"]::before { inset: 10px -1px 10px auto; width: 3px; height: auto; }
+
+  #ecrans { padding: 8px calc(8px + var(--droite)) 8px 0; }
+
+  #projet { width: auto; margin: 0 calc(8px + var(--droite)) calc(8px + var(--bas)) 0; }
+
+  #messages { grid-area: libre; margin-bottom: 14px; }
+}
+
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) and (min-height: 560px) {
+  #barre { padding-top: 8px; padding-bottom: 8px; gap: 28px; }
+
+  #argent { font-size: 28px; }
+
+  #revenu { font-size: 14px; }
+
+  .jauge { font-size: 14px; }
+
+  .jauge .crans { height: 11px; }
+
+  #onglets button { width: 96px; flex-basis: 88px; font-size: 13px; }
+
+  #ecrans { padding: 12px 12px 12px 0; }
+
+  #projet { margin: 0 12px 12px 0; padding: 14px 16px 16px; }
+
+  .article { padding: 12px 14px; }
+
+  #editeur-code { font-size: 13px; }
+}
+
+@media (max-width: 379px) {
+  #argent { font-size: 22px; }
+
+  .article { gap: 4px 10px; padding: 10px; }
+
+  .article .touche, .article.au-max .touche { min-width: 96px; padding-left: 8px; padding-right: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appel, .curseur { animation: none; }
+
+  .envolee { animation-timing-function: steps(1); }
+}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dev Tycoon : de la chambre à l'empire</title>
+  <meta name="description" content="Code des applis dans ta chambre, vends-les et finis par lancer ton propre OS.">
+  <meta name="theme-color" content="#07070b">
+  <link rel="icon" type="image/png" href="assets/icone.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&amp;display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script id="script-phaser" async src="https://cdn.jsdelivr.net/npm/phaser@4.3.0/dist/phaser.min.js"
+    onerror="this.dataset.echec = 'oui'"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div id="jeu">
+    <div id="chambre" aria-hidden="true"></div>
+    <h1 class="hors-ecran">Dev Tycoon : de la chambre à l'empire</h1>
+
+    <header id="barre" class="verre">
+      <div class="portefeuille">
+        <strong id="argent">0&nbsp;€</strong>
+        <span id="revenu">+0&nbsp;€/s</span>
+      </div>
+      <div class="jauges">
+        <div class="jauge" id="jauge-ram">
+          <span class="jauge-nom">RAM</span><span class="jauge-valeur">0&nbsp;/&nbsp;4&nbsp;Go</span>
+          <div class="crans"><i></i></div>
+        </div>
+        <div class="jauge" id="jauge-cpu">
+          <span class="jauge-nom">CPU</span><span class="jauge-valeur">0&nbsp;/&nbsp;100</span>
+          <div class="crans"><i></i></div>
+        </div>
+      </div>
+      <div class="outils">
+        <button type="button" id="bouton-nouvelle" class="outil" aria-label="Nouvelle partie" title="Nouvelle partie"></button>
+      </div>
+    </header>
+
+    <nav id="onglets" class="verre" role="tablist" aria-label="Écrans du jeu">
+      <button type="button" role="tab" id="onglet-chambre" data-onglet="chambre" aria-controls="ecran-chambre" aria-selected="true"><span>Chambre</span></button>
+      <button type="button" role="tab" id="onglet-editeur" data-onglet="editeur" aria-controls="ecran-editeur" aria-selected="false"><span>Éditeur</span></button>
+      <button type="button" role="tab" id="onglet-boutique" data-onglet="boutique" aria-controls="ecran-boutique" aria-selected="false"><span>Boutique</span></button>
+    </nav>
+
+    <div id="libre" aria-hidden="true"></div>
+
+    <main id="ecrans">
+      <section id="ecran-chambre" class="ecran" role="tabpanel" aria-labelledby="onglet-chambre"></section>
+
+      <section id="ecran-editeur" class="ecran" role="tabpanel" aria-labelledby="onglet-editeur" hidden>
+        <div id="editeur" class="verre">
+          <div class="editeur-titre"><span id="editeur-fichier"></span><span id="editeur-langage"></span></div>
+          <div id="editeur-code" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section id="ecran-boutique" class="ecran" role="tabpanel" aria-labelledby="onglet-boutique" hidden>
+        <ul id="boutique" class="verre"></ul>
+      </section>
+    </main>
+
+    <section id="projet" class="verre" aria-label="Projet en cours">
+      <div class="projet-tete">
+        <h2 id="projet-nom"></h2>
+        <span id="projet-compte"></span>
+      </div>
+      <div class="crans crans-projet" id="projet-barre" role="progressbar" aria-label="Avancement" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p id="projet-note" hidden></p>
+      <div class="projet-actions">
+        <button type="button" id="bouton-coder" class="touche"><b>Coder</b><small></small></button>
+        <button type="button" id="bouton-publier" class="touche"><b>Publier</b><small></small></button>
+      </div>
+    </section>
+
+    <div id="messages" role="status" aria-live="polite"></div>
+    <div id="envolees" aria-hidden="true"></div>
+  </div>
+
+  <dialog id="dialogue" class="verre" aria-labelledby="dialogue-titre">
+    <h2 id="dialogue-titre"></h2>
+    <p id="dialogue-texte"></p>
+    <div class="dialogue-actions">
+      <button type="button" class="touche" id="dialogue-non"></button>
+      <button type="button" class="touche touche-accent" id="dialogue-oui"></button>
+    </div>
+  </dialog>
+
+  <noscript><p class="secours">Ce jeu a besoin de JavaScript pour démarrer.</p></noscript>
+</body>
+</html>
