@@ -2,8 +2,10 @@ import { CanvasTexture, Group, MeshBasicMaterial, PlaneGeometry } from '../../li
 import { CONFIG } from '../../config.js';
 import { fusionner, jeter } from '../fusion.js';
 import { apercu } from '../machines3d.js';
+import { relief } from '../plan.js';
 import { atelier, finir } from '../pieces/atelier.js';
 import { FLEURIS } from './bouquets.js';
+import { FELINS } from './felins.js';
 import { MUR_CLAIR, MURAUX } from './murs.js';
 import { PETITS } from './objets.js';
 import { petitSapin } from './sapin.js';
@@ -11,7 +13,7 @@ import { AU_SOL } from './sol.js';
 
 /** Décorations posées dans l'appartement. Tout ce qui ne bouge pas est fondu en quelques maillages. */
 
-const FABRIQUES = { ...MURAUX, ...AU_SOL, ...PETITS, ...FLEURIS, sapin: petitSapin };
+const FABRIQUES = { ...MURAUX, ...AU_SOL, ...PETITS, ...FLEURIS, ...FELINS, sapin: petitSapin };
 /** Au-delà, les coutures, vis et cordes ne se voient plus. */
 const DE_PRES = 2.6;
 
@@ -113,7 +115,7 @@ export class Deco3D {
       const clair = d.mur === 'est' || d.mur === 'sud';
       if (d.eteint) this.#eteindre(objet);
       else if (clair) this.#tamiser(objet);
-      objet.position.set(d.x, d.y, d.z);
+      objet.position.set(d.x, d.y + this.#epaisseur(d, infos), d.z);
       objet.rotation.y = d.cap;
       if (!d.mur && !infos.plat) {
         const ombre = atelier();
@@ -145,6 +147,11 @@ export class Deco3D {
     }
     this.fixes = fusionner(tout, {});
     this.groupe.add(this.fixes);
+  }
+
+  /** Un tapis posé en partie sur celui du salon passe par-dessus. */
+  #epaisseur({ x, z }, { plat, taille }) {
+    return plat ? relief(x, z, taille[0] * 0.42) : 0;
   }
 
   /** Ce qu'on peut viser : { objet, point, rayon }. */
@@ -181,7 +188,7 @@ export class Deco3D {
       }
     }
     if (!cible) return;
-    this.fantome.position.set(cible.x, cible.y + 0.0015, cible.z);
+    this.fantome.position.set(cible.x, cible.y + 0.0015 + this.#epaisseur(cible, CONFIG.deco[cible.deco]), cible.z);
     this.fantome.rotation.y = cible.cap;
   }
 

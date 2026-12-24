@@ -42,6 +42,9 @@ et le marché sous ses auvents. On y achète des fruits, des crêpes et des bouq
 
 Chaque commande arrive en 25 secondes : le fourgon se gare devant l'adresse, le livreur monte jusqu'à la porte, pose les cartons et sonne.
 
+Sur le laptop, le refuge du quartier cherche des maisons pour six chats. Ils arrivent en caisse, puis ils vivent leur vie : ils dorment sur
+le PC le plus chaud, grimpent partout, inspectent les cartons, accourent quand le frigo s'ouvre. Une caresse, et l'IA tourne un peu mieux.
+
 En décembre, la ville se décore : guirlandes, grand sapin sur la place, et un paquet cadeau devant ta porte.
 
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.

@@ -67,7 +67,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -605,6 +605,95 @@ test('entrer à la boulangerie, toucher un croissant et le manger', async () => 
   await j.ctx.close();
 });
 
+test('adopter un chat au doigt : la caisse arrive, il en sort chez soi, et il aime les caresses', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 500, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  etat.stats.machines = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-navigateur');
+  await j.page.tap('[data-rayon="refuge"]');
+  assert.equal(await j.page.locator('[data-chat]').count(), Object.keys(CONFIG.chats.liste).length);
+  await j.page.tap('[data-chat="nuage"]');
+  assert.equal(await j.lire(() => jeu.mode), 'jeu', 'le laptop se referme');
+  assert.equal(await j.lire(() => jeu.partie.chat('nuage')), 'enRoute');
+  await j.avancer(CONFIG.livraison.delai + 2);
+  const faits = await j.suivre(/Ouvre la caisse/, 6);
+  assert.deepEqual(faits, ['Ouvrir la porte', 'Prendre la caisse']);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { colis: [{ chat: 'nuage' }] });
+  // Sur le palier, elle reste fermée.
+  await j.aller(5, -12.4, 0.3);
+  await j.page.evaluate(() => { jeu.joueur.cap = 0; jeu.joueur.tangage = 0.3; window.avancer(0.1); });
+  assert.equal(await j.lire(() => jeu.choix.texte), 'Ramène la caisse chez toi');
+  await j.aller(3, -12.4, 0.3);
+  await j.aller(1, -11.4, 0.3);
+  await j.page.evaluate(() => { jeu.joueur.cap = -0.3; jeu.joueur.tangage = -0.5; window.avancer(0.1); });
+  assert.equal(await j.lire(() => jeu.choix.texte), 'Ouvrir la caisse');
+  await j.agir();
+  assert.deepEqual(await j.lire(() => [jeu.partie.etat.chats, jeu.partie.main]), [['nuage'], null]);
+  assert.match(await j.page.textContent('#messages'), /Bienvenue chez toi, Nuage/);
+  await j.avancer(5);
+
+  // Une caresse : on se penche, il ronronne, les gains montent un peu, et on se relève.
+  const ou = await j.lire(() => { const { x, y, z } = jeu.chats.cibles()[0]; return { x, y, z }; });
+  await j.aller(ou.x, ou.z, 1);
+  const cible = await j.lire(() => { const { x, y, z } = jeu.chats.cibles()[0]; return { x, y, z }; });
+  assert.equal((await j.viser(cible)).texte, 'Caresser Nuage');
+  const avant = await j.lire(() => jeu.partie.revenu());
+  await j.page.touchscreen.tap(...await j.ecran(cible));
+  assert.equal(await j.lire(() => jeu.mode), 'calin');
+  await j.avancer(3);
+  assert.ok(await j.lire(() => jeu.camera.position.y) < 4.4, 'on s’est penché');
+  assert.ok(Math.abs(await j.lire(() => jeu.partie.revenu()) - avant * (1 + CONFIG.chats.calin.gain)) < 1e-6);
+  assert.match(await j.page.textContent('#calin'), /^Ronron : \+5/);
+  await j.page.tap('#bouton-action');
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+  assert.ok(Math.abs(await j.lire(() => jeu.camera.position.y) - 4.82) < 0.05, 'et relevé');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('deux chats vivent leur vie dans le vrai appartement, sans traverser les meubles', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, chats: ['reglisse', 'pixel'], joueur: { x: 1.6, y: 3.2, z: -11.4, cap: 0, tangage: 0 } });
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.deco = [{ id: 40, modele: 'arbreChat', x: 2.7, y: 3.2, z: -10.95, cap: -1.2 }, { id: 41, modele: 'gamelle', x: 0.9, y: 3.2, z: -8.6, cap: 3.1 }, { id: 42, modele: 'pouf', x: -1.6, y: 3.2, z: -11.6, cap: 0 }];
+  etat.numero = 50;
+  const j = await ouvrir({ sauvegarde: etat });
+  const vie = await j.lire(() => {
+    const { chats, joueur, camera, collisions, partie } = jeu;
+    const boites = [...collisions.autour(-3.4, 3.4, -13.4, -7.2)].filter((b) => b.y0 < 3.4 && b.y1 > 3.3 && b.y1 - b.y0 < 2);
+    const bilan = { dans: 0, perchoirs: new Set(), poses: new Set(), distance: 0, ensemble: 0 };
+    for (let t = 0; t < 1500; t += 1 / 30) {
+      partie.etat.heure += 1 / 600;
+      const avant = chats.liste.map(({ esprit: e }) => [e.x, e.z]);
+      chats.avancer(1 / 30, { joueur, camera, chezSoi: true, visible: true, allonge: false, repas: false });
+      chats.liste.forEach(({ esprit: e }, i) => {
+        bilan.distance += Math.hypot(e.x - avant[i][0], e.z - avant[i][1]);
+        bilan.poses.add(e.pose);
+        if (e.sur) bilan.perchoirs.add(e.sur);
+        else if (!e.bond && boites.some((b) => e.x > b.x0 && e.x < b.x1 && e.z > b.z0 && e.z < b.z1)) bilan.dans += 1;
+      });
+      const [a, b] = chats.liste.map((c) => c.esprit);
+      if (a.sur && a.sur === b.sur) bilan.ensemble += 1;
+    }
+    return { ...bilan, perchoirs: [...bilan.perchoirs], poses: [...bilan.poses] };
+  });
+  assert.equal(vie.dans, 0, 'jamais dans un meuble');
+  assert.equal(vie.ensemble, 0, 'chacun son perchoir');
+  assert.ok(vie.perchoirs.length >= 6, vie.perchoirs.join());
+  assert.ok(vie.perchoirs.includes('pc-0'), 'le PC allumé est chaud');
+  for (const p of ['marche', 'vol', 'boule', 'pain', 'assis', 'manger', 'toilette']) assert.ok(vie.poses.includes(p), `jamais « ${p} »`);
+  assert.ok(vie.distance > 80, `${vie.distance.toFixed()} m`);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('à la manette : acheter une baguette, la poser, la reprendre, sortir la manger', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, joueur: { x: 7.4, y: 0, z: 9.4, cap: 0, tangage: 0 } });
@@ -846,7 +935,8 @@ test('traverser la rue dix fois au hasard : les voitures s’arrêtent, jamais d
     window.avancer(1);
     return joueur.position.y > 0.4 && joueur.position.y < 1;
   }), 'le capot porte');
-  assert.ok(await j.aller(3, 5.4, 0.5) < 0.6);
+  // Un passant peut se trouver juste là : il s'écarte, on repart.
+  assert.ok(await j.aller(3, 5.4, 0.5) < 0.6 || await j.aller(3, 5.4, 0.5) < 0.6);
   // Chez soi, dos à la fenêtre : plus rien ne se calcule ni ne se dessine. Au retour, la rue a continué sans nous.
   const absence = await j.lire(() => {
     const { rue: { circulation, passants, voitures }, joueur, collisions } = jeu;

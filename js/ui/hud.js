@@ -13,7 +13,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
     chiffres: $('chiffres'), argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
-    regal: $('regal'), parole: $('parole'), paroleTexte: $('parole-texte'),
+    regal: $('regal'), calin: $('calin'), parole: $('parole'), paroleTexte: $('parole-texte'),
     messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), tourner: $('bouton-tourner'), tournerTouche: $('bouton-tourner-touche'), touches: $('touches'),
   };
   $('bouton-saut').append(icone('saut'));
@@ -36,6 +36,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
   $('bouton-menu').addEventListener('click', surMenu);
 
   let argentAffiche = null;
+  let lignesBonus = 0;
 
   /** Projette un point du monde sur l'écran. Renvoie null s'il est derrière. */
   function projeter(point, camera) {
@@ -75,10 +76,19 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       texte(elements.argent, euros(argentAffiche));
       const revenu = partie.revenu();
       texte(elements.revenu, `+${nombre(revenu * vitesse)}\u00a0€/s${vitesse > 1 ? `, temps ×${vitesse}` : ''}`);
-      const { regal } = etat;
-      cache(elements.regal, !regal);
-      classe(elements.chiffres, 'regal', Boolean(regal));
-      if (regal) texte(elements.regal, `${CONFIG.repas[regal.nom].nom} : +${Math.round(regal.gain * 100)}\u00a0%, ${dureeTexte(regal.reste)}`);
+      // Ce qui donne un coup de pouce en ce moment : un bon repas, un chat content.
+      const { regal, calin } = etat;
+      const bonus = (element, nom, gain, reste) => {
+        cache(element, !reste);
+        if (reste) texte(element, `${nom} : +${Math.round(gain * 100)}\u00a0%, ${dureeTexte(reste)}`);
+      };
+      bonus(elements.regal, CONFIG.repas[regal?.nom]?.nom, regal?.gain, regal?.reste ?? 0);
+      bonus(elements.calin, 'Ronron', CONFIG.chats.calin.gain, calin);
+      const lignes = Number(Boolean(regal)) + Number(calin > 0);
+      if (lignes !== lignesBonus) {
+        lignesBonus = lignes;
+        $('hud').style.setProperty('--bonus', lignes);
+      }
       texte(elements.puissance, `${nombre(partie.puissance())}\u00a0TF`);
       const charge = partie.charge(lieu);
       const capacite = partie.capacite(lieu);

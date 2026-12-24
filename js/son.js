@@ -134,7 +134,40 @@ export class Sons {
     w.start();
     this.eau = filet.gain;
     this.prochainOiseau = 3;
+    this.#gorge();
     this.#voiture();
+  }
+
+  /** Le ronron d'un chat : un souffle haché vingt-six fois par seconde, qui va et vient avec la respiration. */
+  #gorge() {
+    const c = this.contexte;
+    const s = c.createBufferSource();
+    s.buffer = this.bruit;
+    s.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 340;
+    f.Q.value = 1.4;
+    const hache = c.createGain();
+    hache.gain.value = 0.5;
+    const lfo = c.createOscillator();
+    lfo.type = 'sawtooth';
+    lfo.frequency.value = 26;
+    const creux = c.createGain();
+    creux.gain.value = 0.5;
+    lfo.connect(creux).connect(hache.gain);
+    const onde = c.createOscillator();
+    onde.frequency.value = 0.38;
+    const [va, tempo] = [c.createGain(), c.createGain()];
+    va.gain.value = 110;
+    tempo.gain.value = 2.4;
+    onde.connect(va).connect(f.frequency);
+    onde.connect(tempo).connect(lfo.frequency);
+    const g = c.createGain();
+    g.gain.value = 0;
+    s.connect(f).connect(hache).connect(g).connect(this.sortie);
+    for (const x of [s, lfo, onde]) x.start();
+    this.gorge = g.gain;
   }
 
   /** La voiture la plus proche : un moteur doux et le frottement des pneus, étouffés quand on est dedans. */
@@ -259,6 +292,11 @@ export class Sons {
     if (!this.ronron) return;
     this.#glisser(this.ronron.gain, volume * 0.075, 0.25);
     this.#glisser(this.ronron.filtre, 320 + intensite * 420, 0.4);
+  }
+
+  /** Volume du ronron d'un chat, de 0 à 1. */
+  ronronner(volume) {
+    if (this.gorge) this.#glisser(this.gorge, volume * 0.5, 0.25);
   }
 
   jouer(nom) {
@@ -451,6 +489,68 @@ export class Sons {
   }
 
   /** Le froissement de la couette. */
+  /** Une syllabe de chat : deux voix et la bouche qui s'ouvre puis se ferme. [début, durée, hauteur de départ, sommet, fin] */
+  #miaulement(debut, duree, [de, haut, fin], { volume = 0.16, ouvre = 0.4, roule = 0 } = {}) {
+    const c = this.contexte;
+    const t = c.currentTime + debut;
+    const bouche = c.createBiquadFilter();
+    bouche.type = 'bandpass';
+    bouche.Q.value = 2.2;
+    bouche.frequency.setValueAtTime(700, t);
+    bouche.frequency.linearRampToValueAtTime(2100, t + duree * ouvre);
+    bouche.frequency.linearRampToValueAtTime(850, t + duree);
+    const corps = c.createBiquadFilter();
+    corps.type = 'lowpass';
+    corps.frequency.value = 1500;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(volume, t + duree * 0.18);
+    g.gain.setValueAtTime(volume, t + duree * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    for (const [forme, fois, part] of [['sawtooth', 1, 0.7], ['triangle', 1, 1], ['sine', 2.01, 0.35]]) {
+      const o = c.createOscillator();
+      const v = c.createGain();
+      v.gain.value = part;
+      o.type = forme;
+      o.frequency.setValueAtTime(de * fois, t);
+      o.frequency.linearRampToValueAtTime(haut * fois, t + duree * ouvre);
+      o.frequency.linearRampToValueAtTime(fin * fois, t + duree);
+      o.connect(v);
+      v.connect(bouche);
+      v.connect(corps);
+      o.start(t);
+      o.stop(t + duree + 0.03);
+    }
+    // Un roulement de gorge, pour les petits « mrr »
+    if (roule) {
+      const lfo = c.createOscillator();
+      const creux = c.createGain();
+      lfo.frequency.value = roule;
+      creux.gain.value = volume * 0.7;
+      lfo.connect(creux).connect(g.gain);
+      lfo.start(t);
+      lfo.stop(t + duree * 0.9);
+    }
+    const doux = c.createGain();
+    doux.gain.value = 0.3;
+    corps.connect(doux).connect(g);
+    bouche.connect(g).connect(this.sortie);
+  }
+
+  _miaou() {
+    const k = 0.92 + Math.random() * 0.2;
+    const long = 0.42 + Math.random() * 0.22;
+    this.#miaulement(0, long, [520 * k, 760 * k, 430 * k]);
+  }
+
+  _mrr() {
+    this.#miaulement(0, 0.24, [330, 470, 520], { volume: 0.12, ouvre: 0.7, roule: 27 });
+  }
+
+  _atterrit() {
+    this.#souffle(0, 0.09, { volume: 0.07, frequence: 240, type: 'lowpass' });
+  }
+
   _lit() {
     this.#souffle(0, 0.5, { volume: 0.09, frequence: 520, vers: 260, q: 0.6 });
     this.#souffle(0.28, 0.55, { volume: 0.11, frequence: 340, vers: 180, q: 0.7 });

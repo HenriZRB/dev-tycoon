@@ -61,9 +61,10 @@ export class Partie {
     return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA();
   }
 
-  /** Ce que l'IA rapporte vraiment au joueur : sans la puissance louée ni la part des investisseurs, avec l'effet d'un bon repas. */
+  /** Ce que l'IA rapporte vraiment au joueur : sans la puissance louée ni la part des investisseurs, avec l'effet d'un bon repas et d'un chat content. */
   revenu() {
-    return this.revenuPlein() * (1 - this.partReservee() / 100) * (1 + (this.etat.regal?.gain ?? 0)) * (1 - this.partInvestie() / 100);
+    const { regal, calin } = this.etat;
+    return this.revenuPlein() * (1 - this.partReservee() / 100) * (1 + (regal?.gain ?? 0)) * (1 + (calin > 0 ? CONFIG.chats.calin.gain : 0)) * (1 - this.partInvestie() / 100);
   }
 
   /* Temps */
@@ -85,6 +86,7 @@ export class Partie {
     this.#deballer();
     this.#gagner(this.revenu() * dt);
     this.#digerer(dt);
+    etat.calin = Math.max(0, etat.calin - dt);
     this.#suivreInvestisseurs(dt);
     this.#entrainer(dt);
     this.#livrer(dt);
@@ -438,6 +440,44 @@ export class Partie {
 
   commanderDeco(deco) {
     return this.commander('appart', [{ deco }], CONFIG.deco[deco].prix);
+  }
+
+  /* Chats */
+
+  /** Où en est ce chat : 'ici', 'enRoute' (dans sa caisse), ou null s'il est encore au refuge. */
+  chat(id) {
+    const { chats, enRoute, colis, main } = this.etat;
+    if (chats.includes(id)) return 'ici';
+    const dedans = (articles) => articles.some((a) => a.chat === id);
+    return enRoute.some((c) => dedans(c.articles)) || colis.some((c) => dedans(c.articles)) || (main?.colis && dedans(main.colis)) ? 'enRoute' : null;
+  }
+
+  /** Reste-t-il de la place à la maison ? */
+  peutAdopter() {
+    return Object.keys(CONFIG.chats.liste).filter((id) => this.chat(id)).length < CONFIG.chats.max;
+  }
+
+  adopter(id) {
+    if (!Object.hasOwn(CONFIG.chats.liste, id) || this.chat(id) || !this.peutAdopter()) return false;
+    return this.commander('appart', [{ chat: id }], CONFIG.chats.prix);
+  }
+
+  /** Ouvre la caisse tenue en main. place : { x, z, cap }, là où il sort. */
+  accueillir(place) {
+    const id = this.etat.main?.colis?.find((a) => a.chat)?.chat;
+    if (!id) return null;
+    this.#prendre(null);
+    this.etat.chats.push(id);
+    this.emettre('chat', { id, place });
+    return id;
+  }
+
+  /** Un câlin : l'IA gagne un peu plus pendant un moment. */
+  caresser(id) {
+    if (!this.etat.chats.includes(id)) return false;
+    this.etat.calin = CONFIG.chats.calin.duree;
+    this.emettre('calin', { id });
+    return true;
   }
 
   /** Un cadeau devant la porte, une seule fois par an, dès que la première machine a tourné. */
@@ -799,7 +839,7 @@ export class Partie {
     const { etat } = this;
     const { main } = etat;
     // Une déco ou un croissant ne fait pas tourner un PC.
-    const utile = (c) => c.articles.some((a) => !a.deco && !a.repas);
+    const utile = (c) => c.articles.some((a) => !a.deco && !a.repas && !a.chat);
     if (etat.enRoute.some(utile) || etat.colis.some(utile) || main?.colis || main?.pc) return 0;
     if (this.machines().some((m) => m.marche)) return 0;
     const finies = Object.keys(etat.lieux).flatMap((lieu) => this.machines(lieu).filter(complete).map((m) => ({ lieu, m })));

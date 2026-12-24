@@ -26,6 +26,7 @@ import { Pigeons } from './monde/ville/pigeons.js';
 import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
 import { FORMES } from './monde/maison/boissons.js';
+import { Chats3D } from './monde/chat/chat3d.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
 import { Frigo } from './monde/maison/frigo.js';
 import { preparerMaison } from './monde/maison/planche.js';
@@ -46,6 +47,7 @@ import { Veille } from './jeu/veille.js';
 import { Interactions } from './jeu/interactions.js';
 import { Penche } from './jeu/penche.js';
 import { Entretien } from './jeu/entretien.js';
+import { Calin } from './jeu/calin.js';
 import { Placement } from './jeu/placement.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
@@ -128,6 +130,7 @@ const porte = {
 const invisible = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const machines = new Machines3D(scene, partie, matieres, { ...box.userData, cube: new BoxGeometry(1, 1, 1), ombre: invisible }, decorAppart);
 const deco3d = new Deco3D({ parent: decorAppart, scene, partie, matieres, collisions });
+const chats = new Chats3D({ parent: decorAppart, partie, matieres, collisions, dire: (nom) => { if (mode !== 'accueil') sons.jouer(nom); } });
 const tours = new Tours3D(scene, partie, matieres, collisions);
 const hangars = new Hangars3D(scene, partie, zones, tours, collisions);
 /** Qui dessine les machines de ce lieu ? */
@@ -164,7 +167,7 @@ let rappel = 0;
 const dedans = () => dansAppart(joueur.position);
 
 const agir = () => {
-  if ((mode === 'jeu' || mode === 'lit') && choix?.agir) choix.agir();
+  if (['jeu', 'lit', 'calin'].includes(mode) && choix?.agir) choix.agir();
 };
 
 /** Le doigt touche un endroit précis : ce qui est dessous passe avant ce qui est au centre. */
@@ -286,6 +289,11 @@ function piloter(dt) {
   if (mode === 'lit') {
     if (manette.appui('options', 'pave')) ouvrirMenu(true);
     else if (manette.appui('carre', 'r2', 'rond', 'croix')) seLever();
+    return;
+  }
+  if (mode === 'calin') {
+    if (manette.appui('options', 'pave')) ouvrirMenu(true);
+    else if (manette.appui('carre', 'r2', 'rond', 'croix')) calin.fermer();
     return;
   }
   if (mode === 'penche') {
@@ -445,6 +453,11 @@ const actions = {
   frigo: () => {
     frigo.basculer();
     sons.jouer('frigo');
+    if (frigo.ouvert) chats.entendre('frigo');
+  },
+  caresser: (id) => {
+    if (mode !== 'jeu' || partie.main || !calin.ouvrir(id)) return;
+    mode = 'calin';
   },
   prendreBoisson: (place) => {
     const { x, y, z } = frigo.cibles.boissons.find((b) => b.place === place) ?? {};
@@ -590,6 +603,13 @@ const actions = {
     const { main } = partie;
     if (!main?.colis) return;
     const p = devant(1.05);
+    if (main.colis[0]?.chat) {
+      sons.jouer('carton');
+      particules.cartons(new Vector3(p.x, p.y + 0.3, p.z));
+      const id = partie.accueillir({ x: p.x, z: p.z, cap: p.cap });
+      hud.message(`Bienvenue chez toi, ${CONFIG.chats.liste[id].nom} !`, 'bonne');
+      return;
+    }
     partie.viderMain();
     sons.jouer('carton');
     particules.cartons(new Vector3(p.x, p.y + 0.3, p.z));
@@ -702,7 +722,19 @@ const entretien = new Entretien({
     controles.activer(true);
   },
 });
-const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, placement, dedans, actions });
+const calin = new Calin({
+  moteur, joueur, chats, sons,
+  surContent: (id, nom) => {
+    // Le message n'apparaît qu'au premier câlin : ensuite, on voit le compteur.
+    if (!partie.etat.calin) hud.message(`${nom} ronronne, et ton IA aussi : +${Math.round(CONFIG.chats.calin.gain * 100)}\u00a0% de gains.`, 'bonne');
+    partie.caresser(id);
+  },
+  surFin: () => {
+    if (mode !== 'calin') return;
+    mode = 'jeu';
+  },
+});
+const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, placement, dedans, actions });
 
 /* Laptop et bornes */
 
@@ -866,6 +898,7 @@ function deposerColis(l, articles) {
 /** Le coup de sonnette. */
 function annoncer(l) {
   sons.jouer('sonnette');
+  if (l === 'appart') chats.entendre('sonnette');
   hud.message(l === 'appart' && dedans() ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé ${adresse(l)}.`, 'bonne');
 }
 partie.sur('livraison', ({ lieu: l, articles }) => {
@@ -945,6 +978,7 @@ partie.sur('nouvelle-partie', () => {
 function ouvrirMenu(oui, note = '') {
   if (oui && mode === 'lit') seLever(true);
   if (oui && mode === 'penche') penche.fermer(true);
+  if (oui && mode === 'calin') calin.fermer(true);
   if (oui && mode === 'dialogue') entretien.fermer(true);
   if (oui && mode !== 'jeu') return;
   if (oui) {
@@ -1041,9 +1075,10 @@ addEventListener('keydown', (e) => {
     else if (mode === 'menu') ouvrirMenu(false);
     else if (mode === 'penche') penche.fermer();
     else if (mode === 'dialogue') entretien.fermer();
+    else if (mode === 'calin') calin.fermer();
   }
   if (e.code === 'KeyE' && mode === 'penche' && penche.actif && !e.repeat) penche.fermer();
-  if (e.code === 'KeyM' && ['jeu', 'lit', 'penche', 'dialogue'].includes(mode)) ouvrirMenu(true);
+  if (e.code === 'KeyM' && ['jeu', 'lit', 'penche', 'dialogue', 'calin'].includes(mode)) ouvrirMenu(true);
 }, true);
 
 /* Sauvegarde */
@@ -1057,7 +1092,7 @@ const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 // Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
 setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
 setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sauverEnJeu();
   else if (depassee()) {
@@ -1161,6 +1196,8 @@ function animer(maintenant) {
   const etiquette = [...Object.values(textesEcran), imagesArrivees].join('|');
   machines.avancer(dt, camera);
   if (abri === 'appart') deco3d.avancer(dt, camera);
+  chats.avancer(mode === 'menu' ? 0 : dt * vitesse, { joueur, camera, chezSoi: abri === 'appart', visible: decorAppart.visible && !portable.ouvert, allonge: mode === 'lit' && lit.sens > 0, repas: Boolean(partie.main?.repas) });
+  sons.ronronner(calin.actif ? Math.min(1, calin.duree * 0.8) : mode === 'accueil' ? 0 : chats.ronron(camera.position));
   tours.avancer(dt, camera);
   hangars.avancer(dt, camera, { textes: textesEcran, etiquette, imageArrivee }, (id, distance) => visibilite.hangar(id, abri, distance));
   portables.avancer(dt, joueur);
@@ -1187,6 +1224,11 @@ function animer(maintenant) {
     penche.avancer();
     hud.invite(null);
     hud.objectif(penche.actif ? penche.phrase : '');
+    hud.repere(null, camera, position);
+  } else if (mode === 'calin') {
+    choix = calin.actif && calin.t === 1 ? { ok: true, texte: 'Arrêter', court: 'Arrêter', agir: () => calin.fermer() } : null;
+    hud.invite(choix);
+    hud.objectif('');
     hud.repere(null, camera, position);
   } else if (mode === 'lit') {
     choix = lit.sens > 0 && lit.t > 0.6 ? { ok: true, texte: 'Te lever', court: 'Te lever', agir: () => seLever() } : null;
@@ -1238,6 +1280,11 @@ function bouger(dt) {
     if (lit.t > 0.6 && (commandes.saut || Math.hypot(commandes.avant, commandes.cote) > 0.6)) seLever();
     return;
   }
+  if (mode === 'calin') {
+    // Repartir, c'est arrêter les caresses. Glisser le doigt, c'est caresser plus fort.
+    if (calin.actif && calin.t === 1 && (commandes.saut || Math.hypot(commandes.avant, commandes.cote) > 0.6)) calin.fermer();
+    return;
+  }
   if (mode !== 'jeu') {
     joueur.avancer(dt, {});
     return;
@@ -1267,6 +1314,8 @@ function cadrer(dt, maintenant) {
     cadrerLit(dt);
   } else if (mode === 'penche') {
     penche.cadrer(dt);
+  } else if (mode === 'calin') {
+    calin.cadrer(dt);
   } else if (mode === 'dialogue') {
     entretien.cadrer(dt);
   } else if (zoom.actif) {

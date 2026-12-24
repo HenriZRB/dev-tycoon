@@ -232,7 +232,7 @@ body[data-mode="tactile"] #bouton-action { right: calc(20px + var(--droite)); bo
 
 /* Allongé sur le lit : on ne marche pas, l'image se repose. */
 
-body[data-repos="lit"] :is(#manche, #bouton-saut, #viseur, #touches) { visibility: hidden; }
+body:is([data-repos="lit"], [data-repos="calin"]) :is(#manche, #bouton-saut, #viseur, #touches) { visibility: hidden; }
 
 #hud::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 78% 82% at 50% 46%, transparent 55%, rgba(6, 8, 12, 0.62)); opacity: 0; transition: opacity 0.9s; }
 
@@ -557,6 +557,8 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .pack img, .produit img { display: block; width: 100%; height: auto; }
 
+.boutique > .contenu-page > h3 { padding: 22px 0 2px; font-size: 19px; }
+
 .pack h3 { font-size: 19px; }
 
 .pack p { font-size: 15px; }
@@ -738,12 +740,10 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 /* Petits écrans */
 
 @media (max-width: 760px) and (orientation: portrait) {
-  #objectif { top: calc(122px + var(--haut)); max-width: calc(100% - 40px); }
+  /* Un bonus en cours prend une ligne dans les chiffres : la consigne descend d'autant. */
+  #objectif { top: calc(122px + 19px * var(--bonus, 0) + var(--haut)); max-width: calc(100% - 40px); }
 
-  #messages { top: calc(172px + var(--haut)); }
-
-  /* Une ligne de plus dans les chiffres : la consigne descend d'autant. */
-  .regal ~ #objectif { top: calc(141px + var(--haut)); }
+  #messages { top: calc(172px + 19px * var(--bonus, 0) + var(--haut)); }
 
   /* Réponses les unes sous les autres, faciles à lire et à toucher. */
   #dialogue-choix { flex-direction: column; align-items: center; }

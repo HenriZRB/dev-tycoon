@@ -25,7 +25,7 @@ const regard = new Vector3();
 
 export const nomTenu = (main) => {
   if (main.cable) return CABLES[main.cable].toLowerCase();
-  if (main.colis) return 'colis';
+  if (main.colis) return main.colis[0]?.chat ? 'la caisse' : 'colis';
   if (main.pc) return 'PC monté';
   if (main.boisson) return CONFIG.boissons.liste[main.boisson];
   if (main.deco) return CONFIG.deco[main.deco].nom.toLowerCase();
@@ -34,8 +34,8 @@ export const nomTenu = (main) => {
 };
 
 export class Interactions {
-  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, placement, dedans, actions }) {
-    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, placement, dedans, actions });
+  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, chats, placement, dedans, actions }) {
+    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, chats, placement, dedans, actions });
     /** Huitièmes de tour donnés à la déco tenue. */
     this.tours = 0;
   }
@@ -74,9 +74,9 @@ export class Interactions {
       for (const { chose, estColis, point, rayon } of this.portables.cibles()) {
         ajouter(point.x, point.y, point.z, rayon, () => {
           if (estColis) {
-            const [{ pc, repas } = {}] = chose.articles;
-            const quoi = pc ? 'le PC monté' : repas && chose.nu ? CONFIG.repas[repas].article : 'le colis';
-            return { texte: `Prendre ${quoi}`, court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
+            const [{ pc, repas, chat } = {}] = chose.articles;
+            const quoi = pc ? 'le PC monté' : repas && chose.nu ? CONFIG.repas[repas].article : chat ? 'la caisse' : 'le colis';
+            return { texte: `Prendre ${quoi}`, detail: chat ? `${CONFIG.chats.liste[chat].nom} est dedans` : '', court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
           }
           const { id, type, niveau, qte } = partie.bonnePiece(chose.id);
           return { texte: `Prendre ${nomPiece(type, niveau)}${qte > 1 ? ` ×${qte}` : ''}`, detail: CONFIG.pieces[type].nom, court: 'Prendre', agir: () => actions.prendrePiece(id) };
@@ -91,6 +91,8 @@ export class Interactions {
       if (!main) {
         ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);
         for (const d of this.deco.cibles()) ajouter(d.x, d.y, d.z, d.rayon, () => this.#deco(d), d.infos.plat ? -0.45 : -0.2, Math.hypot(...d.infos.taille) / 2 + 0.1);
+        // Un chat passe avant ce sur quoi il est couché.
+        for (const c of this.chats.cibles()) ajouter(c.x, c.y, c.z, c.rayon, () => ({ texte: `Caresser ${c.nom}`, detail: c.dort ? 'En pleine sieste' : '', court: 'Caresser', agir: () => actions.caresser(c.id) }), 0.25, 0.4);
         const { ouvert, cibles } = this.frigo;
         ajouter(cibles.porte.x, cibles.porte.y, cibles.porte.z, ouvert ? 0.26 : 0.4, () => ({ texte: ouvert ? 'Fermer le frigo' : 'Ouvrir le frigo', court: ouvert ? 'Fermer' : 'Frigo', agir: () => actions.frigo() }), ouvert ? -0.3 : -0.1);
         for (const b of cibles.boissons) ajouter(b.x, b.y, b.z, 0.04, () => ({ texte: `Prendre ${CONFIG.boissons.liste[b.genre]}`, court: 'Prendre', agir: () => actions.prendreBoisson(b.place) }), 0.12);
@@ -314,7 +316,11 @@ export class Interactions {
       note = score;
       meilleur = { ok: true, ...choix, point: c.point };
     }
-    if (partie.main?.colis && !meilleur?.agir && !direction) return { ok: true, texte: 'Ouvrir le colis ici', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
+    if (partie.main?.colis && !meilleur?.agir && !direction) {
+      const { chat } = partie.main.colis[0] ?? {};
+      if (chat && !this.dedans()) return { ok: false, texte: 'Ramène la caisse chez toi', detail: `${CONFIG.chats.liste[chat].nom} découvrira sa nouvelle maison`, point: null };
+      return { ok: true, texte: chat ? 'Ouvrir la caisse' : 'Ouvrir le colis ici', detail: chat ? CONFIG.chats.liste[chat].nom : '', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
+    }
     return meilleur ?? (loin ? { loin: true } : null);
   }
 }

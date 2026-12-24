@@ -190,6 +190,7 @@ export const CONFIG = {
    * Déco de l'appartement. pose : 'mur', 'sol', ou 'objet' (petit, se pose aussi sur les meubles).
    * taille : largeur, hauteur, profondeur en mètres. rond : inutile de le tourner. plat : on marche dessus.
    * lumiere : s'éteint et se rallume. plateau : [largeur, profondeur, hauteur] où poser de petits objets.
+   * perchoirs : [x, y, z, cap, envie] où un chat aime s'installer, dans le repère de l'objet.
    */
   deco: {
     eclair: { nom: 'Néon éclair', prix: 79, pose: 'mur', taille: [0.4, 0.64, 0.05], lumiere: true, texte: 'Un éclair jaune qui illumine le mur.' },
@@ -204,15 +205,15 @@ export const CONFIG = {
     cible: { nom: 'Fléchettes', prix: 45, pose: 'mur', taille: [0.48, 0.48, 0.07], rond: true, texte: 'Dans le mille, presque.' },
     ecran: { nom: 'Écran de contrôle', prix: 349, pose: 'mur', taille: [1.0, 0.58, 0.06], lumiere: true, texte: 'Les gains de ton IA, en direct.' },
     panier: { nom: 'Panier de basket', prix: 35, pose: 'mur', taille: [0.5, 0.52, 0.36], texte: 'Taille chambre.' },
-    fauteuil: { nom: 'Fauteuil gaming', prix: 249, pose: 'sol', taille: [0.7, 1.3, 0.7], texte: 'Rouge, donc plus rapide.' },
+    fauteuil: { nom: 'Fauteuil gaming', prix: 249, pose: 'sol', taille: [0.7, 1.3, 0.7], perchoirs: [[0, 0.515, 0.02]], texte: 'Rouge, donc plus rapide.' },
     monstera: { nom: 'Grande plante', prix: 45, pose: 'sol', taille: [0.62, 1.2, 0.62], rond: true, texte: 'Une monstera, facile à vivre.' },
-    tapis: { nom: 'Tapis rond', prix: 69, pose: 'sol', taille: [1.6, 0.014, 1.6], rond: true, plat: true, texte: 'Un mètre soixante de douceur.' },
-    pouf: { nom: 'Pouf', prix: 59, pose: 'sol', taille: [0.74, 0.44, 0.74], rond: true, texte: 'On s’y enfonce, on n’en sort plus.' },
+    tapis: { nom: 'Tapis rond', prix: 69, pose: 'sol', taille: [1.6, 0.014, 1.6], rond: true, plat: true, perchoirs: [[0.2, 0.014, 0.1, 0.8, 0.9]], texte: 'Un mètre soixante de douceur.' },
+    pouf: { nom: 'Pouf', prix: 59, pose: 'sol', taille: [0.74, 0.44, 0.74], rond: true, perchoirs: [[0, 0.41, 0]], texte: 'On s’y enfonce, on n’en sort plus.' },
     lampadaire: { nom: 'Lampadaire', prix: 89, pose: 'sol', taille: [0.5, 1.62, 0.5], rond: true, lumiere: true, texte: 'Trois pieds en bois, lumière douce.' },
     arcade: { nom: 'Borne d’arcade', prix: 1290, pose: 'sol', taille: [0.68, 1.74, 0.8], lumiere: true, texte: 'Une vraie, avec son jeu qui tourne.' },
     enceinte: { nom: 'Enceinte', prix: 179, pose: 'sol', taille: [0.3, 1.02, 0.34], texte: 'Les voisins l’adorent.' },
     aquarium: { nom: 'Aquarium', prix: 349, pose: 'sol', taille: [0.92, 1.26, 0.44], lumiere: true, texte: 'Cinq poissons, déjà nourris.' },
-    table: { nom: 'Table basse', prix: 89, pose: 'sol', taille: [0.95, 0.38, 0.52], plateau: [0.88, 0.46, 0.38], texte: 'Pieds en épingle, plateau en chêne.' },
+    table: { nom: 'Table basse', prix: 89, pose: 'sol', taille: [0.95, 0.38, 0.52], plateau: [0.88, 0.46, 0.38], perchoirs: [[0.1, 0.38, 0, 1.57, 0.7]], texte: 'Pieds en épingle, plateau en chêne.' },
     guitare: { nom: 'Guitare électrique', prix: 289, pose: 'sol', taille: [0.42, 1.08, 0.36], texte: 'Sur son pied, prête pour le solo.' },
     // Seulement à Noël : offert une fois par an, et en vente le temps des fêtes.
     sapin: { nom: 'Sapin de Noël', prix: 39, pose: 'sol', taille: [0.86, 1.32, 0.86], rond: true, lumiere: true, saison: 'noel', texte: 'Il clignote et ne perd pas ses aiguilles.' },
@@ -227,6 +228,10 @@ export const CONFIG = {
     tournesols: { nom: 'Bouquet de tournesols', court: 'Tournesols', prix: 18, pose: 'objet', taille: [0.32, 0.45, 0.32], rond: true, etal: 'fleuriste' },
     roses: { nom: 'Bouquet de roses', court: 'Roses', prix: 24, pose: 'objet', taille: [0.28, 0.41, 0.28], rond: true, etal: 'fleuriste' },
     lavande: { nom: 'Pot de lavande', court: 'Lavande', prix: 9, pose: 'objet', taille: [0.24, 0.39, 0.24], rond: true, etal: 'fleuriste' },
+    // Au refuge, avec les chats
+    panierChat: { nom: 'Panier douillet', prix: 35, pose: 'sol', taille: [0.54, 0.15, 0.54], rond: true, etal: 'refuge', perchoirs: [[0, 0.056, 0, 0, 2.4]], texte: 'Rond, moelleux, déjà adopté.' },
+    arbreChat: { nom: 'Arbre à chat', prix: 149, pose: 'sol', taille: [0.58, 1.38, 0.58], etal: 'refuge', perchoirs: [[-0.1, 1.335, -0.08, 0, 2.6], [0.13, 0.828, 0.02, 0, 1.2]], texte: 'Une niche, deux étages et un pompon.' },
+    gamelle: { nom: 'Gamelles', prix: 19, pose: 'sol', taille: [0.44, 0.05, 0.24], etal: 'refuge', repasChat: true, texte: 'Croquettes d’un côté, eau fraîche de l’autre.' },
   },
 
   /* Le brocanteur de la place : trois décos par jour du jeu, une pour le mur, une pour le sol, une petite. Une seule de chaque. */
@@ -265,6 +270,24 @@ export const CONFIG = {
 
   /* Allongé sur le lit, le temps passe tant de fois plus vite : gains, contrats, livraisons, tout suit. */
   lit: { vitesse: 2 },
+
+  /*
+   * Les chats du refuge. Un câlin fait tourner l'IA un peu mieux pendant « duree » secondes ; en refaire un remet le compteur au départ.
+   * gouts : ce que chacun aime plus (au-dessus de 1) ou moins que les autres.
+   */
+  chats: {
+    max: 2,
+    prix: 90,
+    calin: { gain: 0.05, duree: 120 },
+    liste: {
+      caramel: { nom: 'Caramel', robe: 'roux', gouts: { gourmand: 1.8, sieste: 1.2 }, texte: 'Roux et gourmand. Il entend un frigo s’ouvrir à travers deux murs.' },
+      pixel: { nom: 'Pixel', robe: 'gris', gouts: { curieux: 2.4 }, texte: 'Une tigrée curieuse. Elle inspecte chaque carton avant toi.' },
+      reglisse: { nom: 'Réglisse', robe: 'noir', gouts: { folie: 2.6, sieste: 0.8 }, texte: 'Très calme le jour. Très en forme vers trois heures du matin.' },
+      biscotte: { nom: 'Biscotte', robe: 'calico', gouts: { calin: 1.8 }, texte: 'Trois couleurs et un moteur : elle ronronne avant même qu’on la touche.' },
+      cleo: { nom: 'Cléo', robe: 'siamois', gouts: { bavard: 1.8, calin: 1.2 }, texte: 'Une bavarde. Elle a un avis sur chacun de tes contrats.' },
+      nuage: { nom: 'Nuage', robe: 'chartreux', gouts: { sieste: 1.9, folie: 0.4 }, texte: 'Un gros coussin gris. Ton PC le plus chaud est déjà à lui.' },
+    },
+  },
 
   // Plus de machine et plus d'argent pour en finir une : au bout de quelques secondes, un virement permet de repartir.
   secours: { delai: 20, arrondi: 50 },

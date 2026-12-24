@@ -7,6 +7,10 @@ import { cablesInternes, colis, preparerObjets, modele, SUPPORTS, vitreBoitier }
 import { etage, placeCarte } from '../../js/monde/tours.js';
 import { modeleDeco } from '../../js/monde/maison/deco3d.js';
 import { preparerMaison } from '../../js/monde/maison/planche.js';
+import { corpsChat } from '../../js/monde/chat/corps.js';
+import { matierePelage } from '../../js/monde/chat/pelage.js';
+import { POSES as ALLURES } from '../../js/monde/chat/poses.js';
+import { N, ossature } from '../../js/monde/chat/squelette.js';
 await Promise.all([400, 500, 600].map((g) => document.fonts.load(`${g} 20px Barlow`)));
 const rendu = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
 rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.02; rendu.setClearColor(0, 0);
@@ -71,6 +75,16 @@ function cles() {
   return g;
 }
 const APPLIS = { lieux: [cles, [-0.24, 0.42, 0]], navigateur: [() => colis(0.42, 0.34, 0.36), [0.34, -0.66, 0]], mail: [enveloppe, [-0.16, 0.42, 0.1]], ia: [() => modele('processeur', 3), [0.72, -0.12, 0.5]] };
+// Portrait d'un chat du refuge : assis, la tête penchée chacun à sa façon.
+const PORTRAITS = { caramel: [-0.5, 0.16, 0.05], pixel: [0.42, -0.2, 0.18], reglisse: [-0.3, 0.05, -0.12], biscotte: [0.5, -0.1, -0.2], cleo: [-0.42, 0.24, 0.1], nuage: [0.2, -0.05, 0.02] };
+function portrait(id) {
+  const m = matierePelage(CONFIG.chats.liste[id].robe); const u = m.userData.pelage; const n = 20;
+  u.uCouches.value = n; u.uPupille.value = 0.75;
+  const o = new THREE.InstancedMesh(corpsChat(), m, n); const un = new THREE.Matrix4(); for (let i = 0; i < n; i++) o.setMatrixAt(i, un);
+  const p = new Float32Array(ALLURES.assis); const [cap, cote, penche] = PORTRAITS[id];
+  p[N.couY] -= cap * 0.4 - cote; p[N.teteY] -= cap * 0.4; p[N.teteZ] += penche; p[N.teteX] -= 0.06;
+  ossature(p, u.uOs.value); o.rotation.y = cap; o.frustumCulled = false; return o;
+}
 const POSES = { boitier: [0.06, -0.62, 0], carteMere: [-0.28, 0.42, 0.04], processeur: [-0.5, 0.5, 0.1], ventirad: [-0.02, 0.62, 0], memoire: [0.5, 0.35, 1.2], carteGraphique: [-1.02, 0.42, 0.06], alimentation: [0.42, 0.62, 0], ventilateurs: [0.05, 0.5, 0], tour: [0.05, -0.55, 0], palette: [0.35, 0.5, 0] };
 window.rendre = (nom, taille = [480, 360]) => {
   const [type, niv] = nom.split('-');
@@ -78,7 +92,8 @@ window.rendre = (nom, taille = [480, 360]) => {
   const soleil = new THREE.DirectionalLight('#fff4e4', 2.7); soleil.position.set(1.4, 2.6, 2.4); scene.add(soleil);
   const contre = new THREE.DirectionalLight('#9fc4ff', 1.6); contre.position.set(-2, 1.2, -1.6); scene.add(contre);
   let o;
-  if (type === 'appli') { o = APPLIS[niv][0](); o.rotation.set(...APPLIS[niv][1]); taille = [256, 256]; }
+  if (type === 'chat') o = portrait(niv);
+  else if (type === 'appli') { o = APPLIS[niv][0](); o.rotation.set(...APPLIS[niv][1]); taille = [256, 256]; }
   else if (type === 'deco') {
     o = modeleDeco(niv);
     const partie = { etat: { argent: 12480, contrats: { actifs: [1, 2] } }, revenu: () => 38.4, puissance: () => 214, charge: () => 1640 };
@@ -88,6 +103,8 @@ window.rendre = (nom, taille = [480, 360]) => {
     const lueurs = []; o.traverse((x) => { if (x.material === matieres.halo) lueurs.push(x); }); for (const x of lueurs) x.removeFromParent();
     o.rotation.set(...{ mur: [0.05, -0.42, 0], sol: [0.16, -0.5, 0], objet: [0.18, -0.42, 0] }[CONFIG.deco[niv].pose]);
     if (CONFIG.deco[niv].plat) o.rotation.set(0.75, 0, 0);
+    // Ce qui est bas se regarde d'un peu plus haut.
+    if (['panierChat', 'gamelle'].includes(niv)) o.rotation.set(0.58, -0.4, 0);
   }
   else if (type === 'packtour') { o = tourComplete(CONFIG.packsTour.find((p) => p.id === niv)); o.rotation.set(0.05, -0.42, 0); }
   else if (type === 'pack') { o = assembler(CONFIG.packs.find((p) => p.id === niv).pieces); o.rotation.set(0.1, -0.5, 0); }
@@ -101,10 +118,11 @@ window.rendre = (nom, taille = [480, 360]) => {
   const cam = new THREE.PerspectiveCamera(22, taille[0] / taille[1], 0.01, 50);
   const d = Math.max(t.y / 2 / Math.tan(11 * Math.PI / 180), t.x / 2 / Math.tan(11 * Math.PI / 180) / cam.aspect) * 1.13 + t.z / 2;
   cam.position.set(c.x, c.y, c.z + d); cam.lookAt(c); cam.updateProjectionMatrix();
+  if (type === 'chat') { cam.position.set(0, 0.29, 1.12); cam.lookAt(0, 0.245, 0); }
   rendu.setSize(taille[0], taille[1], false);
   rendu.render(scene, cam);
   return rendu.domElement.toDataURL('image/webp', 0.86);
 };
-window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...Object.keys(CONFIG.deco).map((d) => `deco-${d}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`)];
+window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...Object.keys(CONFIG.deco).map((d) => `deco-${d}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`), ...Object.keys(CONFIG.chats.liste).map((c) => `chat-${c}`)];
 gestionnaire.onLoad = () => setTimeout(() => { window.pret = true; }, 100);
 </script>

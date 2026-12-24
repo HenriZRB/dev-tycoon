@@ -30,6 +30,9 @@ export function nouvelEtat() {
     deco: [],
     // Années où le cadeau de Noël a été donné
     cadeaux: [],
+    // Chats adoptés, et secondes de bonne humeur qui restent après un câlin
+    chats: [],
+    calin: 0,
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
     // Investisseurs : parts vendues [{ qui, part, montant, objectif: { revenu, reste } | null }], meilleurs gains atteints, rendez-vous.
     capital: { parts: [], sommet: 0, attentes: {}, vu: false },
@@ -55,6 +58,7 @@ function lirePiece(p) {
 
 const estDeco = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.deco, v);
 const estRepas = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.repas, v);
+const estChat = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.chats.liste, v);
 
 function lireArticle(a) {
   if (a?.deco) {
@@ -66,6 +70,10 @@ function lireArticle(a) {
     return { repas: a.repas };
   }
   if (a?.pc) return { pc: lireMachine(a.pc, 'pc') };
+  if (a?.chat) {
+    exiger(estChat(a.chat));
+    return { chat: a.chat };
+  }
   return lirePiece(a);
 }
 
@@ -193,6 +201,8 @@ export function restaurerEtat(brut) {
       return { id: d.id, modele: d.modele, ...lirePosition(d), mur: d.mur ?? null, sur: entier(d.sur, 0) ? d.sur : null, eteint: d.eteint === true };
     });
 
+    e.chats = [...new Set(liste(brut.chats).filter(estChat))].slice(0, CONFIG.chats.max);
+    if (nombre(brut.calin, 0, CONFIG.chats.calin.duree)) e.calin = brut.calin;
     e.cadeaux = liste(brut.cadeaux).filter((annee) => entier(annee, 2026, 2200));
 
     exiger(estObjet(brut.contrats));

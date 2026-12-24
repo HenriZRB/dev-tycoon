@@ -14,7 +14,7 @@ import { icone } from './icones.js';
  */
 
 /** Les sites ouverts dans le Navigateur, un onglet chacun : [onglet, adresse]. */
-const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'], deco: ['Déco', 'maison.shop'] };
+const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'], deco: ['Déco', 'maison.shop'], refuge: ['Refuge', 'refuge-des-moustaches.fr'] };
 
 /** « Cartes graphiques » donne « cartes-graphiques », pour la barre d'adresse. */
 const enAdresse = (nom) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '-');
@@ -160,6 +160,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     } else if (rayon === 'deco') {
       if (partie.etat.stats.machines) decoration(contenu);
       else contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'D’abord un premier PC' }), creer('p', { texte: 'Fais tourner ton IA, puis reviens ici pour aménager ton appartement.' })));
+    } else if (rayon === 'refuge') {
+      refuge(contenu);
     } else if (!hangars().length) {
       contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
         creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Déménager ».` })));
@@ -206,10 +208,16 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   function decoration(contenu) {
     contenu.append(onglets(CATEGORIES_DECO, categorieDeco, (id) => { categorieDeco = id; }));
     if (lieu() !== 'appart') contenu.append(creer('div', { classe: 'livrer' }, creer('span', { texte: 'Livré à : Appartement' })));
+    // Les bouquets ne se vendent qu'au marché, les affaires de chat au refuge.
+    contenu.append(objets((d) => d.pose === categorieDeco && !d.etal && (!d.saison || cestNoel())));
+  }
+
+  /** Des décos à commander, choisies par un filtre. */
+  function objets(filtre) {
     const liste = creer('ul', { classe: 'produits' });
-    for (const [id, { nom, prix, pose, saison, etal, texte: description }] of Object.entries(CONFIG.deco)) {
-      // Les bouquets ne se vendent qu'au marché.
-      if (pose !== categorieDeco || etal || (saison && !cestNoel())) continue;
+    for (const [id, d] of Object.entries(CONFIG.deco)) {
+      if (!filtre(d)) continue;
+      const { nom, prix, texte: description } = d;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-deco': id, texte: 'Acheter', clic: () => {
         if (!partie.commanderDeco(id)) return;
         texte(acheter, 'En route');
@@ -218,7 +226,31 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       vivant.push([acheter, null, () => { acheter.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
       liste.append(creer('li', { classe: 'produit' }, vignette(`deco-${id}`, ''), creer('h3', { texte: nom }), creer('p', { texte: description }), creer('div', { classe: 'produit-pied' }, creer('strong', { texte: euros(prix) }), acheter)));
     }
-    contenu.append(liste);
+    return liste;
+  }
+
+  /** Le refuge du quartier : on adopte, et le livreur apporte la caisse. */
+  function refuge(contenu) {
+    if (!partie.etat.stats.machines) {
+      contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'D’abord un premier PC' }), creer('p', { texte: 'Un chat a besoin de calme, et d’un endroit chaud où dormir. Un PC allumé fera l’affaire.' })));
+      return;
+    }
+    const { max, prix, liste: chats } = CONFIG.chats;
+    const { chats: ici } = partie.etat;
+    const place = partie.peutAdopter();
+    const noms = ici.map((id) => chats[id].nom).join(' et ');
+    contenu.append(creer('p', { classe: 'conseil', texte: place
+      ? `${ici.length ? `Il reste de la place sur le lit, à côté de ${noms}.` : 'Ils cherchent tous une maison.'} L’adoption coûte ${euros(prix)}, vaccins et caisse compris.`
+      : `Avec ${max} chats, ton appartement est complet. Merci pour eux !` }));
+    const liste = creer('ul', { classe: 'produits' });
+    for (const [id, { nom, texte: description }] of Object.entries(chats)) {
+      const ou = partie.chat(id);
+      const pied = creer('div', { classe: 'produit-pied' });
+      if (ou || !place) pied.append(creer('strong', { texte: { ici: 'Vit chez toi', enRoute: 'Il arrive' }[ou] ?? 'Toujours au refuge' }));
+      else pied.append(creer('strong', { texte: euros(prix) }), bouton('Adopter', null, () => { if (partie.adopter(id)) surFermer(); }, { classe: 'achat plein', 'data-chat': id }));
+      liste.append(creer('li', { classe: 'produit' }, vignette(`chat-${id}`, ''), creer('h3', { texte: nom }), creer('p', { texte: description }), pied));
+    }
+    contenu.append(liste, creer('h3', { texte: 'Pour bien l’accueillir' }), objets((d) => d.etal === 'refuge'));
   }
 
   /** Tours, palettes et cartes, livrées dans un hangar. */

@@ -4,6 +4,7 @@ import { DE_PRES, ECHELLE_PC, pcEntier } from './machines3d.js';
 import { CONFIG } from '../config.js';
 import { boisson, FORMES } from './maison/boissons.js';
 import { modeleDeco } from './maison/deco3d.js';
+import { CAISSE, caisse } from './maison/felins.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
 import { BOUCHEES, GOURMANDISES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
@@ -63,6 +64,7 @@ const PILES = { palette: [0, 0.43, 0], carteGraphique: [0.012, 0.062, 0.02], mem
 export const tailleColis = (articles, nu = false) => {
   if (nu && articles[0].repas) return tailleGourmandise(articles[0].repas);
   if (nu) return [0.56, 0.56, 0.28];
+  if (articles[0]?.chat) return CAISSE;
   const deco = articles[0]?.deco && CONFIG.deco[articles[0].deco];
   // Une affiche arrive à plat, un meuble en gros carton.
   if (deco) return deco.pose === 'mur' ? [0.7, 0.16, 0.5] : deco.pose === 'sol' ? [0.7, 0.56, 0.56] : [0.32, 0.26, 0.28];
@@ -72,8 +74,8 @@ export const tailleColis = (articles, nu = false) => {
   if (gros) return [0.66, 0.5, 0.46];
   return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
 };
-/** Le colis lui-même : un carton, ou un paquet cadeau. */
-export const carton = (articles) => modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison));
+/** Le colis lui-même : un carton, un paquet cadeau, ou la caisse d'un chat. */
+export const carton = (articles) => (articles[0]?.chat ? caisse() : modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison)));
 
 /** Une pièce, ou une petite pile si elle vient par lot. */
 function pile(type, niveau, qte = 1) {

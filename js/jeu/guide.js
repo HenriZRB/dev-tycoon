@@ -59,6 +59,7 @@ function enMain(partie, lieu, dedans) {
   if (main.boisson || main.repas) return { phrase: '', cible: null };
   if (main.deco) return dedans ? { phrase: 'Choisis sa place, puis pose-le', cible: null } : { phrase: 'Rentre le poser chez toi', cible: ENTREE };
   if (main.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : ENTREE };
+  if (main.colis?.[0]?.chat) return { phrase: dedans ? 'Ouvre la caisse' : `Rentre avec ${CONFIG.chats.liste[main.colis[0].chat].nom}`, cible: dedans ? null : ENTREE };
   if (main.cable) {
     const rang = partie.etat.lieux.appart.emplacements.findIndex((_, i) => partie.verifier('appart', i).ok);
     return rang < 0 ? { phrase: 'Tout est branché : range le câble', cible: bac(lieu) } : { phrase: 'Branche-le sur le PC', cible: emplacement('appart', rang) };
@@ -178,12 +179,12 @@ const prendre = (p, genre = 'pc') => ({ phrase: `Prends ${NOMS[p.type] ?? (genre
 function ramasser(partie, id, sonne) {
   const { colis, pieces } = partie.etat;
   for (const c of colis) {
-    const [{ pc, repas } = {}] = c.articles;
+    const [{ pc, repas, chat } = {}] = c.articles;
     // Un PC posé par terre ne retourne sur l'établi que s'il y a de la place.
     if (lieuDe(c) !== id || repas || (c.nu && !destination(partie, id, [{ pc }]))) continue;
     if (c.nu) return { phrase: 'Repose ton PC sur l’établi', cible: au(c, 0.8) };
     if (sonne && c.x > PORTE.x && c.y > 2) return { phrase: 'On a sonné ! Ouvre la porte', cible: ENTREE };
-    return { phrase: 'Va chercher ton colis', cible: au(c, 0.8) };
+    return { phrase: chat ? `${CONFIG.chats.liste[chat].nom} t’attend dans sa caisse` : 'Va chercher ton colis', cible: au(c, 0.8) };
   }
   const ici = pieces.filter((p) => lieuDe(p) === id);
   const piece = ['tour', 'palette', ...CONFIG.montage].map((type) => ici.find((p) => p.type === type && aMonter(partie, p))).find(Boolean);

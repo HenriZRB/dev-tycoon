@@ -71,6 +71,10 @@ export const PLANS = [
   { x: 2.82, z: -9.05, l: 0.56, p: 1.34, y: 0.525, pris: [[2.98, 3.3, -9.76, -9.32], [2.98, 3.3, -8.78, -8.34]] },
 ];
 
+/** Le tapis du salon. Ce qu'on pose à plat dessus, ou un chat qui le traverse, monte de cette épaisseur. */
+export const TAPIS = { x0: -1.1, x1: 1.4, z0: -11.125, z1: -9.375, h: 0.0186 };
+export const relief = (x, z, rayon = 0) => (x > TAPIS.x0 - rayon && x < TAPIS.x1 + rayon && z > TAPIS.z0 - rayon && z < TAPIS.z1 + rayon ? TAPIS.h : 0);
+
 /** Au sol, on garde le passage de la porte d'entrée. */
 export const PASSAGE = [2.4, 3.4, -13.0, -11.95];
 
