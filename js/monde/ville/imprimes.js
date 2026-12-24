@@ -1,6 +1,7 @@
 import { CONFIG } from '../../config.js';
 import { prixTexte } from '../../ui/dom.js';
 import { Etiquettes } from '../etiquettes.js';
+import { imprimesComposants } from './imprimes-composants.js';
 
 /** Tout ce qui est écrit ou imprimé en ville : enseignes, ardoises, étiquettes de prix, affiches. Marques inventées. */
 
@@ -38,7 +39,7 @@ function epi(x, cx, cy, l, teinte) {
 }
 
 function boulangerie(e) {
-  e.texte('boulangerie', 'BOULANGERIE MARTIN', { px: 128, espace: 20, couleur: CREME });
+  e.texte('boulangerie', 'BOULANGERIE MARTIN', { px: 104, espace: 16, couleur: CREME });
   e.dessin('maison-martin', 420, 420, (x, l, h, police) => {
     x.fillStyle = NUIT;
     x.beginPath();
@@ -101,7 +102,7 @@ function boulangerie(e) {
       x.fillStyle = 'rgba(242, 238, 226, 0.4)';
       for (let d = px + large + 16; d < px + l / 2 - 92 - x.measureText(prixTexte(prix)).width - 14; d += 13) x.fillRect(d, py - 5, 4, 4);
     });
-  });
+  }, 0.86);
   for (const [cle, { nom, prix }] of Object.entries(CONFIG.repas)) {
     e.dessin(`prix-${cle}`, 250, 128, (x, l, h, police) => {
       x.fillStyle = '#fffdf6';
@@ -187,7 +188,7 @@ function boulangerie(e) {
     x.font = `600 74px ${police}`;
     x.fillText('Bon pain,', l / 2, h * 0.835);
     x.fillText('bonne IA', l / 2, h * 0.945);
-  });
+  }, 0.85);
   e.dessin('sachet', 200, 420, (x, l, h, police) => {
     x.fillStyle = '#d9b98a';
     x.fillRect(0, 0, l, h);
@@ -222,7 +223,7 @@ function boulangerie(e) {
 
 /** Enseigne et tableaux d'Horizon Capital : des collines et une mer, en aplats. */
 function horizon(e) {
-  e.texte('horizon', 'HORIZON CAPITAL', { px: 118, espace: 20, couleur: '#f3cf92' });
+  e.texte('horizon', 'HORIZON CAPITAL', { px: 104, espace: 17, couleur: '#f3cf92' });
   const vague = (x, l, h, y, a, f, teinte) => {
     x.fillStyle = teinte;
     x.beginPath();
@@ -239,7 +240,7 @@ function horizon(e) {
     x.arc(l * 0.66, h * 0.34, 62, 0, 7);
     x.fill();
     [[0.5, 26, 5, '#c9a45c'], [0.6, 30, 7, '#8a9a5f'], [0.72, 24, 6, '#4f7360'], [0.86, 18, 8, '#26423c']].forEach(([y, a, f, t]) => vague(x, l, h, h * y, a, f, t));
-  });
+  }, 0.8);
   e.dessin('toile-mer', 440, 440, (x, l, h) => {
     x.fillStyle = '#e8d3b4';
     x.fillRect(0, 0, l, h);
@@ -248,11 +249,12 @@ function horizon(e) {
     x.arc(l * 0.34, h * 0.4, 54, 0, 7);
     x.fill();
     [[0.54, 5, 9, '#7ea6a8'], [0.63, 7, 11, '#4c8088'], [0.75, 9, 8, '#2f5f6b'], [0.88, 10, 10, '#1f3f4b']].forEach(([y, a, f, t]) => vague(x, l, h, h * y, a, f, t));
-  });
+  }, 0.8);
 }
 
 export function preparerImprimes() {
   planche = new Etiquettes(2048);
   boulangerie(planche);
   horizon(planche);
+  imprimesComposants(planche);
 }

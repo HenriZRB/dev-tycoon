@@ -68,6 +68,7 @@ export class Commerces3D {
       return { id, k, battant, cloche, sens: sens * k.vers, ouverte: false, angle: 0, tinte: 0 };
     });
     this.#boulangerie(gens);
+    this.#composants(gens);
     this.#horizon(gens);
     this.ecran = new EcranValeur(COMMERCES.horizon.ecran, partie);
     scene.add(this.ecran.maille);
@@ -113,17 +114,26 @@ export class Commerces3D {
     Object.assign(mitron, { x: -0.95, z: 11.02, cap: Math.PI, attitude: 'petrir', lieu: 'boulangerie' });
     const cliente = gens.ajouter({ tenue: ['boucles', 'lunettes', 'echarpe', 'jupe'], couleurs: { haut: '#8a5a7c', bas: '#4a4456', jambe: '#d9b49a', cheveux: '#d8d3cb', accent: '#e2ab3f', peau: '#f0c8ab', chaussures: '#5a3b2a' }, taille: 0.95 });
     Object.assign(cliente, { x: 8.6, y: 0.03, z: 8.86, cap: -DEMI, attitude: 'table', lieu: 'boulangerie' });
-    this.martin = { personne: martin, etat: 'attend', reste: 0, salue: false };
-    this.figurants = [mitron, cliente];
+    this.vendeurs = { boulangerie: { personne: martin, accueil, axe: 'x', bornes: [2.7, 7.9], bonjour: 'Bonjour ! Servez-vous, touchez ce qui vous fait envie.', etat: 'attend', reste: 0, salue: false } };
     this.equipe = [martin, mitron, cliente];
   }
 
-  /** Le boulanger tend ce qu'on vient d'acheter. */
-  servir(phrase) {
-    const { martin } = this;
-    martin.etat = 'sert';
-    martin.reste = 1.5;
-    this.#dire(martin.personne, phrase);
+  #composants(gens) {
+    const { accueil } = COMMERCES.composants;
+    const sacha = gens.ajouter({ tenue: ['court', 'casquette', 'barbe', 'lunettes'], couleurs: { haut: '#23272b', manche: '#23272b', bas: '#3a4048', cheveux: '#3a2418', accent: '#e2583e', peau: '#d9a27c', chaussures: '#f1efe9' }, taille: 1.03 });
+    Object.assign(sacha, { x: accueil.x, z: accueil.z, cap: accueil.cap, attitude: 'comptoir', lieu: 'composants' });
+    const curieuse = gens.ajouter({ tenue: ['long', 'sac'], couleurs: { haut: '#c9563c', bas: '#2f3a48', cheveux: '#1d1512', accent: '#e8e2d4', peau: '#a86f4c', chaussures: '#e9e4da' }, taille: 0.96 });
+    Object.assign(curieuse, { x: -15.55, z: 11.9, cap: -DEMI + 0.1, attitude: 'debout', lieu: 'composants' });
+    this.vendeurs.composants = { personne: sacha, accueil, axe: 'z', bornes: [accueil.de, accueil.a], bonjour: 'Salut ! Tout est branché, tout se touche. Fais comme chez toi.', etat: 'attend', reste: 0, salue: false };
+    this.equipe.push(sacha, curieuse);
+  }
+
+  /** Le vendeur tend ce qu'on vient d'acheter. */
+  servir(ou, phrase) {
+    const v = this.vendeurs[ou];
+    v.etat = 'sert';
+    v.reste = 1.5;
+    this.#dire(v.personne, phrase);
   }
 
   #dire(personne, phrase, duree = 3) {
@@ -160,44 +170,44 @@ export class Commerces3D {
       p.eclat = ici === p.lieu ? 0 : 0.42 * AMBIANCE.uNuit.value;
       if (p.silence !== undefined && this.temps > p.silence) p.parle = false;
     }
-    if (this.martin.personne.visible) this.#tenir(dt, position, yeux, ici === 'boulangerie');
+    for (const [id, v] of Object.entries(this.vendeurs)) if (v.personne.visible) this.#tenir(v, dt, position, yeux, ici === id);
     const bureaux = this.visibilite.montre('horizon');
     if (bureaux) this.#recevoir(dt, position, yeux, ici === 'horizon', interlocuteur);
     this.ecran.avancer(dt, bureaux);
   }
 
-  /** Le boulanger suit son client le long du comptoir, le salue et le sert. */
-  #tenir(dt, position, yeux, dedans) {
-    const { martin } = this;
-    const { personne: p } = martin;
-    const { accueil } = COMMERCES.boulangerie;
+  /** Un vendeur suit son client le long du comptoir, le salue et le sert. */
+  #tenir(v, dt, position, yeux, dedans) {
+    const { personne: p, accueil, axe, bornes } = v;
     const distance = Math.hypot(position.x - p.x, position.z - p.z);
     p.regarde = distance < 9 ? yeux : null;
-    martin.reste = Math.max(0, martin.reste - dt);
-    if (dedans && !martin.salue) {
-      martin.salue = true;
-      martin.etat = 'salue';
-      martin.reste = 1.7;
-      this.#dire(p, 'Bonjour ! Servez-vous, touchez ce qui vous fait envie.', 4);
-    } else if (!dedans && distance > 11) martin.salue = false;
-    if (martin.reste <= 0) martin.etat = 'attend';
-    // Où se tenir : en face du client, sans passer devant la caisse pour rien.
-    const vise = dedans ? MathUtils.clamp(position.x, 2.7, 7.9) : accueil.x;
-    const ecart = vise - p.x;
-    martin.marche = Math.abs(ecart) > (martin.marche ? 0.08 : 0.85) && martin.etat === 'attend';
+    v.reste = Math.max(0, v.reste - dt);
+    if (dedans && !v.salue) {
+      v.salue = true;
+      v.etat = 'salue';
+      v.reste = 1.7;
+      this.#dire(p, v.bonjour, 4);
+    } else if (!dedans && distance > 11) v.salue = false;
+    if (v.reste <= 0) v.etat = 'attend';
+    // Où se tenir : en face du client, sans bouger pour rien.
+    const vise = dedans ? MathUtils.clamp(position[axe], ...bornes) : accueil[axe];
+    const ecart = vise - p[axe];
+    v.marche = Math.abs(ecart) > (v.marche ? 0.08 : 0.85) && v.etat === 'attend';
     const tourner = (cap) => {
       const d = MathUtils.euclideanModulo(cap - p.cap + Math.PI, Math.PI * 2) - Math.PI;
       p.cap += d * Math.min(1, dt * 7);
     };
-    if (martin.marche) {
+    if (v.marche) {
       p.allure += (1.15 - p.allure) * Math.min(1, dt * 5);
-      p.x += Math.sign(ecart) * Math.min(Math.abs(ecart), p.allure * dt);
-      tourner(Math.sign(ecart) * DEMI);
+      p[axe] += Math.sign(ecart) * Math.min(Math.abs(ecart), p.allure * dt);
+      tourner(axe === 'x' ? Math.sign(ecart) * DEMI : ecart > 0 ? 0 : Math.PI);
     } else {
       p.allure = Math.max(0, p.allure - dt * 5);
       // De biais, il se tourne un peu vers son client.
-      tourner(accueil.cap - (dedans ? MathUtils.clamp(Math.atan2(position.x - p.x, p.z - position.z), -0.5, 0.5) : 0));
-      p.attitude = { attend: 'comptoir', salue: 'saluer', sert: 'tendre' }[martin.etat];
+      const vers = Math.atan2(position.x - p.x, position.z - p.z);
+      const biais = MathUtils.euclideanModulo(vers - accueil.cap + Math.PI, Math.PI * 2) - Math.PI;
+      tourner(accueil.cap + (dedans ? MathUtils.clamp(biais, -0.5, 0.5) : 0));
+      p.attitude = { attend: 'comptoir', salue: 'saluer', sert: 'tendre' }[v.etat];
     }
   }
 }

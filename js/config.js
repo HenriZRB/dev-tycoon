@@ -175,6 +175,9 @@ export const CONFIG = {
   quantites: [1, 4, 8, 16],
   // Reprise d'une pièce au bac de recyclage.
   reprise: 0.5,
+  // La boutique de la rue : la pièce arrive tout de suite en main. Une occasion par jour du jeu, et une meilleure reprise qu'au bac.
+  // La reprise reste sous le prix de l'occasion : acheter pour revendre ne rapporte jamais rien.
+  boutique: { remise: 0.3, reprise: 0.65 },
 
   livraison: { delai: 6 },
 

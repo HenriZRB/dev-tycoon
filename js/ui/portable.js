@@ -3,6 +3,7 @@ import { CONFIG } from '../config.js';
 import { allure, catalogue, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
 import { CATEGORIES, CATEGORIES_DECO, CATEGORIES_TOUR, client } from '../textes.js';
 import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
+import { pointsForts } from './fiches.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
 
@@ -23,23 +24,6 @@ const ELAN = 'cubic-bezier(0.25, 0.8, 0.3, 1)';
 const secondes = (s) => (s >= 90 ? `${Math.ceil(s / 60)} min` : `${Math.max(1, Math.ceil(s))} s`);
 
 const vignette = (nom, alt) => creer('img', { src: `assets/vignettes/${nom}.webp`, alt, width: 320, height: 240, decoding: 'async' });
-
-/** Points forts d'un modèle, en quelques mots. */
-function arguments_(type, m) {
-  switch (type) {
-    case 'carteGraphique': return [`${nombre(m.tf)} TF`, `${m.watts} W`];
-    case 'processeur': return [`Puissance ×${nombre(m.bonus)}`, `${m.watts} W`];
-    case 'memoire': return [`Puissance ×${String(m.bonus).replace('.', ',')}`];
-    case 'carteMere': return [m.bonus > 1 ? `Puissance ×${String(m.bonus).replace('.', ',')}` : 'Pour tout PC'];
-    case 'ventirad':
-    case 'ventilateurs': return [`Évacue ${m.froid} W de chaleur`];
-    case 'alimentation': return [`${entier(m.watts)} W disponibles`];
-    case 'boitier': return [m.gpu > 1 ? `${m.gpu} cartes graphiques` : '1 carte graphique', `Évacue ${m.froid} W`];
-    case 'tour': return [`${entier(m.watts)} W disponibles`, `${CONFIG.palettesParTour} palettes`];
-    case 'palette': return [`${m.gpu} cartes`, `Puissance ×${String(m.bonus).replace('.', ',')}`];
-    default: return [];
-  }
-}
 
 export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   const racine = $('portable');
@@ -169,6 +153,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       if (possibles.length > 1) contenu.append(livrer(possibles));
       else destination.pc = 'appart';
       const vers = destination.pc;
+      if (categorie === 'packs') contenu.append(...annonce());
       if (vers !== 'appart' && categorie === 'packs') contenu.append(creer('p', { classe: 'conseil', texte: 'Un PC se monte dans l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
       contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
     } else if (rayon === 'deco') {
@@ -185,6 +170,17 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     const actif = rangee?.querySelector('.actif');
     if (actif) rangee.scrollLeft = actif.offsetLeft - (rangee.clientWidth - actif.offsetWidth) / 2;
     texte($('portable-adresse'), `${SITES[rayon][1]}${actif ? `/${enAdresse(actif.textContent)}` : ''}`);
+  }
+
+  /** L'occasion du jour ne se vend que dans la rue : le site donne envie d'y passer. */
+  function annonce() {
+    const { occasion } = partie.etat;
+    if (!occasion || occasion.vendue || !partie.etat.stats.machines) return [];
+    const { type, niveau } = occasion;
+    return [creer(
+      'div', { classe: 'annonce' }, vignette(`${type}-${niveau}`, ''),
+      creer('p', {}, creer('strong', { texte: `${nomPiece(type, niveau)} à ${euros(partie.prixOccasion())}` }), ` au lieu de ${euros(CONFIG.pieces[type].modeles[niveau].prix)}. Seulement aujourd’hui, dans notre boutique en face de chez toi.`),
+    )];
   }
 
   /** Choix de l'adresse de livraison. Sans rien toucher, le colis arrive là où l'on se trouve. */
@@ -260,7 +256,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     const liste = creer('ul', { classe: 'packs' });
     for (const pack of CONFIG.packs) {
       const prix = partie.prixPack(pack);
-      const monte = Math.round(prix * (1 + CONFIG.montageInclus));
+      const monte = partie.prixMonte(pack);
       const contenu = CONFIG.montage.map((type) => nomPiece(type, pack.pieces[type]).replace('Carte mère ', '').replace('Processeur ', '')).join(', ');
       liste.append(creer(
         'li', { classe: 'pack' },
@@ -285,7 +281,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         'li', { classe: 'produit' },
         vignette(`${type}-${niveau}`, ''),
         creer('h3', { texte: qte > 1 ? `${m.nom} ×${qte}` : m.nom }),
-        creer('p', { texte: arguments_(type, m).join(', ') }),
+        creer('p', { texte: pointsForts(type, m).join(', ') }),
         creer('div', { classe: 'produit-pied' }, creer('strong', { texte: euros(prix) }), acheter),
       ));
     });

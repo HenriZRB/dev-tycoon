@@ -81,6 +81,7 @@ export class Partie {
     const { etat } = this;
     etat.temps += dt;
     etat.heure += dt / CONFIG.temps.secondesParHeure;
+    this.#promouvoir();
     this.#gagner(this.revenu() * dt);
     this.#digerer(dt);
     this.#suivreInvestisseurs(dt);
@@ -190,18 +191,26 @@ export class Partie {
     return Object.entries(pack.pieces).reduce((s, [type, niveau]) => s + prixPiece(type, niveau), 0);
   }
 
+  prixMonte(pack) {
+    return Math.round(this.prixPack(pack) * (1 + CONFIG.montageInclus));
+  }
+
+  #monter(pack) {
+    const pc = nouveauPC(pack.pieces.boitier);
+    for (const [type, niveau] of Object.entries(pack.pieces)) {
+      if (type === 'carteGraphique') pc.gpu.push(niveau);
+      else pc.pieces[type] = niveau;
+    }
+    return pc;
+  }
+
   commanderPack(lieu, pack, monte) {
     const prix = this.prixPack(pack);
     if (!monte) {
       const articles = CONFIG.montage.map((type) => ({ type, niveau: pack.pieces[type], qte: 1 }));
       return this.commander(lieu, articles, prix);
     }
-    const pc = nouveauPC(pack.pieces.boitier);
-    for (const [type, niveau] of Object.entries(pack.pieces)) {
-      if (type === 'carteGraphique') pc.gpu.push(niveau);
-      else pc.pieces[type] = niveau;
-    }
-    return this.commander(lieu, [{ pc }], Math.round(prix * (1 + CONFIG.montageInclus)));
+    return this.commander(lieu, [{ pc: this.#monter(pack) }], this.prixMonte(pack));
   }
 
   #livrer(dt) {
@@ -280,6 +289,63 @@ export class Partie {
     if (this.etat.main || !Object.hasOwn(CONFIG.boissons.liste, boisson)) return false;
     this.#prendre({ boisson });
     return true;
+  }
+
+  /* En boutique */
+
+  /** Prix d'une pièce dans la rue : celui du site. L'occasion du jour a le sien. */
+  prixOccasion() {
+    const { occasion } = this.etat;
+    return occasion ? Math.round(prixPiece(occasion.type, occasion.niveau) * (1 - CONFIG.boutique.remise)) : null;
+  }
+
+  /** On paie, et la pièce arrive tout de suite en main. « occasion » : celle du jour, à prix réduit. */
+  acheterPiece(type, niveau, occasion = false) {
+    const { occasion: jour } = this.etat;
+    if (this.etat.main || (occasion && (!jour || jour.vendue))) return false;
+    const piece = occasion ? { type: jour.type, niveau: jour.niveau } : { type, niveau };
+    const prix = occasion ? this.prixOccasion() : prixPiece(type, niveau);
+    if (!this.payer(prix)) return false;
+    if (occasion) jour.vendue = true;
+    this.#prendre({ ...piece, qte: 1 });
+    this.emettre('achat-boutique', { ...piece, prix, occasion });
+    return true;
+  }
+
+  /** Un PC de démonstration, déjà monté : on repart avec dans les bras. */
+  acheterPC(pack) {
+    if (this.etat.main || !this.payer(this.prixMonte(pack))) return false;
+    this.#prendre({ pc: this.#monter(pack) });
+    this.emettre('achat-boutique', { pack: pack.id, prix: this.prixMonte(pack) });
+    return true;
+  }
+
+  /** Au comptoir, on reprend les pièces mieux qu'au bac. */
+  reprendre() {
+    const { main } = this.etat;
+    const valeur = this.valeurReprise(main, CONFIG.boutique.reprise);
+    if (!valeur) return false;
+    this.#prendre(null);
+    this.#gagner(valeur);
+    this.emettre('reprise', { valeur });
+    return true;
+  }
+
+  /** Chaque jour du jeu, une pièce dans les moyens du joueur passe en promotion. */
+  #promouvoir() {
+    const { etat } = this;
+    const jour = Math.floor(etat.heure / 24);
+    if (etat.occasion?.jour === jour) return;
+    const budget = Math.max(260, etat.argent * 1.4 + this.revenu() * 600);
+    const choix = Object.entries(CONFIG.pieces)
+      .filter(([type]) => type !== 'tour' && type !== 'palette')
+      .flatMap(([type, { modeles }]) => modeles.map((m, niveau) => ({ type, niveau, prix: m.prix })))
+      .filter((p) => p.prix * (1 - CONFIG.boutique.remise) <= budget && (p.type !== etat.occasion?.type || p.niveau !== etat.occasion.niveau))
+      .sort((a, b) => b.prix - a.prix)
+      .slice(0, 9);
+    const { type, niveau } = choix[Math.min(choix.length - 1, Math.floor(this.alea() * choix.length))];
+    etat.occasion = { jour, type, niveau, vendue: false };
+    this.emettre('occasion', { type, niveau });
   }
 
   /* À manger */
@@ -637,11 +703,11 @@ export class Partie {
 
   /* Reprise */
 
-  valeurReprise(objet = this.etat.main) {
+  valeurReprise(objet = this.etat.main, part = CONFIG.reprise) {
     if (!objet || objet.cable || objet.colis || objet.boisson || objet.repas) return 0;
-    if (objet.deco) return Math.floor(CONFIG.deco[objet.deco].prix * CONFIG.reprise);
+    if (objet.deco) return Math.floor(CONFIG.deco[objet.deco].prix * part);
     const pieces = objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau]];
-    return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * CONFIG.reprise * (objet.qte ?? 1));
+    return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * part * (objet.qte ?? 1));
   }
 
   recycler() {

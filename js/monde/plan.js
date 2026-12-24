@@ -3,6 +3,8 @@
  * La rue est l'axe z = 0. L'appartement est au premier étage, côté nord. Les hangars commencent juste à côté, à l'est.
  */
 
+import { CONFIG } from '../config.js';
+
 export const APPART = { x0: -3.4, x1: 3.4, z0: -13.4, z1: -7.2, y: 3.2, h: 2.75 };
 
 /** Porte d'entrée, sur le mur est. */
@@ -121,6 +123,32 @@ export const HANGARS = {
   }),
 };
 
+/** Présentoirs de la boutique de composants, regroupés par type de pièce, du moins cher au plus cher. */
+function exposition() {
+  const liste = [];
+  const { pieces, packs } = CONFIG;
+  const parPrix = (type) => [...pieces[type].modeles.keys()].sort((a, b) => pieces[type].modeles[a].prix - pieces[type].modeles[b].prix);
+  /** Une rangée : premier objet, pas, dessus de l'étagère. cap : vers où regarde l'objet. h : hauteur du point à viser. */
+  const rangee = (type, niveaux, [x, y, z], [dx, dz], cap, { h = 0.1, rayon = 0.24 } = {}) => niveaux.forEach((niveau, i) => liste.push({ piece: type, niveau, x: x + dx * i, y: y + h, z: z + dz * i, sol: y, cap, rayon }));
+  const cartes = parPrix('carteGraphique');
+  // Mur du fond : on le regarde vers le sud, l'est à gauche.
+  rangee('ventirad', parPrix('ventirad'), [-6.75, 1.62, 13.86], [-0.66, 0], Math.PI, { h: 0.14, rayon: 0.24 });
+  rangee('carteMere', parPrix('carteMere'), [-6.95, 0.98, 13.88], [-0.86, 0], Math.PI, { h: 0.2 });
+  rangee('carteGraphique', cartes.slice(0, 7), [-10.05, 1.62, 13.86], [-0.95, 0], Math.PI, { rayon: 0.28 });
+  rangee('carteGraphique', cartes.slice(7), [-10.05, 0.98, 13.86], [-0.95, 0], Math.PI, { rayon: 0.28 });
+  // Rayonnage de l'ouest
+  rangee('boitier', parPrix('boitier'), [-16.46, 0.36, 12.75], [0, -1.28], D, { h: 0.24, rayon: 0.32 });
+  rangee('alimentation', parPrix('alimentation'), [-16.46, 1.1, 12.75], [0, -1.28], D, { h: 0.06, rayon: 0.2 });
+  rangee('ventilateurs', parPrix('ventilateurs'), [-16.46, 1.54, 12.75], [0, -1.28], D, { h: 0.1, rayon: 0.2 });
+  // Vitrine du comptoir
+  rangee('processeur', parPrix('processeur'), [-6.42, 0.95, 9.55], [0, 0.42], -D, { h: 0.03, rayon: 0.15 });
+  rangee('memoire', parPrix('memoire'), [-6.1, 0.95, 9.55], [0, 0.42], -D, { h: 0.04, rayon: 0.13 });
+  // Trois PC allumés sur la table
+  ['extreme', 'monstre', 'legende'].forEach((id, i) => liste.push({ pack: packs.findIndex((p) => p.id === id), x: -11.72 - i * 1.3, y: 1.02, z: 10.75, sol: 0.78, cap: Math.PI, rayon: 0.3 }));
+  liste.push({ occasion: true, x: -9.25, y: 1.14, z: 9.1, sol: 0.98, cap: Math.PI, rayon: 0.32 });
+  return liste;
+}
+
 /**
  * Commerces où l'on entre, en repère du monde. facade : plan de la devanture. vers : +1 si elle regarde le sud, -1 le nord.
  * porte : milieu, largeur, hauteur, et côté des gonds sur x. produits : où se trouve ce qu'on peut prendre.
@@ -139,6 +167,16 @@ export const COMMERCES = {
       { repas: 'eclair', x: 2.78, y: 0.68, z: 11.42 }, { repas: 'tartelette', x: 3.7, y: 0.68, z: 11.42 }, { repas: 'macaron', x: 4.62, y: 0.68, z: 11.42 },
       { repas: 'campagne', x: 7.35, y: 1.24, z: 11.42 }, { repas: 'baguette', x: 8.42, y: 0.86, z: 10.62 },
     ],
+  },
+  composants: {
+    nom: 'composants.shop', x0: -16.72, x1: -4.88, z0: 7.32, z1: 14.1, h: 3.02, facade: 7.05, vers: -1,
+    large: [-16.72, -4.88],
+    teinte: '#17191c',
+    porte: { x: -11.7, l: 1.06, h: 2.3, gond: -1 },
+    // Le vendeur se déplace derrière son comptoir, le long de z.
+    accueil: { x: -5.42, z: 11.0, cap: -D, de: 9.7, a: 12.1 },
+    reprise: { x: -6.3, y: 1.1, z: 12.0 },
+    produits: exposition(),
   },
   horizon: {
     nom: 'Horizon Capital', x0: -16.35, x1: -7.05, z0: -14.3, z1: -7.27, h: 3.02, facade: -7.0, vers: 1,

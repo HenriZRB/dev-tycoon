@@ -147,7 +147,7 @@ function entreCercles(gauche, droite, r, demi, bout) {
  * « leger » : 0 pour la carte entière, celle qu'on tient et qu'on monte dans un PC. 1 pour une palette toute proche :
  * sans ce qu'on n'y voit jamais (équerre, dos) et avec moins de points. 2 pour les palettes voisines.
  */
-function gamer(niveau, leger = 0) {
+function gamer(niveau, leger = 0, exposee = false) {
   const { nom } = CONFIG.pieces.carteGraphique.modeles[niveau];
   const g = GX[niveau];
   const { l, e, p, ventilos } = g;
@@ -161,7 +161,7 @@ function gamer(niveau, leger = 0) {
   if (!debout) circuitImprime(c, l, p, yPcb, { x1: courte ? l * 0.22 : l / 2 - 0.004 });
   if (leger === 2) c.grain('metal', 0, -0.0045, 0, l - 0.022, e - 0.026, p - 0.014, '#59616a');
   else radiateur(c, l, p, -h + 0.0085, yPcb - 0.0125, { leger: debout, tubes: g.tubes, cuivre: blanc ? '#d5dade' : CUIVRE, teinte: blanc ? '#c9cfd4' : '#a4acb3' });
-  if (!debout) equerre(c, l, e, p, { rangs: e > 0.05 ? 3 : 2, teinte: g.equerre ?? ACIER });
+  if (!debout || exposee) equerre(c, l, e, p, { rangs: e > 0.05 ? 3 : 2, teinte: g.equerre ?? ACIER });
 
   /* Coque : une plaque percée autour des hélices, des puits ronds, des pièces rapportées */
   const pas = (l - 0.012) / ventilos;
@@ -355,6 +355,11 @@ export function carteGraphique(niveau, monte = false) {
   const groupe = new Group();
   groupe.add(carte);
   return groupe;
+}
+
+/** Sur un présentoir : de face, le dos ne se voit pas. */
+export function carteExposee(niveau) {
+  return CONFIG.pieces.carteGraphique.modeles[niveau].pro ? pro(niveau) : gamer(niveau, 1, true);
 }
 
 /** Sur une palette, une carte de joueur est un peu réduite. */

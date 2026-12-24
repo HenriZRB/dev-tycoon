@@ -39,8 +39,17 @@ export function helice(rayon, nombre, { moyeu = 0.36, corde = 0.8, hauteur = 0.3
   return g;
 }
 
-/** Hélice prête à tourner. « anneau » relie le bout des pales, comme sur les cartes graphiques récentes. */
-export function rotor(rayon, { teinte = '#22262b', nombre = 9, logo = null, anneau = false, segments = 28, ...forme } = {}) {
+const reserve = new Map();
+
+/** Hélice prête à tourner. Deux hélices pareilles partagent leur forme : elles se dessinent alors ensemble. */
+export function rotor(rayon, options = {}) {
+  const cle = JSON.stringify([rayon, options]);
+  if (!reserve.has(cle)) reserve.set(cle, faconner(rayon, options));
+  return reserve.get(cle).clone();
+}
+
+/** « anneau » relie le bout des pales, comme sur les cartes graphiques récentes. */
+function faconner(rayon, { teinte = '#22262b', nombre = 9, logo = null, anneau = false, segments = 28, ...forme }) {
   const c = atelier();
   const m = rayon * (forme.moyeu ?? 0.36);
   c.forme('pale', helice(rayon, nombre, { ...forme, bout: anneau ? 0.955 : 0.968 }), 0, 0, 0, { teinte });

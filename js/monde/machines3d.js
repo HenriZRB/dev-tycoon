@@ -81,6 +81,18 @@ export function pcEntier(m, matieres) {
   return corps;
 }
 
+/** Ce qu'on ne distingue plus de loin : les pièces, à travers la vitre. */
+const interieurDe = (corps, { metal, plastique, brosse, mat, tresse }) => corps.children.filter((o) => !corps.userData.fins.includes(o) && (corps.userData.rotors.includes(o) || [metal, plastique, brosse, mat, tresse].includes(o.material)));
+
+/** Le même, allumé : ses hélices restent à part, à qui veut les faire tourner. */
+export function pcAllume(m, matieres) {
+  const g = assemblerPC({ ...m, marche: true });
+  const corps = fusionner(g, { matierePale: matieres.pale, clarte: clarteBoitier });
+  for (const f of corps.userData.fins) f.userData.fin = true;
+  corps.userData.dedans = interieurDe(corps, matieres);
+  return corps;
+}
+
 const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
 /** Prix d'un emplacement à débloquer : deux lignes blanches, sans panneau. */
@@ -277,8 +289,7 @@ export class Machines3D {
     vue.vitre = vue.corps.children.find((o) => o.material === matieres.verreFume) ?? null;
     vue.corps.scale.setScalar(ECHELLE_PC);
     vue.rotors = vue.corps.userData.rotors;
-    const { metal, plastique, brosse, mat, tresse } = matieres;
-    vue.dedans = vue.corps.children.filter((o) => !vue.corps.userData.fins.includes(o) && (vue.rotors.includes(o) || [metal, plastique, brosse, mat, tresse].includes(o.material)));
+    vue.dedans = interieurDe(vue.corps, matieres);
     // Une boîte simple projette l'ombre de toute la machine.
     const silhouette = new Mesh(this.reperes.cube, this.reperes.ombre);
     silhouette.castShadow = true;

@@ -620,6 +620,65 @@ test('à la manette : acheter une baguette, la poser, la reprendre, sortir la ma
   await j.ctx.close();
 });
 
+test('entrer chez composants.shop, acheter une carte au doigt, la faire reprendre et saisir l’occasion du jour', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 3000, joueur: { x: -11.7, y: 0, z: 5.2, cap: 0, tangage: 0 } });
+  etat.occasion = { jour: 1, type: 'memoire', niveau: 2, vendue: false };
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  const { porte, produits, reprise } = COMMERCES.composants;
+  assert.ok(await j.aller(porte.x, 8.6) < 0.3, 'on entre');
+  assert.match(await j.page.textContent('#parole-texte'), /Salut/);
+  const carte = produits.find((p) => p.piece === 'carteGraphique' && p.niveau === 0);
+  const { nom, prix } = CONFIG.pieces.carteGraphique.modeles[0];
+  assert.ok(await j.aller(carte.x, 12.7, 0.3) < 0.4, 'on va jusqu’au mur de cartes');
+  assert.equal((await j.viser(carte)).texte, nom);
+  // Toucher la carte ne dépense rien : il faut le bouton.
+  await j.page.touchscreen.tap(...await j.ecran(carte));
+  await j.avancer(0.3);
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.8);
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { type: 'carteGraphique', niveau: 0, qte: 1 });
+  assert.equal(await j.lire(() => jeu.partie.etat.argent), 3000 - prix);
+  // Au comptoir, le vendeur la reprend.
+  assert.ok(await j.aller(-7.3, 11.95) < 0.4, 'on va au comptoir');
+  assert.match((await j.viser(reprise)).texte, /^Faire reprendre/);
+  await j.agir();
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+  assert.equal(await j.lire(() => jeu.partie.etat.argent), 3000 - prix + Math.floor(prix * CONFIG.boutique.reprise));
+  // L'occasion du jour, sur son socle
+  const socle = produits.find((p) => p.occasion);
+  assert.ok(await j.aller(socle.x, 7.9) < 0.4, 'on va au socle');
+  assert.match((await j.viser(socle)).texte, /occasion du jour/);
+  await j.agir();
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { type: 'memoire', niveau: 2, qte: 1 });
+  assert.ok(await j.aller(porte.x, 8.2) < 0.3);
+  assert.ok(await j.aller(porte.x, 5.2) < 0.3, 'on ressort avec');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('à la manette : repartir avec un PC de démonstration et le poser chez soi', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 20000, joueur: { x: -11.7, y: 0, z: 9.4, cap: 0, tangage: 0 } });
+  const j = await ouvrir({ manette: true, sauvegarde: etat });
+  const demo = COMMERCES.composants.produits.find((p) => p.pack === 2);
+  assert.match((await j.viser(demo)).texte, /déjà monté/);
+  await j.bouton('carre');
+  await j.avancer(0.8);
+  assert.equal(await j.lire(() => jeu.partie.main.pc.gpu.length), 1);
+  assert.equal(await j.lire(() => jeu.partie.etat.argent), 20000 - Math.round(Object.entries(CONFIG.packs[2].pieces).reduce((s, [t, n]) => s + CONFIG.pieces[t].modeles[n].prix, 0) * (1 + CONFIG.montageInclus)));
+  await j.page.evaluate(() => { jeu.joueur.placer({ x: 0.1, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 }); });
+  await j.avancer(0.3);
+  const { x, y, z } = EMPLACEMENTS.appart[0];
+  assert.equal((await j.viser({ x, y: y + 0.3, z })).texte, 'FIT');
+  await j.bouton('carre');
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.partie.emplacement('appart', 0).machine.pieces.boitier), CONFIG.packs[2].pieces.boitier);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('les passants marchent sur les trottoirs, sans traverser le décor ni bloquer le joueur', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, heure: 34, joueur: { x: -9, y: 0, z: 5.6, cap: Math.PI / 2, tangage: 0 } });

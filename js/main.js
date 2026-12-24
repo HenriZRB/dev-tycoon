@@ -14,6 +14,7 @@ import { Ciel } from './monde/ciel.js';
 import { preparerObjets } from './monde/objets.js';
 import { preparerVille } from './monde/ville/matieres.js';
 import { auDessus, Commerces3D } from './monde/ville/commerces3d.js';
+import { Etalage } from './monde/ville/etalage.js';
 import { Passants } from './monde/ville/passants.js';
 import { Gens3D } from './monde/gens/gens3d.js';
 import { FORMES } from './monde/maison/boissons.js';
@@ -44,7 +45,7 @@ import { aideManette } from './ui/icones.js';
 import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
-import { client, MERCIS } from './textes.js';
+import { client, MERCIS, VENTES } from './textes.js';
 import { Sons } from './son.js';
 
 // Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
@@ -125,8 +126,11 @@ const portables = new Portables3D(scene, camera, partie, matieres);
 const particules = new Particules(scene);
 const gens = new Gens3D(scene);
 const commerces = new Commerces3D({ scene, gens, visibilite, partie, surPorte: (_, cloche) => sons.jouer(cloche ? 'clochette' : 'porte'), surParole: (...parole) => dire(...parole) });
+const etalage = new Etalage(scene, partie, matieres);
 const passants = new Passants({ gens, collisions });
 const reflets = new Reflets(moteur, scene);
+/** La boutique de composants a sa propre photo : ses pièces restent bien éclairées, vues de la rue. */
+const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (texture) => etalage.eclairer(texture) });
 
 /* Joueur */
 
@@ -403,6 +407,8 @@ const avecSon = (son, action) => (...arguments_) => {
   return fait;
 };
 
+const auHasard = (liste) => liste[Math.floor(Math.random() * liste.length)];
+
 const actions = {
   lit: () => sAllonger(),
   ordi: (l) => entrerOrdi(l === 'appart' ? laptop : hangars.vues.get(l).ordi),
@@ -449,7 +455,23 @@ const actions = {
     portables.origine = null;
     if (!fait) return;
     sons.jouer('argent');
-    commerces.servir(MERCIS[Math.floor(Math.random() * MERCIS.length)]);
+    commerces.servir('boulangerie', auHasard(MERCIS));
+  },
+  acheterProduit: (produit) => {
+    const { piece, niveau, pack, occasion } = produit;
+    portables.origine = etalage.depart(produit);
+    const avant = partie.etat.argent;
+    const fait = pack === undefined ? partie.acheterPiece(piece, niveau, occasion === true) : partie.acheterPC(CONFIG.packs[pack]);
+    portables.origine = null;
+    if (!fait) return;
+    sons.jouer('argent');
+    const quoi = occasion ? 'occasion' : avant - partie.etat.argent > 9000 ? 'tresor' : pack === undefined ? piece : 'pc';
+    commerces.servir('composants', auHasard(VENTES[quoi] ?? VENTES.autre));
+  },
+  reprendre: () => {
+    if (!partie.reprendre()) return;
+    sons.jouer('argent');
+    commerces.servir('composants', auHasard(VENTES.reprise));
   },
   manger: () => {
     const { repas } = partie.main;
@@ -942,7 +964,7 @@ function sauver() {
 }
 const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 setInterval(sauverEnJeu, CONFIG.sauvegarde.intervalle * 1000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'reprise']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => { if (document.hidden) sauverEnJeu(); });
 addEventListener('pagehide', sauverEnJeu);
 
@@ -1017,6 +1039,10 @@ function animer(maintenant) {
 
   visibilite.avancer(camera, abri, porte.angle < -0.01);
   if (abri === 'horizon') partie.etat.capital.vu = true;
+  const boutique = visibilite.montre('composants');
+  if (boutique && !repos) refletsBoutique.avancer({ heure: partie.etat.heure, lieu: 'composants', point: pointDeVue('composants'), cacher: [portables.main, etalage.groupe] });
+  const { large, facade } = COMMERCES.composants;
+  etalage.avancer(dt, { visible: boutique, dedans: abri === 'composants', distance: Math.hypot(position.x - MathUtils.clamp(position.x, ...large), position.z - facade) });
   commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null, entretien.actif ? entretien.qui : null);
   passants.avancer(dt, joueur, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors });
   gens.avancer(dt, camera);

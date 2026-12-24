@@ -4,6 +4,7 @@ import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir
 import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, LIT, OBJETS, PORTE } from '../monde/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre, prixTexte } from '../ui/dom.js';
+import { pointsForts } from '../ui/fiches.js';
 
 /**
  * Ce que le joueur vise et ce qu'il peut en faire.
@@ -57,6 +58,8 @@ export class Interactions {
 
     if (commerce && !main) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#parler(qui), 0, 1.1);
     if (commerce && !main) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#produit(p), 0, 0.7);
+    const { reprise } = COMMERCES[commerce] ?? {};
+    if (reprise && (main?.type || main?.pc || main?.deco)) ajouter(reprise.x, reprise.y, reprise.z, 0.5, () => this.#reprise(), 0.2, 0.8);
     // Emplacements de machines
     if (!commerce) EMPLACEMENTS[lieu].forEach((place, rang) => {
       if (appart) ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
@@ -179,11 +182,29 @@ export class Interactions {
     return { texte: `Parler à ${nom}`, detail, court: 'Parler', agir: () => this.actions.parler(qui) };
   }
 
-  /** Ce qui se vend dans une boutique : petit prix, on le touche et on l'a. */
-  #produit({ repas }) {
+  /** Ce qui se vend dans une boutique : on le touche et on l'a. */
+  #produit(produit) {
+    const { partie, actions } = this;
+    const { repas, piece, niveau, pack, occasion } = produit;
+    const acheter = { court: 'Acheter', agir: () => actions.acheterProduit(produit) };
+    if (pack !== undefined) {
+      const p = CONFIG.packs[pack];
+      return this.#achat(partie.prixMonte(p), { ...acheter, texte: `${p.nom}, déjà monté` });
+    }
+    if (occasion) {
+      const jour = partie.etat.occasion;
+      if (!jour || jour.vendue) return { texte: 'Occasion du jour', detail: 'Vendue. Il y en aura une autre demain.', ok: false };
+      return this.#achat(partie.prixOccasion(), { ...acheter, texte: `${nomPiece(jour.type, jour.niveau)}, occasion du jour` });
+    }
+    if (piece) {
+      const m = CONFIG.pieces[piece].modeles[niveau];
+      const [atout] = pointsForts(piece, m);
+      const choix = this.#achat(m.prix, { ...acheter, texte: m.nom });
+      return choix.agir ? { ...choix, detail: `${choix.detail}, ${atout.charAt(0).toLowerCase()}${atout.slice(1)}` } : choix;
+    }
     const { nom, prix } = CONFIG.repas[repas];
     if (this.partie.etat.argent < prix) return { texte: nom, detail: `${prixTexte(prix)}, il te manque quelques pièces`, ok: false };
-    return { texte: `${nom}, ${prixTexte(prix)}`, detail: effet(CONFIG.repas[repas]), court: 'Acheter', agir: () => this.actions.acheterRepas(repas) };
+    return { texte: `${nom}, ${prixTexte(prix)}`, detail: effet(CONFIG.repas[repas]), court: 'Acheter', agir: () => actions.acheterRepas(repas) };
   }
 
   /** Une déco posée : on peut la reprendre, et éteindre celles qui brillent. */
@@ -208,6 +229,13 @@ export class Interactions {
     const suivante = this.partie.electriciteSuivante(lieu);
     if (!suivante) return { texte: 'Installation au maximum', detail: `${entier(this.partie.capacite(lieu))} W`, ok: false };
     return this.#achat(suivante.prix, { texte: `Passer à ${entier(suivante.watts)} W`, court: 'Améliorer', agir: () => this.actions.electricite(lieu) });
+  }
+
+  /** Au comptoir de la boutique : une meilleure reprise qu'au bac. */
+  #reprise() {
+    const { main } = this.partie;
+    const valeur = this.partie.valeurReprise(main, CONFIG.boutique.reprise);
+    return { texte: `Faire reprendre ${nomTenu(main)}`, detail: `+${euros(valeur)}`, court: 'Revendre', achat: true, agir: () => this.actions.reprendre() };
   }
 
   #bac() {

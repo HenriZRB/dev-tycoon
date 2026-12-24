@@ -3,7 +3,7 @@ import { Etiquettes } from './etiquettes.js';
 import { alimentation } from './pieces/alimentation.js';
 import { atelier, finir, libre, preparerAtelier } from './pieces/atelier.js';
 import { BOITIER, boitier, cablesInternes, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './pieces/boitiers.js';
-import { carteGraphique, GX } from './pieces/cartes.js';
+import { carteExposee, carteGraphique, GX } from './pieces/cartes.js';
 import { carteMere, memoire, PLAN_CIRCUIT, processeur } from './pieces/mere.js';
 import { ventirad } from './pieces/froid.js';
 import { preparerGravures } from './pieces/gravures.js';
@@ -48,7 +48,7 @@ function preparerEtiquettes() {
   preparerImprimesTours(e);
   e.texte('cube', 'CUBE', { px: 70, espace: 14, couleur: '#c9d0d6' });
   e.texte('livraison', 'LIVRAISON', { px: 90, espace: 8 });
-  for (const nom of ['CAFÉ DU QUAI', 'LIBRAIRIE', 'FLEURS', 'BOULANGERIE', 'ÉPICERIE', 'BISTROT', 'CAFÉ DES ARTS']) e.texte(nom, nom, { px: 62, espace: 9, graisse: 700 });
+  for (const nom of ['CAFÉ DU QUAI', 'LIBRAIRIE', 'ÉPICERIE', 'BISTROT', 'CAFÉ DES ARTS']) e.texte(nom, nom, { px: 62, espace: 9, graisse: 700 });
   e.texte('TRAVAUX', 'TRAVAUX', { px: 90, espace: 10 });
   e.texte('livreur', 'EXPRESS 24', { px: 110, espace: 6, couleur: '#e2583e', italique: true });
   e.texte('IA FACTORY', 'IA FACTORY', { px: 150, espace: 18 });
@@ -233,7 +233,7 @@ export function colis(l, h, p) {
 
 /* Fabrique commune */
 
-const FABRIQUES = { boitier, carteMere, processeur, ventirad, memoire, carteGraphique, alimentation, ventilateurs: trio };
+const FABRIQUES = { boitier, carteMere, processeur, ventirad, memoire, carteGraphique, carteExposee, alimentation, ventilateurs: trio };
 
 /**
  * Un exemplaire d'une pièce. Les géométries sont partagées entre exemplaires.

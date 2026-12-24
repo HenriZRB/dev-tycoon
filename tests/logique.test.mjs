@@ -643,3 +643,64 @@ test('chaque investisseur a son seuil, et le capital se retrouve dans la sauvega
   const total = Object.values(CONFIG.investisseurs.liste).reduce((s, i) => s + i.part, 0);
   assert.ok(total < 50, 'on garde toujours la majorité');
 });
+
+test('en boutique, la pièce arrive en main, l’occasion ne sert qu’une fois et change chaque jour', () => {
+  const p = nouvelle();
+  tenir(p, null);
+  p.etat.argent = 5000;
+  const gx = CONFIG.pieces.carteGraphique.modeles[1];
+  assert.equal(p.acheterPiece('carteGraphique', 1), true);
+  assert.deepEqual(p.main, { type: 'carteGraphique', niveau: 1, qte: 1 });
+  assert.equal(p.etat.argent, 5000 - gx.prix);
+  assert.equal(p.acheterPiece('memoire', 0), false, 'les mains sont prises');
+  // Au comptoir, la reprise vaut mieux que le bac.
+  const avant = p.etat.argent;
+  assert.ok(p.valeurReprise() < Math.floor(gx.prix * CONFIG.boutique.reprise));
+  assert.equal(p.reprendre(), true);
+  assert.equal(p.main, null);
+  assert.equal(p.etat.argent, avant + Math.floor(gx.prix * CONFIG.boutique.reprise));
+  assert.equal(p.reprendre(), false, 'rien à reprendre');
+
+  p.avancer(0.25);
+  const { occasion } = p.etat;
+  const plein = CONFIG.pieces[occasion.type].modeles[occasion.niveau].prix;
+  assert.ok(p.prixOccasion() < plein);
+  p.etat.argent = p.prixOccasion();
+  assert.equal(p.acheterPiece(null, null, true), true);
+  assert.deepEqual(p.main, { type: occasion.type, niveau: occasion.niveau, qte: 1 });
+  assert.ok(p.etat.argent < 1);
+  tenir(p, null);
+  p.etat.argent = 1e6;
+  assert.equal(p.acheterPiece(null, null, true), false, 'elle est vendue');
+  const hier = structuredClone(p.etat.occasion);
+  p.avancer(24 * CONFIG.temps.secondesParHeure);
+  assert.equal(p.etat.occasion.jour, hier.jour + 1);
+  assert.equal(p.etat.occasion.vendue, false);
+  assert.notDeepEqual([p.etat.occasion.type, p.etat.occasion.niveau], [hier.type, hier.niveau], 'une autre pièce');
+
+  // Acheter pour revendre ne rapporte jamais rien, même à prix réduit.
+  assert.ok(CONFIG.boutique.reprise < 1 - CONFIG.boutique.remise);
+  const pack = CONFIG.packs[2];
+  assert.equal(p.acheterPC(pack), true);
+  assert.equal(p.etat.main.pc.gpu.length, 1);
+  assert.ok(p.valeurReprise(p.main, CONFIG.boutique.reprise) < p.prixMonte(pack));
+});
+
+test('l’occasion du jour se retrouve dans la sauvegarde, une ancienne partie s’en passe', () => {
+  const p = nouvelle();
+  p.avancer(0.25);
+  p.etat.occasion.vendue = true;
+  const relire = (etat) => restaurerEtat(JSON.parse(JSON.stringify(etat)));
+  assert.deepEqual(relire(p.etat).occasion, p.etat.occasion);
+  const brut = JSON.parse(JSON.stringify(p.etat));
+  delete brut.occasion;
+  assert.equal(restaurerEtat(brut).occasion, null);
+  assert.equal(relire({ ...p.etat, occasion: { jour: 1, type: 'tapis', niveau: 3 } }).occasion, null);
+  // Toujours dans les moyens du joueur, quel que soit le hasard.
+  for (const alea of [0, 0.5, 0.999]) for (const argent of [0, 900, 60000]) {
+    const q = new Partie({ alea: () => alea });
+    q.etat.argent = argent;
+    q.avancer(0.25);
+    assert.ok(q.prixOccasion() <= Math.max(260, argent * 1.4 + 1));
+  }
+});

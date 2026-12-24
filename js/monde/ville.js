@@ -4,6 +4,7 @@ import { construireHangars } from './hangars.js';
 import { etiquettes } from './objets.js';
 import { APPART as A, HANGARS, RUE } from './plan.js';
 import { construireBoulangerie } from './ville/boulangerie.js';
+import { construireComposants } from './ville/composants.js';
 import { construireHorizon } from './ville/horizon.js';
 
 /** La rue et ses immeubles. L'axe de la rue est z = 0, trottoirs de 3 m de chaque côté. */
@@ -261,7 +262,7 @@ function mobilier(c) {
   const autos = ['#d8d9d6', '#b23a2c', '#28527a', '#2b2d31', '#e0b040', '#5f7f6b', '#8a8f96'];
   [-33.1, -27.7, -16.9, -11.5, -0.7].forEach((x, i) => voiture(c, x, 2.85, i % 2 ? Math.PI : 0, autos[i % autos.length]));
   // Bancs et corbeilles
-  for (const x of [-14, -2.5, 35]) {
+  for (const x of [-15.1, -2.5, 35]) {
     for (let i = 0; i < 4; i += 1) c.boite('bois', x, 0.42, 6.05 + i * 0.12, 1.7, 0.035, 0.1, { teinte: '#a8713f', solide: false });
     for (let i = 0; i < 3; i += 1) c.boite('bois', x, 0.55 + i * 0.14, 6.52, 1.7, 0.11, 0.035, { teinte: '#a8713f', solide: false });
     for (const s of [-0.7, 0.7]) c.boite('metalSombre', x + s, 0, 6.24, 0.05, 0.9, 0.5, { teinte: '#25282d', solide: false });
@@ -270,7 +271,7 @@ function mobilier(c) {
   }
 }
 
-/** Petite vie de rue : terrasse, boîte aux lettres, vélos, jardinières. */
+/** Petite vie de rue : terrasses, boîte aux lettres, vélos. */
 function vieDeRue(c) {
   const terrasse = (x, z, teinte) => {
     c.cylindre('metalSombre', x, 0, z, 0.2, 0.02, { teinte: '#25282d', solide: false, segments: 16 });
@@ -284,13 +285,6 @@ function vieDeRue(c) {
   };
   for (const x of [-5.2, -3.1, -1.0]) terrasse(x, -6.05, '#d8573d');
   for (const x of [-42, -39.8, -37.6]) terrasse(x, 6.05, '#6b2f2a');
-  // Jardinières devant le fleuriste
-  for (const x of [-15.6, -13.9, -8.2, -6.4]) {
-    c.boite('bois', x, 0, 6.55, 1.0, 0.42, 0.34, { teinte: '#a8713f' });
-    c.boite('mat', x, 0.4, 6.55, 0.92, 0.03, 0.26, { teinte: '#3b2b22', solide: false });
-    const r = hasard(Math.round(900 + x * 10));
-    for (let i = 0; i < 16; i += 1) c.sphere('mat', x - 0.42 + r() * 0.84, 0.5 + r() * 0.12, 6.45 + r() * 0.2, 0.045 + r() * 0.035, { teinte: ['#d85f7d', '#e8a33d', '#f0e6d2', '#5f8f4a', '#4c7d40', '#c9403a'][Math.floor(r() * 6)], segments: 7 });
-  }
   // Boîte aux lettres jaune
   c.boite('laque', 4.05, 0.55, -6.55, 0.5, 0.75, 0.36, { teinte: '#f0b429', arrondi: 0.05, segments: 3 });
   c.boite('mat', 4.05, 1.08, -6.365, 0.34, 0.03, 0.01, { teinte: '#16181b', solide: false });
@@ -599,7 +593,8 @@ export function construireVille(c) {
   immeuble(c, { ...sud, x0: -44.6, x1: -31, fond: 12, etages: 4, matiere: 'enduit', teinte: '#d8c3a5', graine: 12, boutique: { teinte: '#6b2f2a', store: '#6b2f2a', nom: 'CAFÉ DU QUAI', commerce: 3 } });
   immeuble(c, { ...sud, x0: -30.6, x1: -17.4, fond: 12, etages: 5, matiere: 'briques', teinte: '#e8cbb8', graine: 13, boutique: { teinte: '#2b4a63', store: '#2f6d8f', nom: 'LIBRAIRIE', commerce: 1 } });
   c.dans('centre');
-  immeuble(c, { ...sud, x0: -17, x1: -4.6, fond: 12, etages: 3, matiere: 'enduit', teinte: '#c9d2c4', graine: 14, boutique: { teinte: '#3c5a45', store: '#4f8a5b', nom: 'FLEURS', commerce: 2 }, balcons: 0.5 });
+  immeuble(c, { ...sud, x0: -17, x1: -4.6, fond: 12, etages: 3, matiere: 'enduit', teinte: '#c9d2c4', graine: 14, creux: 7.2, balcons: 0.5 });
+  construireComposants(c);
   immeuble(c, { ...sud, x0: -4.2, x1: 9.2, fond: 12, etages: 4, matiere: 'briques', teinte: '#f0d2bd', graine: 15, creux: 7.2, balcons: 0.4 });
   construireBoulangerie(c);
   c.dans('ouest');

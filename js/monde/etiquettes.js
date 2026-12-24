@@ -13,9 +13,8 @@ export class Etiquettes {
     this.canvas.width = taille;
     this.canvas.height = taille;
     this.ctx = this.canvas.getContext('2d');
-    // Rangées ouvertes : { y, h, x }, du haut vers le bas
-    this.rangs = [];
-    this.y = 4;
+    // Profil du bord occupé, de gauche à droite : { x, y, l }. Tout ce qui est sous y est libre.
+    this.profil = [{ x: 4, y: 4, l: taille - 8 }];
     this.attente = [];
     this.rects = new Map();
     this.texture = new CanvasTexture(this.canvas);
@@ -23,20 +22,30 @@ export class Etiquettes {
     this.texture.anisotropy = 8;
   }
 
-  /** Cherche la rangée la plus juste, sinon en ouvre une neuve. */
+  /** Pose un rectangle le plus haut possible contre le bord déjà occupé, et met ce bord à jour. */
   #place(l, h) {
-    const libres = this.rangs.filter((r) => r.h >= h && r.x + l + 4 <= this.taille).sort((a, b) => a.h - b.h);
-    const neuve = this.y + h + 4 <= this.taille;
-    let [rang] = libres;
-    if (neuve && (!rang || rang.h > h * 1.5)) {
-      rang = { y: this.y, h, x: 4 };
-      this.rangs.push(rang);
-      this.y += h + 6;
+    const [large, haut] = [l + 6, h + 6];
+    const { profil, taille } = this;
+    let meilleur = null;
+    for (let i = 0; i < profil.length; i += 1) {
+      const { x } = profil[i];
+      if (x + l + 4 > taille) break;
+      let y = 0;
+      for (let k = i, reste = large; k < profil.length && reste > 0; k += 1) {
+        y = Math.max(y, profil[k].y);
+        reste -= profil[k].l;
+      }
+      if (y + h + 4 <= taille && (!meilleur || y < meilleur.y)) meilleur = { x, y };
     }
-    if (!rang) throw new Error('Planche d’étiquettes pleine');
-    const place = { x: rang.x, y: rang.y, l, h };
-    rang.x += l + 6;
-    return place;
+    if (!meilleur) throw new Error('Planche d’étiquettes pleine');
+    const { x, y } = meilleur;
+    const fin = x + large;
+    this.profil = [
+      ...profil.filter((p) => p.x < x),
+      { x, y: y + haut, l: large },
+      ...profil.filter((p) => p.x + p.l > fin && p.x >= x).map((p) => (p.x >= fin ? p : { x: fin, y: p.y, l: p.x + p.l - fin })),
+    ];
+    return { x, y, l, h };
   }
 
   /** Dessine un texte simple. « fond » ajoute un rectangle de couleur derrière. */
@@ -68,10 +77,10 @@ export class Etiquettes {
     return this;
   }
 
-  /** Range tout ce qui attend, du plus haut au plus bas pour ne rien gâcher, et le dessine. */
+  /** Range tout ce qui attend, les très larges puis du plus haut au plus bas pour ne rien gâcher, et le dessine. */
   #composer() {
     const { ctx, taille: t } = this;
-    for (const { cle, l, h, peindre, echelle, place: [L, H] } of this.attente.sort((a, b) => b.place[1] - a.place[1])) {
+    for (const { cle, l, h, peindre, echelle, place: [L, H] } of this.attente.sort((a, b) => (b.place[0] > t / 2) - (a.place[0] > t / 2) || b.place[1] - a.place[1])) {
       const { x, y } = this.#place(L, H);
       ctx.save();
       ctx.translate(x, y);

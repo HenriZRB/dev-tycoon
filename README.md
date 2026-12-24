@@ -31,6 +31,10 @@ Juste à côté de l'appartement, chez Horizon Capital, trois investisseurs reç
 ils apportent de l'argent contre une part des gains. Un objectif tenu dans les temps rend une partie de cette part, et le reste
 se rachète depuis « Mon IA » sur le laptop.
 
+À côté de la boulangerie, composants.shop expose toutes les pièces du jeu : on repart avec en main, sans livraison.
+Chaque jour, une pièce d'occasion à −30 % l'attend sur le socle de l'entrée, et le comptoir reprend les pièces et les PC
+plus cher que le bac de recyclage.
+
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi

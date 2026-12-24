@@ -22,6 +22,8 @@ export function nouvelEtat() {
     main: null,
     // Effet du dernier repas : { nom, gain, reste } en secondes, ou null.
     regal: null,
+    // Occasion du jour à la boutique de composants : { jour, type, niveau, vendue }, ou null avant la première.
+    occasion: null,
     // Déco posée dans l'appartement
     deco: [],
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
@@ -169,6 +171,11 @@ export function restaurerEtat(brut) {
 
     if (estObjet(brut.regal) && estRepas(brut.regal.nom) && nombre(brut.regal.gain, 0, 1) && nombre(brut.regal.reste, 0, CONFIG.regalMax)) {
       e.regal = { nom: brut.regal.nom, gain: brut.regal.gain, reste: brut.regal.reste };
+    }
+
+    const { occasion } = brut;
+    if (estObjet(occasion) && entier(occasion.jour, 0) && Object.hasOwn(CONFIG.pieces, occasion.type) && niveau(occasion.type, occasion.niveau)) {
+      e.occasion = { jour: occasion.jour, type: occasion.type, niveau: occasion.niveau, vendue: occasion.vendue === true };
     }
 
     e.deco = liste(brut.deco).map((d) => {

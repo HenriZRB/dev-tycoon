@@ -5,9 +5,9 @@ import { CubeCamera, HalfFloatType, WebGLCubeRenderTarget } from '../lib/three.j
  * la lumière a changé. Une face par image, pour que l'effort ne se voie pas.
  */
 export class Reflets {
-  constructor(moteur, scene) {
-    this.moteur = moteur;
-    this.scene = scene;
+  /** ecart : heures du jeu entre deux photos. surPhoto : à qui donner la photo, au lieu d'en faire celle de toute la scène. */
+  constructor(moteur, scene, { ecart = 1.2, surPhoto = null } = {}) {
+    Object.assign(this, { moteur, scene, ecart, surPhoto });
     this.cible = new WebGLCubeRenderTarget(128, { type: HalfFloatType });
     this.photographe = new CubeCamera(0.1, 220, this.cible);
     scene.add(this.photographe);
@@ -22,7 +22,7 @@ export class Reflets {
     const { photographe, moteur, scene, cible } = this;
     const { rendu } = moteur;
     if (this.face < 0) {
-      if (!force && Math.abs(heure - this.heure) < 1.2 && lieu === this.lieu) return;
+      if (!force && Math.abs(heure - this.heure) < this.ecart && lieu === this.lieu) return;
       this.heure = heure;
       this.lieu = lieu;
       photographe.position.copy(point);
@@ -48,7 +48,8 @@ export class Reflets {
       if (this.face === 6) {
         this.face = -1;
         const nouvelle = moteur.pmrem.fromCubemap(cible.texture);
-        scene.environment = nouvelle.texture;
+        if (this.surPhoto) this.surPhoto(nouvelle.texture);
+        else scene.environment = nouvelle.texture;
         this.photo?.dispose();
         this.photo = nouvelle;
       }
