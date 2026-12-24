@@ -9,7 +9,8 @@ const au = ({ x, y, z }, dy) => ({ x, y: y + dy, z });
 const ordi = (lieu) => au(OBJETS[lieu].ordi, lieu === 'appart' ? 0.35 : 1.55);
 const emplacement = (lieu, rang) => au(EMPLACEMENTS[lieu][rang], lieu === 'appart' ? 0.62 : 1.9);
 const portail = (id) => ({ x: HANGARS[id].cx, y: 2.4, z: HANGARS[id].zf });
-const deTour = (type) => type === 'tour' || type === 'palette';
+/** La porte de l'appartement, vue du palier ou de la rue. */
+const ENTREE = { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 };
 
 export function guide(partie, lieu, { porteOuverte, dedans }) {
   const { etat, main } = partie;
@@ -24,21 +25,26 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
   };
 
   if (main?.boisson || main?.repas) return { phrase: '', cible: null };
-  if (main?.deco) return { phrase: dedans ? 'Choisis sa place, puis pose-le' : 'Rentre le poser chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
-  if (main?.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
-  if (main?.colis) {
-    const tour = main.colis.some((a) => deTour(a.type));
-    const place = chercher((e, id) => e.ouvert && !e.machine && (id !== 'appart') === tour) ?? { id: 'appart', rang: 1 };
-    return { phrase: place.id === 'appart' ? 'Ouvre le colis près de l’établi' : 'Ouvre le colis près d’un emplacement', cible: emplacement(place.id, place.rang) };
+  if (main?.deco) return { phrase: dedans ? 'Choisis sa place, puis pose-le' : 'Rentre le poser chez toi', cible: dedans ? null : ENTREE };
+  if (main?.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : ENTREE };
+  if (main?.cable) {
+    const place = chercher((_, id, rang) => partie.verifier(id, rang).ok);
+    return place ? { phrase: 'Branche-le sur le PC', cible: emplacement(place.id, place.rang) } : { phrase: 'Tout est branché : range le câble', cible: au(OBJETS[lieu].bac, 0.9) };
   }
   if (main) {
-    const place = chercher((_, id, rang) => partie.verifier(id, rang).ok);
-    if (place) return { phrase: main.cable ? 'Branche-le sur le PC' : place.id === 'appart' ? 'Pose la pièce : vise l’établi et appuie sur FIT' : 'Vise l’emplacement et appuie sur FIT', cible: emplacement(place.id, place.rang) };
-    if (main.cable) return { phrase: 'Tout est branché : range le câble', cible: au(OBJETS[lieu].bac, 0.9) };
+    const colis = Boolean(main.colis);
+    const place = destination(partie, lieu, main.colis ?? [main]);
+    if (!place) return colis ? { phrase: 'Pose le colis et ouvre-le', cible: null } : sansPlace(partie, lieu, main);
+    const { id, rang, ok, attendre } = place;
+    if (id !== lieu || (id === 'appart' && !dedans)) {
+      if (!ok) return { phrase: colis ? 'Pose le colis et ouvre-le' : `Pose ça par terre : il faut d’abord ${attendre}`, cible: null };
+      if (id === 'appart') return { phrase: colis ? 'Rentre ouvrir le colis chez toi' : 'Rentre monter ça chez toi', cible: lieu === 'appart' ? emplacement(id, rang) : ENTREE };
+      return { phrase: `Emporte ${colis ? 'le colis' : 'ça'} au ${CONFIG.lieux[id].nom.toLowerCase()}`, cible: portail(id) };
+    }
+    if (colis) return { phrase: id === 'appart' ? 'Ouvre le colis près de l’établi' : 'Pose le colis près de cet emplacement et ouvre-le', cible: emplacement(id, rang) };
+    if (ok) return { phrase: id === 'appart' ? 'Pose la pièce : vise l’établi et appuie sur FIT' : 'Vise l’emplacement et appuie sur FIT', cible: emplacement(id, rang) };
     // Pas encore le moment : on ne conseille surtout pas de la revendre.
-    const plusTard = main.type && partie.essais(main).find((e) => e.attendre);
-    if (plusTard) return { phrase: `Pose ça par terre : il faut d’abord ${plusTard.attendre}`, cible: null };
-    return { phrase: 'Tu as déjà mieux : revends ça au bac vert', cible: au(OBJETS[lieu].bac, 0.9) };
+    return { phrase: `Pose ça par terre : il faut d’abord ${attendre}`, cible: null };
   }
 
   const chantier = chercher((e) => e.machine && !e.machine.marche);
@@ -72,7 +78,7 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     const c = colis[0];
     if (c.nu) return { phrase: 'Repose ton PC sur l’établi', cible: au(c, 0.8) };
     const palier = c.x > PORTE.x && c.y > 2;
-    if (palier && dedans && !porteOuverte) return { phrase: 'On a sonné ! Ouvre la porte', cible: { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 } };
+    if (palier && dedans && !porteOuverte) return { phrase: 'On a sonné ! Ouvre la porte', cible: ENTREE };
     return { phrase: 'Va chercher ton colis', cible: au(c, 0.8) };
   }
   for (const [type, phrase] of [['boitier', 'Prends le boîtier'], ['tour', 'Prends la tour']]) {
@@ -87,6 +93,27 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     return etat.contrats.offres.length ? { phrase: 'Tu as un mail : un contrat t’attend', cible: ordi(lieu) } : { phrase: 'Ton IA gagne de l’argent. Un client va t’écrire…', cible: null };
   }
   return prochainAchat(partie, lieu, lieux, !dedans);
+}
+
+/**
+ * Où servirait ce qu'on tient ? Ici d'abord, même s'il faut attendre une autre pièce ;
+ * ailleurs seulement ensuite. null si ça ne se monte nulle part.
+ */
+function destination(partie, lieu, articles) {
+  const essais = articles.flatMap((a) => (a.type || a.pc ? partie.essais(a) : []));
+  const ici = essais.filter((e) => e.lieu === lieu);
+  const e = ici.find((x) => x.ok) ?? ici.find((x) => x.attendre) ?? essais.find((x) => x.ok) ?? essais.find((x) => x.attendre);
+  return e ? { id: e.lieu, rang: e.rang, ok: e.ok, attendre: e.attendre } : null;
+}
+
+/** Ça ne se monte nulle part : tout est plein, ou on a déjà mieux. */
+function sansPlace(partie, lieu, { pc }) {
+  if (pc) return { phrase: 'Tous tes emplacements sont pris : pose ce PC par terre', cible: null };
+  const cible = au(OBJETS[lieu].bac, 0.9);
+  if (lieu === 'appart') return { phrase: 'Tu as déjà mieux : revends ça au bac vert', cible };
+  const ferme = partie.etat.lieux[lieu].emplacements.findIndex((e) => !e.ouvert);
+  if (ferme >= 0) return { phrase: 'Tout est plein ici : pose ça et débloque un emplacement', cible: emplacement(lieu, ferme) };
+  return { phrase: 'Tout est plein ici : revends ça au bac vert', cible };
 }
 
 /** Le prochain achat intéressant : le moins cher parmi ceux qui font avancer. */
@@ -124,7 +151,7 @@ function prochainAchat(partie, lieu, lieux, dehors) {
   // En attendant l'argent du prochain achat : des investisseurs écoutent déjà.
   if (etat.argent < but.prix && !etat.capital.vu && etat.capital.sommet >= CONFIG.investisseurs.liste.claire.seuil) {
     const { porte, facade } = COMMERCES.horizon;
-    return { phrase: 'Des investisseurs t’attendent chez Horizon Capital, l’immeuble d’à côté', cible: lieu === 'appart' ? (dehors ? { x: porte.x, y: 1.7, z: facade } : { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 }) : null };
+    return { phrase: 'Des investisseurs t’attendent chez Horizon Capital, l’immeuble d’à côté', cible: lieu === 'appart' ? (dehors ? { x: porte.x, y: 1.7, z: facade } : ENTREE) : null };
   }
   return etat.argent >= but.prix ? { phrase: but.pret, cible: but.cible } : { phrase: `${but.avant}, ${euros(but.prix)}`, cible: null };
 }

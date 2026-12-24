@@ -150,11 +150,11 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     if (rayon === 'pc') {
       contenu.append(onglets(CATEGORIES, categorie, (id) => { categorie = id; }));
       const possibles = ['appart', ...hangars()];
-      if (possibles.length > 1) contenu.append(livrer(possibles));
-      else destination.pc = 'appart';
-      const vers = destination.pc;
+      // Seules les cartes graphiques servent aussi dans un hangar : le reste arrive chez soi, sauf avis contraire.
+      const vers = versOu(possibles, categorie === 'carteGraphique' ? lieu() : 'appart');
+      if (possibles.length > 1) contenu.append(livrer(possibles, vers));
       if (categorie === 'packs') contenu.append(...annonce());
-      if (vers !== 'appart' && categorie === 'packs') contenu.append(creer('p', { classe: 'conseil', texte: 'Un PC se monte dans l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
+      if (vers !== 'appart' && categorie !== 'carteGraphique') contenu.append(creer('p', { classe: 'conseil', texte: 'Ça se monte dans un PC, à l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
       contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
     } else if (rayon === 'deco') {
       if (partie.etat.stats.machines) decoration(contenu);
@@ -183,11 +183,14 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     )];
   }
 
-  /** Choix de l'adresse de livraison. Sans rien toucher, le colis arrive là où l'on se trouve. */
-  function livrer(possibles) {
+  /** Où livrer : l'adresse choisie, sinon celle qui convient. */
+  function versOu(possibles, defaut) {
+    return [destination[rayon], defaut].find((id) => possibles.includes(id)) ?? possibles.at(-1);
+  }
+
+  /** Choix de l'adresse de livraison. */
+  function livrer(possibles, vers) {
     const ici = lieu();
-    if (!possibles.includes(destination[rayon])) destination[rayon] = possibles.includes(ici) ? ici : possibles.at(-1);
-    const vers = destination[rayon];
     const choix = creer('div', { classe: 'livrer' });
     if (possibles.length > 1) {
       choix.append(creer('span', { texte: 'Livrer à' }));
@@ -219,8 +222,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   /** Tours, palettes et cartes, livrées dans un hangar. */
   function dataCenter(contenu) {
     contenu.append(onglets(CATEGORIES_TOUR, categorieTour, (id) => { categorieTour = id; }));
-    const choix = livrer(hangars());
-    const vers = destination.tour;
+    const vers = versOu(hangars(), lieu());
+    const choix = livrer(hangars(), vers);
     const parLot = categorieTour === 'palette' || categorieTour === 'carteGraphique';
     if (parLot) {
       choix.append(creer('span', { classe: 'espace', texte: 'Quantité' }));

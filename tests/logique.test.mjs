@@ -6,7 +6,9 @@ import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
 import { allure, nouveauPC, pieceManquante, puissance, temperature, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
 import { Pitch } from '../js/jeu/pitch.js';
+import { guide } from '../js/jeu/guide.js';
 import { caser } from '../js/jeu/placement.js';
+import { EMPLACEMENTS } from '../js/monde/plan.js';
 import { charger, enregistrer } from '../js/sauvegarde.js';
 
 /** Hasard reproductible. */
@@ -332,6 +334,19 @@ test('on prend toujours la bonne pièce, même en visant la mauvaise', () => {
   const palette = partie.poserPiece({ type: 'palette', niveau: 0, qte: 1 }, { x: 60, y: 0, z: 0 });
   assert.equal(partie.bonnePiece(palette.id), palette);
   assert.equal(partie.bonnePiece(loin.id), loin);
+});
+
+test('les essais d’une carte désignent l’emplacement, pas sa place sur la palette', () => {
+  const partie = nouvelle(1e9);
+  partie.acheterLieu('petitHangar');
+  tenir(partie, { type: 'tour', niveau: 2 });
+  partie.monter('petitHangar', 0);
+  tenir(partie, { type: 'palette', niveau: 2 });
+  partie.monter('petitHangar', 0);
+  tenir(partie, { type: 'carteGraphique', niveau: 5, qte: 7 });
+  partie.monter('petitHangar', 0);
+  const bons = partie.essais({ type: 'carteGraphique', niveau: 5, qte: 1 }).filter((e) => e.ok);
+  assert.deepEqual(bons.map(({ lieu, rang }) => [lieu, rang]), [['petitHangar', 0]]);
 });
 
 test('un joueur sans argent ni machine reçoit de quoi repartir', () => {
@@ -703,4 +718,63 @@ test('l’occasion du jour se retrouve dans la sauvegarde, une ancienne partie s
     q.avancer(0.25);
     assert.ok(q.prixOccasion() <= Math.max(260, argent * 1.4 + 1));
   }
+});
+
+test('dans un hangar, la consigne n’envoie jamais poser à la maison ce qui n’y va pas', () => {
+  const p = nouvelle(1e9);
+  monterPack(p, CONFIG.packs[0].id, 0);
+  p.allumer('appart', 0);
+  p.acheterLieu('petitHangar');
+  const consigne = (lieu, dedans = false) => guide(p, lieu, { porteOuverte: false, dedans });
+  const chezSoi = /établi|chez toi|laptop/;
+  const cartes = { type: 'carteGraphique', niveau: 6, qte: 8 };
+
+  // Un colis de cartes, sans rien pour les recevoir : on l'ouvre sur place.
+  p.etat.main = { colis: [cartes] };
+  assert.doesNotMatch(consigne('petitHangar').phrase, chezSoi);
+  p.etat.main = { ...cartes };
+  assert.equal(consigne('petitHangar').phrase, 'Pose ça par terre : il faut d’abord une tour');
+  // Même une carte de joueur, qui irait dans le PC de l'appartement : ici, on attend la tour.
+  p.etat.main = { type: 'carteGraphique', niveau: 1, qte: 1 };
+  assert.equal(consigne('petitHangar').phrase, 'Pose ça par terre : il faut d’abord une tour');
+  assert.match(consigne('appart', true).phrase, /établi/);
+
+  // Tour en place : les palettes d'abord, puis les cartes.
+  tenir(p, { type: 'tour', niveau: 0 });
+  assert.match(consigne('petitHangar').phrase, /FIT/);
+  assert.ok(p.monter('petitHangar', 0));
+  p.etat.main = { colis: [cartes] };
+  assert.equal(consigne('petitHangar').phrase, 'Pose le colis près de cet emplacement et ouvre-le');
+  p.etat.main = { ...cartes };
+  assert.equal(consigne('petitHangar').phrase, 'Pose ça par terre : il faut d’abord une palette');
+  tenir(p, { type: 'palette', niveau: 0 });
+  assert.ok(p.monter('petitHangar', 0));
+  p.etat.main = { ...cartes };
+  assert.match(consigne('petitHangar').phrase, /FIT/);
+  assert.ok(p.monter('petitHangar', 0));
+  // La palette est pleine, la tour en attend d'autres.
+  p.etat.main = { ...cartes };
+  assert.equal(consigne('petitHangar').phrase, 'Pose ça par terre : il faut d’abord une autre palette');
+
+  // Une palette à moitié pleine dans la deuxième tour : c'est elle qu'on montre.
+  assert.ok(p.debloquer('petitHangar', 1));
+  tenir(p, { type: 'tour', niveau: 2 });
+  assert.ok(p.monter('petitHangar', 1));
+  tenir(p, { type: 'palette', niveau: 2 });
+  assert.ok(p.monter('petitHangar', 1));
+  tenir(p, { type: 'carteGraphique', niveau: 5, qte: 6 });
+  assert.ok(p.monter('petitHangar', 1));
+  p.etat.main = { ...cartes, qte: 1 };
+  const { cible } = consigne('petitHangar');
+  assert.ok(Math.hypot(cible.x - EMPLACEMENTS.petitHangar[1].x, cible.z - EMPLACEMENTS.petitHangar[1].z) < 0.01);
+
+  // Un boîtier livré au hangar par erreur se monte bien à la maison.
+  p.debloquer('appart', 1);
+  p.etat.main = { type: 'boitier', niveau: 0, qte: 1 };
+  assert.equal(consigne('petitHangar').phrase, 'Rentre monter ça chez toi');
+  assert.match(consigne('appart', true).phrase, /établi/);
+  // Et une tour, de la rue, part au hangar.
+  tenir(p, { type: 'tour', niveau: 0 });
+  p.debloquer('petitHangar', 2);
+  assert.equal(consigne('appart').phrase, 'Emporte ça au petit hangar');
 });

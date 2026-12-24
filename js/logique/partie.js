@@ -483,10 +483,10 @@ export class Partie {
     return essayer(e.machine, main, palette);
   }
 
-  /** Réponses de « verifier » pour cette pièce, sur tous les emplacements du joueur. */
+  /** Réponses de « verifier » pour cette pièce, sur tous les emplacements du joueur. rang : celui de l'emplacement, pas de la carte. */
   essais(piece) {
     return Object.entries(this.etat.lieux).filter(([, l]) => l.achete)
-      .flatMap(([lieu, l]) => l.emplacements.map((_, rang) => ({ lieu, rang, ...this.verifier(lieu, rang, null, piece) })));
+      .flatMap(([lieu, l]) => l.emplacements.map((_, rang) => ({ ...this.verifier(lieu, rang, null, piece), lieu, rang })));
   }
 
   /**

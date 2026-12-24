@@ -158,7 +158,7 @@ function essayerTour(m, { type, niveau }, palette) {
       if (actuelle.niveau >= niveau) return refus('Cette palette est déjà aussi bien.');
       return { ok: true, place, remplace: actuelle.niveau };
     }
-    if (watts(m) + infos('palette', niveau).watts > infos('tour', m.niveau).watts) return refus('Cette tour ne fournit pas assez de courant.');
+    if (watts(m) + infos('palette', niveau).watts > infos('tour', m.niveau).watts) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
     return { ok: true, place, remplace: null };
   }
   if (type !== 'carteGraphique') return refus('Une tour reçoit des palettes et des cartes graphiques.');
@@ -170,16 +170,16 @@ function essayerTour(m, { type, niveau }, palette) {
     const p = m.palettes[i];
     if (!p) continue;
     if (p.gpu.length < infos('palette', p.niveau).gpu) {
-      if (watts(m) + besoin > capacite) return refus('Cette tour ne fournit pas assez de courant.');
+      if (watts(m) + besoin > capacite) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
       return { ok: true, place: i, rang: p.gpu.length, remplace: null };
     }
     const faible = plusFaible(p.gpu);
     if (rang(type, faible) < rang(type, niveau)) {
-      if (watts(m) + besoin - infos('carteGraphique', faible).watts > capacite) return refus('Cette tour ne fournit pas assez de courant.');
+      if (watts(m) + besoin - infos('carteGraphique', faible).watts > capacite) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
       return { ok: true, place: i, rang: p.gpu.indexOf(faible), remplace: faible };
     }
   }
-  return refus('Plus de place pour cette carte.');
+  return refus('Plus de place pour cette carte.', m.palettes.includes(null) ? 'une autre palette' : null);
 }
 
 /** Toutes les places qu'un lot remplirait dans une tour, dans l'ordre : [{ place, rang, palette }]. */
