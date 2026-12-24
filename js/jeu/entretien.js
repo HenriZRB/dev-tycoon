@@ -25,8 +25,9 @@ export class Entretien {
     this.de = { p: new Vector3(), q: new Quaternion(), champ: 0 };
     this.vers = new Quaternion();
     addEventListener('keydown', (e) => {
-      const n = Number(e.key);
-      if (this.actif && n >= 1 && !e.repeat) this.#boutons()[n - 1]?.click();
+      // La touche elle-même, pas son caractère : sur un clavier français, le 1 du haut écrit « & ».
+      const [, n] = /^(?:Digit|Numpad)([1-9])$/.exec(e.code) ?? [];
+      if (this.actif && n && !e.repeat) this.#boutons()[n - 1]?.click();
     });
   }
 

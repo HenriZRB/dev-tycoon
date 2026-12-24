@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><script type="module">
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../../style.css"><script type="module">
 import * as THREE from '../../js/lib/three.js';
 import { creerMatieres } from '../../js/monde/matieres.js';
 import { Constructeur, CUITES } from '../../js/monde/constructeur.js';
@@ -8,6 +8,8 @@ import { preparerObjets } from '../../js/monde/objets.js';
 import { preparerVille } from '../../js/monde/ville/matieres.js';
 import { APPART, COMMERCES, HANGARS, PORTE } from '../../js/monde/plan.js';
 import { GROUPES as LIEUX } from '../../js/monde/lumiere.js';
+// Des enseignes ont la largeur de leur texte : il faut la police du jeu.
+await Promise.all([400, 500, 600].map((g) => document.fonts.load(`${g} 20px Barlow`)));
 const { matieres, gestionnaire } = creerMatieres('../../assets/textures/'); preparerObjets(matieres); preparerVille(matieres);
 const c = new Constructeur(matieres); construireAppartement(c); construireVille(c); const zones = c.terminer();
 const GROUPES = { lointain: 0, ...LIEUX };
@@ -55,7 +57,7 @@ gestionnaire.onLoad = () => {
   window.portails = portails;
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
     const nom = m.name.split('/')[1];
-    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille'].includes(nom)) continue;
+    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace'].includes(nom)) continue;
     let g = m.geometry; let drapeaux = 0;
     if (nom === 'ligne') {
       // Seule la face avant éclaire : sinon les panneaux collés aux lignes brûlent.
@@ -65,8 +67,8 @@ gestionnaire.onLoad = () => {
     }
     if (CUITES.has(nom) && zone !== 'lointain') drapeaux |= 1;
     if (['lumineux', 'enseigne', 'ligne', 'fenetres', 'interieurs', 'braise'].includes(nom) && zone !== 'lointain') drapeaux |= 2;
-    if (['feuille', 'feuillage', 'voilage'].includes(nom)) drapeaux |= 8;
-    if (['feuillage', 'grille'].includes(nom)) drapeaux |= 16;
+    if (['feuille', 'feuillage', 'voilage', 'ferronnerie'].includes(nom)) drapeaux |= 8;
+    if (['feuillage', 'grille', 'ferronnerie'].includes(nom)) drapeaux |= 16;
     const albedo = ['fenetres', 'interieurs'].includes(nom) ? [0.05, 0.06, 0.07] : ['metal', 'metalSombre'].includes(nom) ? [0.6, 0.6, 0.6] : moyenne(m.material);
     lots.push({ nom: m.name, origine: HANGARS[zone] ? [HANGARS[zone].cx, HANGARS[zone].zf] : [0, 0], groupe: GROUPES[zone], drapeaux, albedo, emission: { lumineux: 1, braise: 1.2, enseigne: 30, ligne: 7, fenetres: 2.5, interieurs: 1.6 }[nom] ?? 0, nv: g.attributes.position.count, nt: g.index.count / 3, g });
   }

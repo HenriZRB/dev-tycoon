@@ -13,9 +13,13 @@ function stockageParDefaut() {
   }
 }
 
+/** Ce que cet onglet a lu ou écrit en dernier. */
+let connue = null;
+
 export function charger(stockage = stockageParDefaut()) {
   try {
     const texte = stockage?.getItem(CONFIG.sauvegarde.cle);
+    connue = texte ?? null;
     return texte ? restaurerEtat(JSON.parse(texte)) : null;
   } catch {
     return null;
@@ -25,8 +29,20 @@ export function charger(stockage = stockageParDefaut()) {
 export function enregistrer(etat, stockage = stockageParDefaut()) {
   try {
     if (!stockage) return false;
-    stockage.setItem(CONFIG.sauvegarde.cle, JSON.stringify(etat));
+    const texte = JSON.stringify(etat);
+    stockage.setItem(CONFIG.sauvegarde.cle, texte);
+    connue = texte;
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Un autre onglet a-t-il continué la partie depuis notre dernière sauvegarde ? */
+export function depassee(stockage = stockageParDefaut()) {
+  try {
+    const texte = stockage?.getItem(CONFIG.sauvegarde.cle);
+    return Boolean(texte) && texte !== connue;
   } catch {
     return false;
   }

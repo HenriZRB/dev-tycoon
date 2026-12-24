@@ -47,6 +47,13 @@ export const nouvelleTour = (niveau) => ({
   genre: 'tour', niveau, palettes: Array(CONFIG.palettesParTour).fill(null), courant: false, reseau: false, marche: false,
 });
 
+/** Une tour remplie comme dans ce pack, pas encore branchée. */
+export function tourPleine({ tour, palette, carte }) {
+  const m = nouvelleTour(tour);
+  m.palettes = m.palettes.map(() => ({ niveau: palette, gpu: Array(infos('palette', palette).gpu).fill(carte) }));
+  return m;
+}
+
 export const placesGpu = (m) => infos('boitier', m.pieces.boitier).gpu;
 
 /** Toutes les pièces d'une machine, sous forme [type, niveau]. */
@@ -72,9 +79,11 @@ export function manquantes(m) {
 
 export const pieceManquante = (m) => manquantes(m)[0] ?? null;
 
+/** Consommation d'une pièce, en watts. Une alimentation et une tour en fournissent : elles n'en prennent pas. */
+export const consomme = (type, niveau) => (type === 'alimentation' || type === 'tour' ? 0 : infos(type, niveau).watts ?? 0);
+
 /** Consommation en watts quand la machine tourne. */
-export const watts = (m) => piecesDe(m).reduce(
-  (somme, [type, niveau]) => somme + (['alimentation', 'tour'].includes(type) ? 0 : infos(type, niveau).watts ?? 0), 0);
+export const watts = (m) => piecesDe(m).reduce((somme, [type, niveau]) => somme + consomme(type, niveau), 0);
 
 export function temperature(m) {
   const { base, pente } = CONFIG.chaleur;
@@ -101,8 +110,15 @@ export function puissance(m) {
     ? total + p.gpu.reduce((s, n) => s + infos('carteGraphique', n).tf, 0) * infos('palette', p.niveau).bonus : total), 0);
 }
 
+/** Cette pièce se monte-t-elle dans ce genre de machine, « pc » ou « tour » ? Une carte de joueur va dans les deux. */
+export const vaDans = (genre, { type, niveau }) => (genre === 'pc'
+  ? type !== 'tour' && type !== 'palette' && !infos(type, niveau).pro
+  : ['tour', 'palette', 'carteGraphique'].includes(type));
+
 /** « attendre » : ce qu'il faut avoir avant. La pièce servira donc plus tard. */
 const refus = (raison, attendre = null) => ({ ok: false, raison, attendre });
+/** « besoin » : les watts que l'alimentation devrait fournir. */
+const alimFaible = (besoin) => ({ ...refus(`Alimentation trop faible : il faut ${besoin} W.`, 'une alimentation plus puissante'), besoin });
 
 const NOM_AVEC_ARTICLE = {
   boitier: 'un boîtier', carteMere: 'la carte mère', processeur: 'le processeur', ventirad: 'le refroidisseur', memoire: 'la mémoire',
@@ -110,13 +126,12 @@ const NOM_AVEC_ARTICLE = {
 };
 export const avecArticle = (type) => NOM_AVEC_ARTICLE[type];
 
+/** Les watts qu'il faudrait avec cette pièce en plus, ou à la place de l'ancienne. null si l'alimentation suffit. */
 function alimentationSuffit(m, type, niveau, place) {
-  const essai = structuredClone(m);
-  if (type === 'carteGraphique') essai.gpu[place] = niveau;
-  else essai.pieces[type] = niveau;
-  const alim = essai.pieces.alimentation;
+  const alim = type === 'alimentation' ? niveau : m.pieces.alimentation;
   if (alim === null) return null;
-  const besoin = watts(essai);
+  const ancien = type === 'carteGraphique' ? m.gpu[place] ?? null : m.pieces[type];
+  const besoin = watts(m) + consomme(type, niveau) - (ancien === null ? 0 : consomme(type, ancien));
   return besoin <= infos('alimentation', alim).watts ? null : besoin;
 }
 
@@ -139,50 +154,48 @@ export function essayer(m, piece, palette = null) {
     const place = libre ? m.gpu.length : m.gpu.indexOf(plusFaible(m.gpu));
     if (!libre && rang(type, m.gpu[place]) >= rang(type, niveau)) return refus('Tu as déjà aussi bien dans ce PC.');
     const besoin = alimentationSuffit(m, type, niveau, place);
-    if (besoin) return refus(`Alimentation trop faible : il faut ${besoin} W.`, 'une alimentation plus puissante');
+    if (besoin) return alimFaible(besoin);
     return { ok: true, place, remplace: libre ? null : m.gpu[place] };
   }
   const actuel = m.pieces[type];
   if (actuel !== null && actuel >= niveau) return refus('Tu as déjà aussi bien dans ce PC.');
   const besoin = alimentationSuffit(m, type, niveau);
-  if (besoin) return refus(`Alimentation trop faible : il faut ${besoin} W.`, 'une alimentation plus puissante');
+  if (besoin) return alimFaible(besoin);
   return { ok: true, place: 0, remplace: actuel };
 }
 
+/**
+ * Dans une tour, une place libre d'abord, sinon à la place de ce qu'elle a de moins bon.
+ * Appelée à chaque image tant qu'on vise une tour : pas de liste intermédiaire.
+ */
 function essayerTour(m, { type, niveau }, palette) {
-  if (type === 'palette') {
-    const place = palette ?? m.palettes.indexOf(null);
-    if (place < 0) return refus('Cette tour a déjà ses quatre palettes.');
-    const actuelle = m.palettes[place];
-    if (actuelle) {
-      if (actuelle.niveau >= niveau) return refus('Cette palette est déjà aussi bien.');
-      return { ok: true, place, remplace: actuelle.niveau };
+  if (type !== 'palette' && type !== 'carteGraphique') return refus('Une tour reçoit des palettes et des cartes graphiques.');
+  if (type === 'carteGraphique' && !m.palettes.some(Boolean)) return refus('Il faut d’abord une palette.', 'une palette');
+  const valeur = (n) => (n === null ? -1 : rang(type, n));
+  const consomme = (n) => (n === null ? 0 : infos(type, n).watts);
+  const trop = watts(m) + consomme(niveau) - infos('tour', m.niveau).watts;
+  let choix = null;
+  let faible = false;
+  const regarder = (place, remplace, rangCarte) => {
+    if (valeur(remplace) >= valeur(choix ? choix.remplace : niveau)) return;
+    if (consomme(remplace) < trop) faible = true;
+    else choix = { place, rang: rangCarte, remplace };
+  };
+  m.palettes.forEach((p, place) => {
+    if (palette !== null && palette !== place) return;
+    if (type === 'palette') regarder(place, p ? p.niveau : null);
+    else if (p) {
+      p.gpu.forEach((n, i) => regarder(place, n, i));
+      if (p.gpu.length < infos('palette', p.niveau).gpu) regarder(place, null, p.gpu.length);
     }
-    if (watts(m) + infos('palette', niveau).watts > infos('tour', m.niveau).watts) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
-    return { ok: true, place, remplace: null };
-  }
-  if (type !== 'carteGraphique') return refus('Une tour reçoit des palettes et des cartes graphiques.');
-  const ordre = palette === null ? m.palettes.map((_, i) => i) : [palette];
-  const capacite = infos('tour', m.niveau).watts;
-  const besoin = infos('carteGraphique', niveau).watts;
-  if (!m.palettes.some(Boolean)) return refus('Il faut d’abord une palette.', 'une palette');
-  for (const i of ordre) {
-    const p = m.palettes[i];
-    if (!p) continue;
-    if (p.gpu.length < infos('palette', p.niveau).gpu) {
-      if (watts(m) + besoin > capacite) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
-      return { ok: true, place: i, rang: p.gpu.length, remplace: null };
-    }
-    const faible = plusFaible(p.gpu);
-    if (rang(type, faible) < rang(type, niveau)) {
-      if (watts(m) + besoin - infos('carteGraphique', faible).watts > capacite) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
-      return { ok: true, place: i, rang: p.gpu.indexOf(faible), remplace: faible };
-    }
-  }
+  });
+  if (choix) return { ok: true, ...choix };
+  if (faible) return refus('Cette tour ne fournit pas assez de courant.', 'une tour plus puissante');
+  if (type === 'palette') return refus('Cette tour a déjà des palettes aussi bonnes.');
   return refus('Plus de place pour cette carte.', m.palettes.includes(null) ? 'une autre palette' : null);
 }
 
-/** Toutes les places qu'un lot remplirait dans une tour, dans l'ordre : [{ place, rang, palette }]. */
+/** Toutes les places qu'un lot remplirait dans une tour, dans l'ordre : [{ place, rang, palette, remplace }]. */
 export function prevoir(tour, { type, niveau, qte = 1 }) {
   const essai = structuredClone(tour);
   const places = [];
@@ -191,10 +204,10 @@ export function prevoir(tour, { type, niveau, qte = 1 }) {
     if (!r.ok) break;
     if (type === 'palette') {
       essai.palettes[r.place] = { niveau, gpu: essai.palettes[r.place]?.gpu ?? [] };
-      places.push({ place: r.place, rang: 0, palette: niveau });
+      places.push({ place: r.place, rang: 0, palette: niveau, remplace: r.remplace });
     } else {
       essai.palettes[r.place].gpu[r.rang] = niveau;
-      places.push({ place: r.place, rang: r.rang, palette: essai.palettes[r.place].niveau });
+      places.push({ place: r.place, rang: r.rang, palette: essai.palettes[r.place].niveau, remplace: r.remplace });
     }
   }
   return places;

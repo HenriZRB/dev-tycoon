@@ -22,7 +22,7 @@ export class Etiquettes {
     this.texture.anisotropy = 8;
   }
 
-  /** Pose un rectangle le plus haut possible contre le bord déjà occupé, et met ce bord à jour. */
+  /** Pose un rectangle le plus haut possible contre le bord déjà occupé, et met ce bord à jour. null s'il n'y a plus la place. */
   #place(l, h) {
     const [large, haut] = [l + 6, h + 6];
     const { profil, taille } = this;
@@ -37,7 +37,7 @@ export class Etiquettes {
       }
       if (y + h + 4 <= taille && (!meilleur || y < meilleur.y)) meilleur = { x, y };
     }
-    if (!meilleur) throw new Error('Planche d’étiquettes pleine');
+    if (!meilleur) return null;
     const { x, y } = meilleur;
     const fin = x + large;
     this.profil = [
@@ -77,17 +77,37 @@ export class Etiquettes {
     return this;
   }
 
+  /** La place de chaque dessin en attente, tous réduits d'autant. null si ça ne tient pas. */
+  #ranger(reduction) {
+    const avant = this.profil;
+    const places = [];
+    for (const { place } of this.attente) {
+      const p = this.#place(Math.round(place[0] * reduction), Math.round(place[1] * reduction));
+      if (!p) {
+        this.profil = avant;
+        return null;
+      }
+      places.push(p);
+    }
+    return places;
+  }
+
   /** Range tout ce qui attend, les très larges puis du plus haut au plus bas pour ne rien gâcher, et le dessine. */
   #composer() {
     const { ctx, taille: t } = this;
-    for (const { cle, l, h, peindre, echelle, place: [L, H] } of this.attente.sort((a, b) => (b.place[0] > t / 2) - (a.place[0] > t / 2) || b.place[1] - a.place[1])) {
-      const { x, y } = this.#place(L, H);
+    this.attente.sort((a, b) => (b.place[0] > t / 2) - (a.place[0] > t / 2) || b.place[1] - a.place[1]);
+    // Sans la police du jeu, les textes sont plus larges : on dessine tout un peu plus petit plutôt que de s'arrêter.
+    let reduction = 1;
+    let places = this.#ranger(reduction);
+    while (!places) places = this.#ranger(reduction *= 0.92);
+    for (const [i, { cle, l, h, peindre, echelle }] of this.attente.entries()) {
+      const { x, y, l: L, h: H } = places[i];
       ctx.save();
       ctx.translate(x, y);
       ctx.beginPath();
       ctx.rect(0, 0, L, H);
       ctx.clip();
-      ctx.scale(echelle, echelle);
+      ctx.scale(echelle * reduction, echelle * reduction);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
       peindre(ctx, l, h, POLICE);
@@ -96,6 +116,11 @@ export class Etiquettes {
     }
     this.attente = [];
     this.texture.needsUpdate = true;
+  }
+
+  /** Cette étiquette est-elle sur cette planche ? */
+  connait(cle) {
+    return this.rects.has(cle) || this.attente.some((d) => d.cle === cle);
   }
 
   /** Place d'une étiquette dans l'image. */

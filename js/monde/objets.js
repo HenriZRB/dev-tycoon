@@ -1,5 +1,6 @@
 import { AdditiveBlending, CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping } from '../lib/three.js';
 import { Etiquettes } from './etiquettes.js';
+import { paquet } from './paquet.js';
 import { alimentation } from './pieces/alimentation.js';
 import { atelier, finir, libre, preparerAtelier } from './pieces/atelier.js';
 import { BOITIER, boitier, cablesInternes, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './pieces/boitiers.js';
@@ -219,8 +220,13 @@ export const etiquettes = () => planche;
 
 /* Colis en carton */
 
-export function colis(l, h, p) {
+/** cadeau : dans son papier rouge, avec un ruban doré. */
+export function colis(l, h, p, cadeau = false) {
   const c = atelier();
+  if (cadeau) {
+    paquet(c, l, h, p, '#b5362f', '#e3bd62');
+    return finir(c);
+  }
   c.boite('carton', 0, 0, 0, l, h, p, libre({ arrondi: 0.006 }));
   c.boite('mat', 0, h - 0.0006, 0, 0.052, 0.0016, p + 0.001, libre({ teinte: '#c9a26d' }));
   for (const s of [-1, 1]) c.boite('mat', 0, h - 0.07, s * (p / 2 + 0.0004), 0.052, 0.07, 0.0012, libre({ teinte: '#c9a26d' }));

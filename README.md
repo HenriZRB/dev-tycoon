@@ -35,6 +35,11 @@ se rachète depuis « Mon IA » sur le laptop.
 Chaque jour, une pièce d'occasion à −30 % l'attend sur le socle de l'entrée, et le comptoir reprend les pièces et les PC
 plus cher que le bac de recyclage.
 
+Au bout de la rue, à l'ouest, une grande place : la mairie et son horloge à l'heure du jeu, un jardin avec sa fontaine, des pigeons.
+À l'est, le métro passe sur son viaduc.
+
+En décembre, la ville se décore : guirlandes, grand sapin sur la place, et un paquet cadeau devant ta porte.
+
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi

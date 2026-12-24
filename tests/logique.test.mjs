@@ -8,8 +8,9 @@ import { Partie } from '../js/logique/partie.js';
 import { Pitch } from '../js/jeu/pitch.js';
 import { guide } from '../js/jeu/guide.js';
 import { caser } from '../js/jeu/placement.js';
-import { EMPLACEMENTS } from '../js/monde/plan.js';
-import { charger, enregistrer } from '../js/sauvegarde.js';
+import { EMPLACEMENTS, LIVRAISONS } from '../js/monde/plan.js';
+import { anneeNoel, cestNoel } from '../js/saison.js';
+import { charger, depassee, enregistrer } from '../js/sauvegarde.js';
 
 /** Hasard reproductible. */
 const alea = (graine) => () => {
@@ -126,6 +127,36 @@ test('la maison disjoncte au-delà de sa puissance, puis tient après améliorat
   assert.ok(partie.ameliorerElectricite('appart'));
   assert.ok(partie.allumer('appart', 1));
   assert.ok(partie.charge('appart') <= partie.capacite('appart'));
+});
+
+test('ce qui s’arrête ou se revend tout seul se dit', () => {
+  const partie = nouvelle(1e9);
+  const signaux = [];
+  for (const nom of ['disjoncte', 'recyclage']) partie.sur(nom, (detail) => signaux.push([nom, detail]));
+  partie.acheterLieu('petitHangar');
+  partie.installerTour('petitHangar', CONFIG.packsTour[0]);
+  const { machine } = partie.emplacement('petitHangar', 0);
+  machine.niveau = 2;
+  machine.palettes[3].gpu = [];
+  partie.eteindre('petitHangar', 0);
+  assert.ok(partie.allumer('petitHangar', 0));
+  // Quatre cartes très gourmandes de plus : l'installation de base ne suit plus.
+  tenir(partie, { type: 'carteGraphique', niveau: 13, qte: 4 });
+  assert.ok(partie.monter('petitHangar', 0));
+  assert.equal(machine.marche, false);
+  assert.equal(signaux.at(-1)[0], 'disjoncte');
+  assert.match(partie.refus.at(-1), /^Ça disjoncte ! Il faut 11.040 W, tu en as 10.000/);
+
+  // Un lot de cartes dans un PC : l'ancienne est reprise, et le montant s'affiche.
+  monterPack(partie, 'monstre', 0);
+  partie.emplacement('appart', 0).machine.gpu = [0, 4];
+  const avant = partie.etat.argent;
+  tenir(partie, { type: 'carteGraphique', niveau: 1, qte: 3 });
+  assert.ok(partie.monter('appart', 0));
+  const valeur = Math.floor(CONFIG.pieces.carteGraphique.modeles[0].prix * CONFIG.reprise);
+  assert.deepEqual(signaux.at(-1), ['recyclage', { valeur }]);
+  assert.equal(partie.etat.argent - avant, valeur);
+  assert.equal(partie.etat.main.qte, 2);
 });
 
 test('un PC mal refroidi ralentit sans tomber en panne', () => {
@@ -270,6 +301,48 @@ test('un lot de meilleures cartes remplace les anciennes et les rembourse à moi
   assert.equal(partie.etat.argent - avant, 16 * CONFIG.pieces.carteGraphique.modeles[3].prix * CONFIG.reprise);
 });
 
+test('dans une tour, les places libres se remplissent avant de remplacer quoi que ce soit', () => {
+  const partie = nouvelle(1e8);
+  partie.acheterLieu('petitHangar');
+  tenir(partie, { type: 'tour', niveau: 1 });
+  partie.monter('petitHangar', 0);
+  tenir(partie, { type: 'palette', niveau: 0, qte: 2 });
+  partie.monter('petitHangar', 0);
+  const { machine } = partie.emplacement('petitHangar', 0);
+  machine.palettes[0].gpu = [3, 3, 3, 3];
+  const avant = partie.etat.argent;
+  tenir(partie, { type: 'carteGraphique', niveau: 12, qte: 3 });
+  assert.ok(partie.monter('petitHangar', 0));
+  assert.deepEqual(machine.palettes.slice(0, 2).map((p) => p.gpu), [[3, 3, 3, 3], [12, 12, 12]]);
+  assert.equal(partie.etat.argent, avant, 'rien n’a été vendu');
+  // Tout est plein : les moins bonnes cartes partent les premières, où qu'elles soient.
+  tenir(partie, { type: 'carteGraphique', niveau: 5, qte: 6 });
+  assert.ok(partie.monter('petitHangar', 0));
+  assert.deepEqual(machine.palettes.slice(0, 2).map((p) => p.gpu), [[5, 5, 5, 5], [5, 12, 12, 5]]);
+});
+
+test('une meilleure palette remplace la moins bonne, qui garde ses cartes et se revend', () => {
+  const partie = nouvelle(1e8);
+  partie.acheterLieu('petitHangar');
+  partie.installerTour('petitHangar', { ...CONFIG.packsTour[1], tour: 2 });
+  const { machine } = partie.emplacement('petitHangar', 0);
+  const avant = partie.etat.argent;
+  tenir(partie, { type: 'palette', niveau: 2, qte: 3 });
+  assert.ok(partie.monter('petitHangar', 0));
+  assert.deepEqual(machine.palettes.map((p) => [p.niveau, p.gpu.length]), [[2, 4], [2, 4], [2, 4], [0, 4]]);
+  assert.equal(partie.etat.argent - avant, 3 * CONFIG.pieces.palette.modeles[0].prix * CONFIG.reprise);
+  tenir(partie, { type: 'palette', niveau: 0 });
+  assert.equal(partie.monter('petitHangar', 0), false);
+  assert.match(partie.refus.at(-1), /aussi bonnes/);
+  // Une palette plus gourmande que ce que la tour peut fournir reste en main.
+  machine.niveau = 0;
+  machine.palettes = machine.palettes.map((_, i) => ({ niveau: 0, gpu: Array(4).fill(i ? 11 : 4) }));
+  tenir(partie, { type: 'palette', niveau: 3 });
+  assert.equal(partie.monter('petitHangar', 0), false);
+  assert.match(partie.refus.at(-1), /assez de courant/);
+  assert.ok(watts(machine) <= CONFIG.pieces.tour.modeles[0].watts);
+});
+
 test('chaque tour complète vendue tient dans son courant', () => {
   for (const pack of CONFIG.packsTour) {
     const partie = nouvelle(1e9);
@@ -301,6 +374,20 @@ test('la sauvegarde rend exactement la même partie', () => {
   partie.avancer(9);
   assert.ok(enregistrer(partie.etat, stockage));
   assert.deepEqual(charger(stockage), JSON.parse(JSON.stringify(partie.etat)));
+});
+
+test('un onglet oublié sait que la partie a continué dans un autre', () => {
+  const memoire = new Map();
+  const stockage = { getItem: (k) => memoire.get(k) ?? null, setItem: (k, v) => memoire.set(k, v) };
+  charger(stockage);
+  assert.equal(depassee(stockage), false, 'rien encore');
+  enregistrer(nouvelle(100).etat, stockage);
+  assert.equal(depassee(stockage), false, 'c’est la nôtre');
+  memoire.set(CONFIG.sauvegarde.cle, JSON.stringify(nouvelle(5000).etat));
+  assert.equal(depassee(stockage), true);
+  charger(stockage);
+  assert.equal(depassee(stockage), false, 'relue, elle est à jour');
+  assert.equal(depassee({ getItem: () => { throw new Error('bloqué'); } }), false);
 });
 
 test('une sauvegarde abîmée repart de zéro sans planter', () => {
@@ -744,7 +831,7 @@ test('dans un hangar, la consigne n’envoie jamais poser à la maison ce qui n�
   assert.match(consigne('petitHangar').phrase, /FIT/);
   assert.ok(p.monter('petitHangar', 0));
   p.etat.main = { colis: [cartes] };
-  assert.equal(consigne('petitHangar').phrase, 'Pose le colis près de cet emplacement et ouvre-le');
+  assert.equal(consigne('petitHangar').phrase, 'Ouvre le colis près de cet emplacement');
   p.etat.main = { ...cartes };
   assert.equal(consigne('petitHangar').phrase, 'Pose ça par terre : il faut d’abord une palette');
   tenir(p, { type: 'palette', niveau: 0 });
@@ -777,4 +864,114 @@ test('dans un hangar, la consigne n’envoie jamais poser à la maison ce qui n�
   tenir(p, { type: 'tour', niveau: 0 });
   p.debloquer('petitHangar', 2);
   assert.equal(consigne('appart').phrase, 'Emporte ça au petit hangar');
+});
+
+test('à Noël, un seul cadeau par an, et jamais avant la première machine', () => {
+  const p = nouvelle();
+  const recus = [];
+  p.sur('cadeau', ({ articles }) => recus.push(...articles));
+  assert.equal(p.offrir('sapin', 2026), false, 'rien ne tourne encore');
+  p.etat.stats.machines = 1;
+  assert.equal(p.offrir('sapin', 2026), true);
+  assert.equal(p.offrir('sapin', 2026), false);
+  const suite = new Partie({ etat: restaurerEtat(JSON.parse(JSON.stringify(p.etat))) });
+  assert.equal(suite.offrir('sapin', 2026), false, 'la sauvegarde s’en souvient');
+  assert.equal(p.offrir('sapin', 2027), true);
+  assert.deepEqual(recus, [{ deco: 'sapin' }, { deco: 'sapin' }]);
+  const ancienne = JSON.parse(JSON.stringify(p.etat));
+  delete ancienne.cadeaux;
+  assert.deepEqual(restaurerEtat(ancienne).cadeaux, []);
+
+  const le = (a, m, j) => new Date(a, m - 1, j, 12);
+  assert.deepEqual([le(2026, 11, 30), le(2026, 12, 1), le(2027, 1, 6), le(2027, 1, 7)].map(cestNoel), [false, true, true, false]);
+  assert.equal(anneeNoel(le(2027, 1, 2)), 2026);
+});
+
+test('une consigne se suit à la lettre : ce qu’elle fait prendre se monte, ce qu’elle fait allumer s’allume', () => {
+  const p = nouvelle(1e12);
+  monterPack(p, CONFIG.packs[0].id, 0);
+  p.allumer('appart', 0);
+  p.etat.stats.contrats = 1;
+  const consigne = (lieu = 'petitHangar') => guide(p, lieu, { porteOuverte: false, dedans: lieu === 'appart' });
+  const vers = (cible, lieu, rang) => Math.hypot(cible.x - EMPLACEMENTS[lieu][rang].x, cible.z - EMPLACEMENTS[lieu][rang].z) < 0.01;
+  const poser = (objet, lieu) => p.poserPiece({ qte: 1, ...objet }, { ...LIVRAISONS[lieu], cap: 0 });
+  for (const id of ['petitHangar', 'moyenHangar']) p.acheterLieu(id);
+
+  // Les cartes sont au petit hangar, qui attend sa tour ; celle du moyen hangar en manque aussi. On ne tourne pas en rond.
+  tenir(p, { type: 'tour', niveau: 0 });
+  p.monter('moyenHangar', 0);
+  tenir(p, { type: 'palette', niveau: 0, qte: 4 });
+  p.monter('moyenHangar', 0);
+  const cartes = poser({ type: 'carteGraphique', niveau: 3, qte: 16 }, 'petitHangar');
+  assert.equal(consigne().phrase, 'Commande des cartes graphiques pour ta tour');
+  p.prendrePiece(cartes.id);
+  assert.match(consigne().phrase, /^Pose ça par terre : il faut d’abord une tour$/);
+  p.viderMain();
+
+  // Une tour qui tourne et une autre à finir : les cartes vont à celle qui attend, même si la première a de la place.
+  p.installerTour('petitHangar', CONFIG.packsTour[0]);
+  p.emplacement('petitHangar', 0).machine.palettes[3].gpu = [];
+  p.debloquer('petitHangar', 1);
+  for (const objet of [{ type: 'tour', niveau: 0 }, { type: 'palette', niveau: 0, qte: 4 }]) {
+    tenir(p, objet);
+    assert.match(consigne().phrase, /FIT/);
+    p.monter('petitHangar', 1);
+  }
+  tenir(p, { type: 'carteGraphique', niveau: 3, qte: 8 });
+  assert.ok(vers(consigne().cible, 'petitHangar', 1));
+  p.monter('petitHangar', 1);
+  assert.equal(consigne().phrase, 'Branche ta tour');
+  p.brancher('petitHangar', 1);
+  while (/courant/.test(consigne().phrase)) assert.ok(p.ameliorerElectricite('petitHangar'));
+  assert.equal(consigne().phrase, 'Allume ta tour');
+  assert.ok(p.allumer('petitHangar', 1));
+
+  // Au maximum du tableau, une tour de trop ne s'allumera jamais : la consigne passe à autre chose.
+  p.etat.lieux.petitHangar.electricite = 2;
+  for (const rang of [2, 3]) {
+    p.debloquer('petitHangar', rang);
+    p.installerTour('petitHangar', CONFIG.packsTour.at(-1));
+  }
+  assert.equal(p.emplacement('petitHangar', 3).machine.marche, false);
+  assert.doesNotMatch(consigne().phrase, /Allume|courant|Petit hangar/);
+});
+
+test('la consigne regarde d’abord ce qui attend ici, et ne vend rien trop vite', () => {
+  const p = nouvelle(1e9);
+  monterPack(p, CONFIG.packs[0].id, 0);
+  p.allumer('appart', 0);
+  p.etat.stats.contrats = 1;
+  p.etat.main = null;
+  const consigne = (lieu, dedans = lieu === 'appart') => guide(p, lieu, { porteOuverte: true, dedans });
+  const colis = (articles, lieu) => p.poserColis(articles, { ...LIVRAISONS[lieu], cap: 0 });
+
+  // Une carte de data center sans hangar, un boîtier sans place : ils serviront, on ne les brade pas.
+  p.etat.main = { type: 'carteGraphique', niveau: 12, qte: 1 };
+  assert.equal(consigne('appart').phrase, 'Pose ça par terre : il faut d’abord un hangar');
+  p.etat.main = { type: 'boitier', niveau: 0, qte: 1 };
+  assert.equal(consigne('appart').phrase, 'Tout est plein : pose ça et débloque un emplacement');
+  p.etat.main = { type: 'memoire', niveau: 0, qte: 1 };
+  assert.equal(consigne('appart').phrase, 'Tu as déjà mieux : revends ça au bac vert');
+
+  p.acheterLieu('petitHangar');
+  colis([{ type: 'boitier', niveau: 0, qte: 1 }], 'appart');
+  colis([{ type: 'palette', niveau: 0, qte: 1 }], 'petitHangar');
+  p.etat.main = null;
+  assert.equal(consigne('petitHangar').cible.x, LIVRAISONS.petitHangar.x, 'le colis d’ici d’abord');
+  assert.equal(consigne('appart').cible.x, LIVRAISONS.appart.x);
+
+  // Un pack de PC livré au hangar se rapporte d'un coup, sans l'ouvrir : sa carte pourrait attendre une tour, pas le reste.
+  p.debloquer('appart', 1);
+  p.etat.main = { colis: CONFIG.montage.map((type) => ({ type, niveau: 0, qte: 1 })) };
+  assert.equal(consigne('petitHangar').phrase, 'Rentre ouvrir le colis chez toi');
+
+  // Une grosse carte attend par terre, l'alimentation ne suit pas : c'est elle qu'on commande, assez forte.
+  p.etat.colis = [];
+  p.etat.main = null;
+  p.emplacement('appart', 0).machine.gpu = [];
+  p.emplacement('appart', 0).machine.marche = false;
+  p.poserPiece({ type: 'carteGraphique', niveau: 4, qte: 1 }, { x: 1, y: 3.2, z: -10, cap: 0 });
+  assert.match(consigne('appart').phrase, /^Commande une alimentation d’au moins 750 W/);
+  p.poserPiece({ type: 'alimentation', niveau: 1, qte: 1 }, { x: 1, y: 3.2, z: -10, cap: 0 });
+  assert.equal(consigne('appart').phrase, 'Prends l’alimentation');
 });

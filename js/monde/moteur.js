@@ -48,14 +48,11 @@ export class Moteur {
     new ResizeObserver(() => this.tailler()).observe(canvas);
     this.tailler();
     // Un téléphone peut reprendre la carte graphique au jeu, par exemple après un long moment en arrière-plan.
+    // Les formes du décor ne sont plus en mémoire (voir allegement.js) : la page devra se recharger.
     this.perdu = false;
     canvas.addEventListener('webglcontextlost', () => {
       this.perdu = true;
       this.surPerte?.();
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
-      this.perdu = false;
-      this.surRetour?.();
     });
   }
 

@@ -153,6 +153,16 @@ export class Controles {
     };
     addEventListener('pointerup', lever);
     addEventListener('pointercancel', lever);
+    // Un appel ou un changement d'appli peut avaler le « doigt levé » : plus aucun doigt posé, plus rien n'est tenu.
+    const oublier = () => {
+      if (this.manche.id !== null) this.#lacherManche();
+      this.vue.id = null;
+    };
+    for (const geste of ['touchend', 'touchcancel']) addEventListener(geste, (e) => { if (!e.touches.length) oublier(); }, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      oublier();
+      this.touches.clear();
+    });
     // Safari : pas de zoom, de défilement ni de retour en arrière en glissant depuis le bord.
     s.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     s.addEventListener('contextmenu', (e) => e.preventDefault());

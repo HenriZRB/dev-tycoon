@@ -68,6 +68,8 @@ export const tailleColis = (articles, nu = false) => {
   if (gros) return [0.66, 0.5, 0.46];
   return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
 };
+/** Le colis lui-même : un carton, ou un paquet cadeau. */
+const carton = (articles) => modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison));
 
 /** Une pièce, ou une petite pile si elle vient par lot. */
 function pile(type, niveau, qte = 1) {
@@ -87,7 +89,7 @@ function objetDe(chose, matieres) {
   if (chose.boisson) return boisson(chose.boisson);
   if (chose.repas) return modeleGourmandise(chose.repas);
   if (chose.deco) return modeleDeco(chose.deco);
-  if (chose.colis) return modeleColis(...tailleColis(chose.colis));
+  if (chose.colis) return carton(chose.colis);
   if (chose.pc) return pcEntier(chose.pc, matieres);
   return pile(chose.type, chose.niveau, chose.type === 'palette' ? 1 : chose.qte);
 }
@@ -169,7 +171,7 @@ export class Portables3D {
   #ajouter(cle, chose, estColis) {
     const groupe = new Group();
     const { repas, pc } = (chose.nu && chose.articles[0]) || {};
-    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : repas ? modeleGourmandise(repas) : pc ? pcEntier(pc, this.matieres) : modeleColis(...tailleColis(chose.articles));
+    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : repas ? modeleGourmandise(repas) : pc ? pcEntier(pc, this.matieres) : carton(chose.articles);
     if (pc) objet.scale.setScalar(ECHELLE_PC);
     const pivot = new Group();
     pivot.add(objet);
@@ -412,6 +414,8 @@ export class Portables3D {
       vue.age += dt;
       const pres = this.camera.position.distanceTo(vue.groupe.position) < DE_PRES;
       for (const m of vue.fins) m.visible = pres;
+      // Le colis du dessous est parti : celui-ci descend.
+      if (vue.estColis) vue.groupe.position.y += (vue.chose.y - vue.groupe.position.y) * Math.min(1, dt * 12);
       if (vue.vol) {
         const { vol, pivot } = vue;
         vol.t = Math.min(1, vol.t + dt / VOL);

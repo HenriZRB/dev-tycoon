@@ -206,10 +206,13 @@ export const EMPLACEMENTS = {
   ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, h.places.map(([u, v, cap]) => h.point(u, v, 0, cap))])),
 };
 
-/** Où chaque lieu reçoit ses colis. */
+/** Dans un hangar, quatre piles tiennent dans le carré peint au sol. */
+const PILES = [[-0.575, -0.5], [0.575, -0.5], [-0.575, 0.5], [0.575, 0.5]];
+
+/** Où chaque lieu reçoit ses colis, et ses piles : [dx, dz] depuis ce point. */
 export const LIVRAISONS = {
-  appart: { x: 4.35, y: 3.2, z: -12.45, dx: 0.72, dz: 0.1 },
-  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(...h.livraison), dx: 0.85 * h.vers, dz: 0 }])),
+  appart: { x: 4.35, y: 3.2, z: -12.45, piles: [[0, 0], [0.72, 0.1], [0, -0.58], [0.72, -0.5]] },
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(...h.livraison), piles: PILES.map(([u, v]) => [u * h.vers, -v * h.vers]) }])),
 };
 
 /** Objets fixes avec lesquels on interagit, par lieu. cap : 0 = face au sud. */

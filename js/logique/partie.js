@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { nouvelEtat } from './etat.js';
 import {
-  allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, watts,
+  allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, tourPleine, vaDans, watts,
 } from './machines.js';
 
 /**
@@ -175,11 +175,7 @@ export class Partie {
       return false;
     }
     if (!this.payer(Math.round(this.prixTour(pack) * (1 + CONFIG.installation)))) return false;
-    const machine = nouvelleTour(pack.tour);
-    machine.palettes = machine.palettes.map(() => ({ niveau: pack.palette, gpu: Array(infos('palette', pack.palette).gpu).fill(pack.carte) }));
-    machine.courant = true;
-    machine.reseau = true;
-    emplacements[rang].machine = machine;
+    emplacements[rang].machine = { ...tourPleine(pack), courant: true, reseau: true };
     this.etat.stats.machines += 1;
     this.emettre('installation', { lieu, rang });
     this.emettre('machine', { lieu, rang });
@@ -390,6 +386,15 @@ export class Partie {
     return this.commander('appart', [{ deco }], CONFIG.deco[deco].prix);
   }
 
+  /** Un cadeau devant la porte, une seule fois par an, dès que la première machine a tourné. */
+  offrir(deco, annee) {
+    const { cadeaux, stats } = this.etat;
+    if (!stats.machines || cadeaux.includes(annee)) return false;
+    cadeaux.push(annee);
+    this.emettre('cadeau', { articles: [{ deco }] });
+    return true;
+  }
+
   /** Sort un objet de son colis : il arrive directement en main. */
   prendreDeco(deco) {
     if (this.etat.main) return false;
@@ -466,9 +471,7 @@ export class Partie {
       const base = genre === 'pc' ? 'boitier' : 'tour';
       if (main.type === base) return { ok: true, base: true };
       if (main.type === 'boitier' || main.type === 'tour') return { ok: false, raison: genre === 'pc' ? 'Une tour va dans un hangar.' : 'Un boîtier va dans l’appartement.' };
-      const pourPC = main.type !== 'palette' && !infos(main.type, main.niveau).pro;
-      const pourTour = main.type === 'palette' || main.type === 'carteGraphique';
-      if (genre === 'pc' ? !pourPC : !pourTour) return { ok: false, raison: genre === 'pc' ? 'Ça se monte dans un hangar.' : 'Ça se monte dans un PC.' };
+      if (!vaDans(genre, main)) return { ok: false, raison: genre === 'pc' ? 'Ça se monte dans un hangar.' : 'Ça se monte dans un PC.' };
       return { ok: false, raison: `Pose d’abord ${avecArticle(base)}.`, attendre: avecArticle(base) };
     }
     // Un meilleur boîtier remplace l'ancien et reprend toutes les pièces.
@@ -577,9 +580,12 @@ export class Partie {
       }
     }
     this.etat.stats.pieces += poses.length;
-    if (tournait && !this.#peutTourner(lieu, e.machine)) e.machine.marche = false;
+    const saute = tournait && !this.#peutTourner(lieu, e.machine);
+    if (saute) e.machine.marche = false;
     this.emettre('monte', { lieu, rang, poses });
     this.emettre('machine', { lieu, rang });
+    // Mieux équipée, elle demande plus de courant : si ça saute, on le dit.
+    if (saute) this.#disjoncter(lieu, rang);
     return true;
   }
 
@@ -593,8 +599,10 @@ export class Partie {
   #rendre(main, ancienNiveau) {
     if (main.qte > 1) {
       main.qte -= 1;
-      this.#gagner(prixPiece(main.type, ancienNiveau) * CONFIG.reprise);
+      const valeur = Math.floor(prixPiece(main.type, ancienNiveau) * CONFIG.reprise);
+      this.#gagner(valeur);
       this.#prendre(main);
+      this.emettre('recyclage', { valeur });
     } else {
       this.#prendre({ type: main.type, niveau: ancienNiveau, qte: 1 });
     }
@@ -657,13 +665,19 @@ export class Partie {
     return autres + watts(machine) <= this.capacite(lieu);
   }
 
+  /** Le courant ne suffit pas pour cette machine arrêtée : ce qu'il faudrait, et ce qu'on a. */
+  #disjoncter(lieu, rang) {
+    const besoin = this.charge(lieu) + watts(this.emplacement(lieu, rang).machine);
+    const capacite = this.capacite(lieu);
+    this.emettre('disjoncte', { lieu, rang, besoin, capacite });
+    this.emettre('refus', { raison: `Ça disjoncte ! Il faut ${besoin.toLocaleString('fr-FR')} W, tu en as ${capacite.toLocaleString('fr-FR')}.` });
+  }
+
   allumer(lieu, rang) {
     const { machine } = this.emplacement(lieu, rang);
     if (!machine || machine.marche || !prete(machine)) return false;
     if (!this.#peutTourner(lieu, machine)) {
-      const besoin = this.charge(lieu) + watts(machine);
-      this.emettre('disjoncte', { lieu, rang, besoin, capacite: this.capacite(lieu) });
-      this.emettre('refus', { raison: `Ça disjoncte ! Il faut ${besoin.toLocaleString('fr-FR')} W, tu en as ${this.capacite(lieu).toLocaleString('fr-FR')}.` });
+      this.#disjoncter(lieu, rang);
       return false;
     }
     machine.marche = true;

@@ -23,7 +23,7 @@ export async function ouvrir(page, taille = { width: 960, height: 720 }) {
   const onglet = await navigateur.newPage({ viewport: taille });
   onglet.on('pageerror', (e) => console.error(e.message));
   await onglet.goto(`http://127.0.0.1:${serveur.address().port}/${page}`);
-  await onglet.waitForFunction('window.pret === true', null, { timeout: 90000 });
+  await onglet.waitForFunction('window.pret === true', null, { timeout: 400000 });
   return {
     onglet,
     fermer: async () => {

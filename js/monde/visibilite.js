@@ -1,5 +1,6 @@
 import { Box3, Frustum, Matrix4, Vector3 } from '../lib/three.js';
 import { APPART, COMMERCES, HANGARS, PORTE } from './plan.js';
+import { VIADUC } from './ville/carte.js';
 
 /**
  * Depuis un lieu fermé, on ne voit dehors que par ses ouvertures (et l'inverse).
@@ -22,6 +23,8 @@ const OUVERTURES = Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => {
 
 /** Devantures des commerces : on voit dedans depuis la rue, et la rue de dedans. */
 const DEVANTURES = Object.entries(COMMERCES).map(([id, k]) => [id, k, boite(k.large[0], 0, k.facade - 0.3, k.large[1], k.h, k.facade + 0.3)]);
+/** Le viaduc, la rue derrière lui et les immeubles qu'il traverse. */
+const BOUT_DE_RUE = boite(VIADUC.x0 - 2, 0, -VIADUC.long, VIADUC.x1 + 27, 24, VIADUC.long);
 /** De plus loin, les vitrines ne montrent plus rien ; les petites choses qu'on y vend, encore avant. */
 const PORTEE_VITRINE = 42;
 const PORTEE_DETAILS = 21;
@@ -64,7 +67,8 @@ export class Visibilite {
     } else {
       dehors = OUVERTURES[ici].some(voit);
     }
-    for (const nom of ['centre', 'ouest', 'est']) this.#montrer(nom, dehors);
+    for (const nom of ['centre', 'ouest', 'est', 'place']) this.#montrer(nom, dehors);
+    this.#montrer('viaduc', dehors && voit(BOUT_DE_RUE));
     // La cour, derrière l'immeuble, se voit du palier, de la rue juste devant et du hangar d'en face.
     const { x } = camera.position;
     this.#montrer('cour', dehors && (ici === 'rue' ? x > -8 && x < 26 : ici === 'moyenHangar' || (ici === 'appart' && porteOuverte && voit(ENTREE))));

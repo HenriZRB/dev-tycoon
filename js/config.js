@@ -209,6 +209,8 @@ export const CONFIG = {
     aquarium: { nom: 'Aquarium', prix: 349, pose: 'sol', taille: [0.92, 1.26, 0.44], lumiere: true, texte: 'Cinq poissons, déjà nourris.' },
     table: { nom: 'Table basse', prix: 89, pose: 'sol', taille: [0.95, 0.38, 0.52], plateau: [0.88, 0.46, 0.38], texte: 'Pieds en épingle, plateau en chêne.' },
     guitare: { nom: 'Guitare électrique', prix: 289, pose: 'sol', taille: [0.42, 1.08, 0.36], texte: 'Sur son pied, prête pour le solo.' },
+    // Seulement à Noël : offert une fois par an, et en vente le temps des fêtes.
+    sapin: { nom: 'Sapin de Noël', prix: 39, pose: 'sol', taille: [0.86, 1.32, 0.86], rond: true, lumiere: true, saison: 'noel', texte: 'Il clignote et ne perd pas ses aiguilles.' },
     cactus: { nom: 'Cactus', prix: 12, pose: 'objet', taille: [0.12, 0.21, 0.12], rond: true, texte: 'Un arrosage par mois.' },
     lave: { nom: 'Lampe à lave', prix: 39, pose: 'objet', taille: [0.13, 0.4, 0.13], rond: true, lumiere: true, texte: 'On peut la regarder des heures.' },
     robot: { nom: 'Robot', prix: 29, pose: 'objet', taille: [0.17, 0.26, 0.12], texte: 'Il surveille tes PC la nuit.' },

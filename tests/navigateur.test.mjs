@@ -13,6 +13,7 @@ import { after, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
 import { COMMERCES, EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
+import { PLACE, VIADUC } from '../js/monde/ville/carte.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT ?? 'playwright');
 const RACINE = fileURLToPath(new URL('..', import.meta.url));
@@ -45,8 +46,18 @@ after(async () => {
 });
 
 /** Ouvre le jeu, avec une horloge que le test fait avancer lui-même. */
-async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sauvegarde = null, jouer = true, contexte = null, url = adresse, avant = null } = {}) {
+async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sauvegarde = null, jouer = true, contexte = null, url = adresse, avant = null, date = '2026-06-15T12:00:00' } = {}) {
   const ctx = contexte ?? await navigateur.newContext({ viewport: { width: l, height: h }, hasTouch: tactile, isMobile: tactile, locale: 'fr-FR' });
+  // Le jeu se décore à Noël : hors de ce test-là, c'est toujours un jour de juin.
+  await ctx.addInitScript((debut) => {
+    const Vraie = Date;
+    const ecart = new Vraie(debut).getTime() - Vraie.now();
+    globalThis.Date = class extends Vraie {
+      constructor(...a) { super(...(a.length ? a : [Vraie.now() + ecart])); }
+
+      static now() { return Vraie.now() + ecart; }
+    };
+  }, date);
   const page = await ctx.newPage();
   const journal = [];
   // « GL Driver Message » vient de la carte graphique simulée, pas du jeu.
@@ -55,7 +66,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, passants, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, passants, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -711,6 +722,64 @@ test('les passants marchent sur les trottoirs, sans traverser le décor ni bloqu
   await j.ctx.close();
 });
 
+test('au bout de la rue, on ne passe pas sous le viaduc, et le métro roule au-dessus', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, joueur: { x: 41, y: 0, z: 0.4, cap: Math.PI / 2, tangage: 0.1 } });
+  const j = await ouvrir({ sauvegarde: etat });
+  const messages = () => j.lire(() => [...document.querySelectorAll('#messages .message')].filter((m) => /réservé aux voitures/.test(m.textContent)).length);
+  // On avance vers l'arche, touche Z tenue : une seule phrase, même en insistant.
+  await j.page.keyboard.down('KeyW');
+  await j.avancer(4);
+  assert.ok(await j.lire(() => jeu.joueur.position.x) < VIADUC.x0, 'arrêté à l’entrée');
+  assert.equal(await messages(), 1);
+  await j.avancer(4);
+  assert.equal(await messages(), 1, 'pas de répétition');
+  await j.avancer(4);
+  assert.equal(await messages(), 2, 'on peut le redire dix secondes plus tard');
+  await j.page.keyboard.up('KeyW');
+  // En courant et en sautant, de tous les côtés.
+  const loin = await j.page.evaluate(({ x0, arche }) => {
+    const { joueur } = jeu;
+    const passes = [];
+    for (let z = -8.5; z <= 25; z += 0.6) for (const biais of [-0.7, 0, 0.7]) {
+      joueur.placer({ x: x0 - 2.2, y: 0, z, cap: Math.PI / 2 + biais });
+      for (let i = 0; i < 90; i += 1) joueur.avancer(1 / 30, { avant: 1, course: true, saut: i % 9 === 0, elan: 1.4 });
+      const { x, z: fin } = joueur.position;
+      if (x > x0 + 0.5 || (Math.abs(fin) < arche && x > x0)) passes.push([z, biais, x, fin].map((v) => v.toFixed(1)).join(' '));
+    }
+    return passes;
+  }, VIADUC);
+  assert.deepEqual(loin, []);
+
+  // La rame : elle sort d'un côté, entre de l'autre, et revient dans l'autre sens. On ne la dessine que si on la regarde.
+  await j.lire(() => { jeu.joueur.placer({ x: 20, y: 0, z: 0, cap: Math.PI / 2, tangage: 0.05 }); });
+  const passage = () => j.page.evaluate(() => {
+    const { metro, joueur } = jeu;
+    metro.attente = 0;
+    const vus = [];
+    for (let i = 0; i < 900; i += 1) {
+      // Un coup d'œil derrière soi, au milieu du passage
+      const dos = Math.abs(metro.z) < 6;
+      joueur.cap = dos ? -Math.PI / 2 : Math.PI / 2;
+      window.avancer(1 / 30);
+      if (metro.t === null) return { secondes: i / 30, vus, attente: metro.attente, visible: metro.visible };
+      vus.push([Math.round(metro.z), metro.visible, dos]);
+    }
+    return null;
+  });
+  const [aller, retour] = [await passage(), await passage()];
+  for (const p of [aller, retour]) {
+    assert.ok(p && p.secondes > 8 && p.secondes < 25, 'elle traverse le quartier');
+    assert.ok(p.vus.some(([, visible]) => visible) && p.vus.every(([, visible, dos]) => !(visible && dos)), 'visible seulement quand on la regarde');
+    assert.equal(p.visible, false);
+    assert.ok(p.attente >= 60 && p.attente <= 100, `la suivante dans ${p.attente} s`);
+    assert.ok(Math.abs(p.vus[0][0]) > 90 && Math.abs(p.vus.at(-1)[0]) > 90, 'cachée aux deux bouts');
+  }
+  assert.ok(aller.vus[0][0] * retour.vus[0][0] < 0, 'dans un sens, puis dans l’autre');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('entrer chez Horizon Capital, défendre son projet au doigt et toucher l’argent', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 1, joueur: { x: -11.7, y: 0, z: -4.6, cap: Math.PI, tangage: 0 } });
@@ -1064,14 +1133,14 @@ test('marcher et sauter au hasard ne fait jamais sortir du décor', async () => 
   const j = await ouvrir({ sauvegarde: etat });
   // Le temps que les rideaux des hangars s'ouvrent.
   await j.avancer(4);
-  const soucis = await j.page.evaluate((essais) => {
+  const soucis = await j.page.evaluate(({ essais, ouest, est }) => {
     let a = 20261223;
     const r = () => {
       a = (a * 16807) % 2147483647;
       return a / 2147483647;
     };
     const { joueur } = globalThis.jeu;
-    const departs = [[0, 3.2, -10], [4.2, 3.2, -12.4], [5.4, 0, -5], [0, 0, 0], [-40, 0, 0], [-44, 0, 5], [6.6, 0, -8.5], [13, 0, -12], [19, 0, 12], [30, 0, -15], [35, 0, 9], [44, 0, 0], [19.7, 0, -7], [32, 0, 18]];
+    const departs = [[0, 3.2, -10], [4.2, 3.2, -12.4], [5.4, 0, -5], [0, 0, 0], [-40, 0, 0], [-44, 0, 5], [6.6, 0, -8.5], [13, 0, -12], [19, 0, 12], [30, 0, -15], [35, 0, 9], [44, 0, 0], [19.7, 0, -7], [32, 0, 18], [46, 0, -8], [46, 0, 12], [-52, 0, 14], [-82, 0, -8]];
     const trouves = [];
     for (let i = 0; i < essais; i += 1) {
       const [x, y, z] = departs[i % departs.length];
@@ -1085,15 +1154,182 @@ test('marcher et sauter au hasard ne fait jamais sortir du décor', async () => 
         }
         joueur.avancer(1 / 30, { avant: 1, cote: 0, course: r() < 0.5, saut: r() < 0.04 });
         const p = joueur.position;
-        if (p.y < -0.45 || p.y > 9 || p.x < -47.6 || p.x > 46.8 || p.z < -33.5 || p.z > 26.8) {
+        if (p.y < -0.45 || p.y > 9 || p.x < ouest || p.x > est || p.z < -33.5 || p.z > 26.8) {
           trouves.push(`parti de ${[x, y, z]}, arrivé en ${[p.x, p.y, p.z].map((v) => v.toFixed(1))}`);
           break;
         }
       }
     }
     return trouves;
-  }, Number(process.env.PROMENADES ?? 140));
+  }, { essais: Number(process.env.PROMENADES ?? 162), ouest: PLACE.x0, est: VIADUC.x0 + 0.5 });
   assert.deepEqual(soucis, []);
   assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('à Noël, un paquet arrive devant la porte, et le sapin se pose et s’allume chez soi', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, joueur: { x: 1.5, y: 3.2, z: -12.45, cap: Math.PI / 2, tangage: 0 } });
+  etat.stats.machines = 1;
+  const j = await ouvrir({ sauvegarde: etat, date: '2026-12-24T18:00:00' });
+  await j.page.waitForFunction(() => jeu.partie.etat.colis.length === 1, null, { timeout: 20000, polling: 100 });
+  assert.deepEqual(await j.lire(() => jeu.partie.etat.colis[0].articles), [{ deco: 'sapin' }]);
+  await j.avancer(0.3);
+  await j.suivre(/Ouvre le colis chez toi/);
+  await j.aller(1.2, -11.2);
+  await j.agir();
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { deco: 'sapin' }, 'le sapin est en main');
+  await j.viser({ x: 1.2, y: 3.2, z: -9.4 });
+  await j.agir();
+  assert.deepEqual(await j.lire(() => jeu.partie.etat.deco.map((d) => d.modele)), ['sapin']);
+  assert.deepEqual(await j.lire(() => jeu.partie.etat.cadeaux), [2026]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('au clavier : E ouvre un PC puis le referme, le menu ne laisse personne au lit, 1 répond à un investisseur', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60 });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const [place] = EMPLACEMENTS.appart;
+  etat.joueur = { x: place.x, y: 3.2, z: place.z + 1.5, cap: Math.PI, tangage: -0.2 };
+  const j = await ouvrir({ sauvegarde: etat });
+  assert.equal((await j.viser({ x: place.x, y: place.y + 0.3, z: place.z })).texte, 'Regarder dedans');
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.mode), 'penche', 'on reste penché sur le PC');
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(0.6);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu');
+
+  await j.lire(() => jeu.joueur.placer({ x: -1.6, y: 3.2, z: -9.5, cap: -Math.PI / 2, tangage: -0.35 }));
+  await j.avancer(0.2);
+  await j.page.keyboard.press('KeyE');
+  await j.avancer(1.5);
+  assert.deepEqual(await j.lire(() => [jeu.mode, jeu.couette.visible]), ['lit', true]);
+  await j.page.keyboard.press('KeyM');
+  const temps = await j.lire(() => jeu.partie.etat.temps);
+  await j.avancer(2);
+  assert.equal(await j.lire(() => jeu.partie.etat.temps), temps, 'la pause arrête le temps');
+  await j.page.keyboard.press('Escape');
+  await j.avancer(0.3);
+  assert.deepEqual(await j.lire(() => [jeu.mode, jeu.couette.visible]), ['jeu', false]);
+
+  // Les mains prises, le laptop dit pourquoi il ne s'ouvre pas ; un emplacement fermé aussi.
+  await j.lire(() => { jeu.partie.etat.argent = 5000; jeu.partie.acheterPiece('memoire', 0); jeu.joueur.placer({ x: -0.35, y: 3.2, z: -8.7 }); });
+  await j.avancer(0.2);
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  assert.equal(await j.page.textContent('#invite-detail'), 'Pose d’abord ce que tu tiens');
+  await j.lire(() => jeu.joueur.placer({ x: 0.57, y: 3.2, z: -11.5 }));
+  await j.avancer(0.2);
+  assert.deepEqual(await j.viser({ x: 0.57, y: 4.3, z: -13 }), { texte: 'Débloquer cet emplacement', ok: false, agir: false });
+
+  // Sur un clavier français, la touche 1 écrit « & » : elle choisit quand même la première réponse.
+  await j.lire(() => { jeu.partie.viderMain(); jeu.partie.etat.capital.sommet = 30; jeu.joueur.placer({ x: -13.6, y: 0, z: -11, cap: Math.PI, tangage: 0 }); });
+  await j.avancer(0.3);
+  await j.lire(() => jeu.actions.parler('claire'));
+  await j.avancer(0.8);
+  const phrase = await j.page.textContent('#dialogue-phrase');
+  await j.lire(() => document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '&', bubbles: true })));
+  assert.notEqual(await j.page.textContent('#dialogue-phrase'), phrase);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('les colis s’empilent sans se recouvrir, restent à portée, et rien ne traverse les murs', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 1e6, joueur: { x: 4.2, y: 3.2, z: -11.95, cap: 2.9, tangage: 0 } });
+  Object.assign(etat.stats, { contrats: 1, machines: 1 });
+  etat.lieux.petitHangar.achete = true;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  // Une ancienne partie : deux colis au même endroit, un troisième qui flotte.
+  etat.colis = [[1, 3.2], [2, 3.7], [3, 3.7]].map(([id, y]) => ({ id, articles: [{ deco: 'canard' }], x: 4.35, y, z: -12.45, cap: 0 }));
+  etat.numero = 4;
+  const j = await ouvrir({ sauvegarde: etat });
+  /** Chaque colis repose sur le palier ou sur un autre, sans en recouvrir aucun. */
+  const defauts = () => j.lire(() => {
+    const boites = jeu.portables.cibles().map(({ chose, point }) => ({ id: chose.id, x: chose.x, z: chose.z, bas: chose.y, haut: chose.y + (point.y - jeu.portables.vues.get(`c${chose.id}`).groupe.position.y) * 2 }));
+    const meme = (a, b) => a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 0.4;
+    return boites.filter((a) => (a.bas > 3.21 && !boites.some((b) => meme(a, b) && Math.abs(b.haut - a.bas) < 0.01)) || boites.some((b) => meme(a, b) && a.bas < b.haut - 0.01 && b.bas < a.haut - 0.01)).map((b) => b.id);
+  });
+  assert.deepEqual(await defauts(), [], 'les colis d’une ancienne partie se remettent en place');
+  await j.lire(() => { for (let i = 0; i < 24; i += 1) jeu.partie.commanderDeco(i % 3 ? 'canard' : 'fauteuil'); });
+  await j.avancer(CONFIG.livraison.delai + 1);
+  assert.equal(await j.lire(() => jeu.partie.etat.colis.length), 27);
+  assert.deepEqual(await defauts(), []);
+  // On les prend un par un, toujours le plus bas de sa pile : les autres descendent, aucun ne reste hors d'atteinte.
+  const pris = await j.lire(() => {
+    const { partie, joueur, portables } = jeu;
+    let n = 0;
+    while (partie.etat.colis.length) {
+      window.avancer(0.7);
+      const c = portables.cibles().sort((a, b) => a.point.y - b.point.y)[0];
+      if (c.point.y > 4.4) break;
+      const [dx, dy, dz] = [c.point.x - joueur.yeux.x, c.point.y - joueur.yeux.y, c.point.z - joueur.yeux.z];
+      joueur.cap = Math.atan2(dx, dz);
+      joueur.tangage = Math.atan2(dy, Math.hypot(dx, dz));
+      window.avancer(0.03);
+      if (jeu.choix?.texte !== 'Prendre le colis') break;
+      jeu.choix.agir();
+      partie.viderMain();
+      n += 1;
+    }
+    return n;
+  });
+  assert.equal(pris, 27, 'tous les colis se prennent depuis la porte');
+
+  // Une palette oubliée dans le hangar d'à côté ne vient pas en main à travers le mur.
+  await j.lire(() => {
+    const { partie, joueur, actions } = jeu;
+    for (const rang of [1, 2, 3]) partie.debloquer('petitHangar', rang);
+    joueur.placer({ x: 16.5, y: 0, z: -12, cap: Math.PI / 2, tangage: 0 });
+    partie.poserPiece({ type: 'palette', niveau: 0, qte: 1 }, { x: 21, y: 0, z: -12, cap: 0 });
+    partie.etat.main = { type: 'tour', niveau: 0, qte: 1 };
+    actions.monter('petitHangar', 3);
+  });
+  await j.page.waitForTimeout(320);
+  await j.avancer(0.3);
+  assert.equal(await j.lire(() => jeu.partie.main), null);
+
+  // Un colis ouvert le nez contre un mur, dans l'escalier ou devant un comptoir : chaque pièce se voit d'où l'on est.
+  const cachees = await j.page.evaluate((montage) => {
+    const { partie, joueur, collisions, portables, actions } = jeu;
+    const perdues = [];
+    for (const [x, y, z, cap] of [[-34.2, 0, -5.95, 2.61], [-15.32, 0, 4.33, 2.51], [7.68, 0, 12.87, 0.81], [-6.35, 0, 8.64, 5.77], [-11.81, 0, 13.2, 5.51], [-10.45, 0, 12.41, 0.5], [5.52, 2, -9.73, 6.09], [3, 3.2, -7.7, 0.7]]) {
+      partie.etat.pieces = [];
+      portables.synchroniser();
+      joueur.placer({ x, y, z, cap, tangage: -0.3 });
+      joueur.degager();
+      joueur.avancer(0, {});
+      partie.etat.main = { colis: montage.map((type) => ({ type, niveau: 0, qte: 1 })) };
+      actions.ouvrirColis();
+      for (const c of portables.cibles()) if (collisions.coupe(joueur.yeux, c.point, c.rayon + 0.12)) perdues.push([x, z, c.chose.type]);
+    }
+    return perdues;
+  }, CONFIG.montage);
+  assert.deepEqual(cachees, []);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('le jeu ouvert dans deux onglets : celui qu’on retrouve reprend la partie la plus avancée', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: 1000 });
+  const j = await ouvrir({ sauvegarde: etat });
+  const cacher = (oui) => j.page.evaluate((v) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, oui);
+  await cacher(true);
+  await cacher(false);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu', 'sans autre onglet, on reprend où l’on en était');
+  await cacher(true);
+  const k = await ouvrir({ contexte: j.ctx });
+  await k.lire(() => { jeu.partie.etat.argent = 5000; jeu.sauver(); });
+  await Promise.all([j.page.waitForEvent('load'), cacher(false).catch(() => {})]);
+  await j.page.waitForFunction(() => document.body.classList.contains('pret') && globalThis.jeu, null, { timeout: 90000, polling: 100 });
+  assert.equal(await j.lire(() => jeu.partie.etat.argent), 5000);
+  assert.deepEqual([...j.journal, ...k.journal], []);
   await j.ctx.close();
 });

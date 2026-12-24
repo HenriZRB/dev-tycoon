@@ -3,7 +3,8 @@ import { fondDe } from './bureau.js';
 import { CONFIG } from './config.js';
 import { Partie } from './logique/partie.js';
 import { manquantes } from './logique/machines.js';
-import { charger, chargerReglages, depuisAdresse, enregistrer, enregistrerReglages, versAdresse } from './sauvegarde.js';
+import { charger, chargerReglages, depassee, depuisAdresse, enregistrer, enregistrerReglages, versAdresse } from './sauvegarde.js';
+import { alleger } from './monde/allegement.js';
 import { Moteur } from './monde/moteur.js';
 import { AMBIANCE, creerMatieres } from './monde/matieres.js';
 import { Constructeur } from './monde/constructeur.js';
@@ -15,7 +16,12 @@ import { preparerObjets } from './monde/objets.js';
 import { preparerVille } from './monde/ville/matieres.js';
 import { auDessus, Commerces3D } from './monde/ville/commerces3d.js';
 import { Etalage } from './monde/ville/etalage.js';
+import { Fontaine3D } from './monde/ville/fontaine3d.js';
+import { Horloge } from './monde/ville/horloge.js';
+import { Metro } from './monde/ville/metro.js';
+import { Noel3D } from './monde/ville/noel.js';
 import { Passants } from './monde/ville/passants.js';
+import { Pigeons } from './monde/ville/pigeons.js';
 import { Gens3D } from './monde/gens/gens3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
@@ -25,7 +31,7 @@ import * as mobilier from './monde/mobilier.js';
 import { Machines3D } from './monde/machines3d.js';
 import { Tours3D } from './monde/tours3d.js';
 import { Hangars3D } from './monde/hangars3d.js';
-import { Portables3D } from './monde/portables3d.js';
+import { Portables3D, tailleColis } from './monde/portables3d.js';
 import { Particules } from './monde/particules.js';
 import { Reflets } from './monde/reflets.js';
 import { Lumiere } from './monde/lumiere.js';
@@ -45,6 +51,7 @@ import { aideManette } from './ui/icones.js';
 import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
+import { anneeNoel, cestNoel } from './saison.js';
 import { client, MERCIS, VENTES } from './textes.js';
 import { Sons } from './son.js';
 
@@ -78,7 +85,8 @@ for (const maillages of Object.values(zones)) {
     scene.add(m);
   }
 }
-for (const ombre of constructeur.terminerOmbres()) {
+const ombres = constructeur.terminerOmbres();
+for (const ombre of ombres) {
   ombre.layers.set(2);
   scene.add(ombre);
 }
@@ -122,12 +130,18 @@ const tours = new Tours3D(scene, partie, matieres, collisions);
 const hangars = new Hangars3D(scene, partie, zones, tours, collisions);
 /** Qui dessine les machines de ce lieu ? */
 const vues = (lieu) => (lieu === 'appart' ? machines : tours);
+for (const l of Object.keys(LIVRAISONS)) empiler(l);
 const portables = new Portables3D(scene, camera, partie, matieres);
 const particules = new Particules(scene);
 const gens = new Gens3D(scene);
 const commerces = new Commerces3D({ scene, gens, visibilite, partie, surPorte: (_, cloche) => sons.jouer(cloche ? 'clochette' : 'porte'), surParole: (...parole) => dire(...parole) });
 const etalage = new Etalage(scene, partie, matieres);
 const passants = new Passants({ gens, collisions });
+const fontaine = new Fontaine3D(scene);
+const horloge = new Horloge(scene);
+const noel = cestNoel() ? new Noel3D(scene, collisions) : null;
+const pigeons = new Pigeons(scene, collisions, { surEnvol: () => sons.jouer('envol') });
+const metro = new Metro({ scene, sons });
 const reflets = new Reflets(moteur, scene);
 /** La boutique de composants a sa propre photo : ses pièces restent bien éclairées, vues de la rue. */
 const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (texture) => etalage.eclairer(texture) });
@@ -141,6 +155,8 @@ let mode = 'accueil';
 let choix = null;
 /** Secondes d'énergie qui restent après une boisson. */
 let forme = 0;
+/** Moment à partir duquel on peut redire au joueur que le décor s'arrête là. */
+let rappel = 0;
 const dedans = () => dansAppart(joueur.position);
 
 const agir = () => {
@@ -499,7 +515,12 @@ const actions = {
   },
   basculerDeco: avecSon('interrupteur', (id) => partie.basculerDeco(id)),
   couiner: () => sons.jouer('canard'),
-  prendreColis: avecSon('prendre', (id) => partie.prendreColis(id)),
+  prendreColis: avecSon('prendre', (id) => {
+    const fait = partie.prendreColis(id);
+    // Ce qui était posé dessus descend.
+    if (fait) empiler(lieu);
+    return fait;
+  }),
   prendrePiece: avecSon('prendre', (id) => partie.prendrePiece(id)),
   prendreCable: avecSon('prendre', (cable) => {
     const { x, y, z } = placeCables;
@@ -556,6 +577,20 @@ const actions = {
   },
 };
 
+/** Tasse les colis livrés dans un lieu : dans chaque pile, l'un repose sur l'autre. Renvoie les piles : { x, z, haut }. */
+function empiler(l) {
+  const { x, y, z, piles } = LIVRAISONS[l];
+  return piles.map(([dx, dz]) => {
+    const pile = { x: x + dx, z: z + dz, haut: y };
+    const colis = partie.etat.colis.filter((c) => c.y > y - 0.1 && Math.hypot(c.x - pile.x, c.z - pile.z) < 0.34).sort((a, b) => a.y - b.y || a.id - b.id);
+    for (const c of colis) {
+      c.y = pile.haut;
+      pile.haut += tailleColis(c.articles, c.nu)[1];
+    }
+    return pile;
+  });
+}
+
 /** Dispose les pièces d'un colis en éventail devant le joueur. */
 function etaler(articles, p) {
   // Une déco arrive directement en main, prête à poser.
@@ -576,9 +611,22 @@ function etaler(articles, p) {
     const rang = Math.floor(i / parRang);
     const col = (i % parRang) - (Math.min(parRang, articles.length - rang * parRang) - 1) / 2;
     const point = borner(new Vector3(p.x, 0, p.z).addScaledVector(droite, col * large).addScaledVector(avant, rang * 0.42 - 0.1));
-    const y = collisions.sol(point.x, point.z, p.y + 1.1, 0.1) ?? p.y;
-    partie.poserPiece(article, { x: point.x, y: Math.max(y, p.y), z: point.z, cap: joueur.cap + Math.PI });
+    partie.poserPiece(article, { ...rapprocher(point, p, article.type === 'tour' || article.type === 'palette' ? 0.3 : 1.1), cap: joueur.cap + Math.PI });
   });
+}
+
+/**
+ * Une pièce ne tombe ni derrière un mur ni dans le vide : elle revient vers le milieu du colis tant qu'on ne la voit pas.
+ * haut : une petite se pose sur un meuble, une tour reste par terre.
+ */
+function rapprocher(point, p, haut) {
+  for (const k of [1, 0.6, 0.3]) {
+    const [x, z] = [p.x + (point.x - p.x) * k, p.z + (point.z - p.z) * k];
+    const y = collisions.sol(x, z, p.y + 1.1, 0.1);
+    if (y === null || y < p.y - 0.5 || y > p.y + haut) continue;
+    if (!collisions.coupe(joueur.yeux, new Vector3(x, Math.max(y, p.y) + 0.36, z), 0.3)) return { x, y: Math.max(y, p.y), z };
+  }
+  return { x: p.x, y: p.y, z: p.z };
 }
 
 /** Après un FIT, ce qui vient ensuite sur la même machine arrive en main si c'est tout près. */
@@ -595,7 +643,8 @@ function enchainer(l, r) {
   }
   const place = EMPLACEMENTS[l][r];
   const portee = l === 'appart' ? 5.5 : 8;
-  const proches = partie.etat.pieces.filter((p) => Math.hypot(p.x - place.x, p.z - place.z) < portee && partie.verifier(l, r, null, p).ok);
+  // Dans la même pièce seulement : rien ne traverse les murs.
+  const proches = partie.etat.pieces.filter((p) => lieuDe(p) === l && (l !== 'appart' || dansAppart(p)) && Math.hypot(p.x - place.x, p.z - place.z) < portee && partie.verifier(l, r, null, p).ok);
   const proche = manquantes(machine).map((type) => proches.find((p) => p.type === type)).find(Boolean);
   if (proche) ensuite(() => actions.prendrePiece(proche.id));
 }
@@ -608,6 +657,10 @@ function ecarter(l, r) {
   if (Math.abs(x - place.x) > 0.95 || Math.abs(z - place.z) > 0.95) return;
   joueur.placer({ x: place.x + Math.sin(place.cap) * 1.15, y: joueur.position.y, z: place.z + Math.cos(place.cap) * 1.15 });
 }
+
+/** La consigne affichée. Elle passe tout en revue : cinq fois par seconde suffisent, et dès que les mains changent. */
+const consigne = { phrase: '', cible: null, attente: 0 };
+partie.sur('main', () => { consigne.attente = 0; });
 
 const placement = new Placement({ partie, collisions, joueur });
 const penche = new Penche({
@@ -677,6 +730,7 @@ function quitterOrdi() {
   if (mode !== 'ordi') return;
   portable.fermer();
   mode = 'jeu';
+  consigne.attente = 0;
   zoom.actif = false;
   document.body.dataset.ecran = 'jeu';
   navigation.lacher();
@@ -719,6 +773,7 @@ function seLever(direct = false) {
   if (direct) {
     lit.sens = 0;
     lit.t = 0;
+    couette.visible = false;
     mode = 'jeu';
     return;
   }
@@ -783,12 +838,19 @@ partie.sur('commande', ({ lieu: l }) => {
   hud.message(`Commande passée. Le livreur arrive ${adresse(l)}.`);
   sons.jouer('argent');
 });
-partie.sur('livraison', ({ lieu: l, articles }) => {
-  const p = LIVRAISONS[l];
-  const n = partie.etat.colis.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < 1.4).length;
-  partie.poserColis(articles, { x: p.x + (n % 2) * p.dx, y: p.y + Math.floor(n / 2) * 0.5, z: p.z + (n % 2) * p.dz, cap: (p.cap ?? 0) - 0.15 + n * 0.2 });
+/** Pose un colis là où ce lieu les reçoit, sur la pile la plus basse : ils ne se recouvrent jamais. */
+function deposerColis(l, articles) {
+  const { x, z, haut } = empiler(l).sort((a, b) => a.haut - b.haut)[0];
+  partie.poserColis(articles, { x, y: haut, z, cap: (LIVRAISONS[l].cap ?? 0) + ((partie.etat.numero % 3) - 1) * 0.14 });
   sons.jouer('sonnette');
+}
+partie.sur('livraison', ({ lieu: l, articles }) => {
+  deposerColis(l, articles);
   hud.message(l === 'appart' && dedans() ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé ${adresse(l)}.`, 'bonne');
+});
+partie.sur('cadeau', ({ articles }) => {
+  deposerColis('appart', articles);
+  hud.message('Un paquet cadeau t’attend devant ta porte. Joyeux Noël !', 'bonne');
 });
 partie.sur('allumage', ({ lieu: l, rang }) => {
   sons.jouer('allumer');
@@ -944,6 +1006,7 @@ $('menu-nouvelle').addEventListener('click', (e) => {
   sauver();
   ouvrirMenu(false);
 });
+// Avant les commandes du jeu (capture) : sinon, la touche E qui vient d'ouvrir un PC le refermerait aussitôt.
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (mode === 'ordi') quitterOrdi();
@@ -953,7 +1016,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyE' && mode === 'penche' && penche.actif && !e.repeat) penche.fermer();
   if (e.code === 'KeyM' && ['jeu', 'lit', 'penche', 'dialogue'].includes(mode)) ouvrirMenu(true);
-});
+}, true);
 
 /* Sauvegarde */
 
@@ -963,10 +1026,19 @@ function sauver() {
   enregistrer(partie.etat);
 }
 const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
-setInterval(sauverEnJeu, CONFIG.sauvegarde.intervalle * 1000);
+// Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
+setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
+setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
 for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'reprise']) partie.sur(signal, sauverEnJeu);
-document.addEventListener('visibilitychange', () => { if (document.hidden) sauverEnJeu(); });
-addEventListener('pagehide', sauverEnJeu);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) sauverEnJeu();
+  else if (depassee()) {
+    // De retour, et la partie a avancé ailleurs : on reprend celle-là. Comme à l'accueil, plus rien ne s'écrit d'ici là.
+    mode = 'accueil';
+    location.reload();
+  }
+});
+addEventListener('pagehide', () => { if (!document.hidden) sauverEnJeu(); });
 
 /* Boucle */
 
@@ -996,7 +1068,7 @@ function image(maintenant) {
   // Écrans tactiles à 120 images par seconde : une sur deux suffit, et le téléphone chauffe moins.
   // Allongé sur le lit, on peut rester longtemps : trente images par seconde.
   if (controles.ecranTactile && maintenant - dernier < (mode === 'lit' && lit.t === 1 ? 25 : 10)) return;
-  if (chaud) animer(maintenant);
+  if (chaud && !moteur.perdu) animer(maintenant);
 }
 
 function animer(maintenant) {
@@ -1004,7 +1076,8 @@ function animer(maintenant) {
   dernier = maintenant;
   const dt = Math.min(brut, 0.05);
   const vitesse = mode === 'lit' ? CONFIG.lit.vitesse : 1;
-  if (mode !== 'accueil') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax) * vitesse);
+  // « Pause » arrête vraiment le temps : gains, contrats et objectifs attendent.
+  if (mode !== 'accueil' && mode !== 'menu') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax) * vitesse);
   AMBIANCE.uTemps.value += dt;
 
   piloter(dt);
@@ -1046,6 +1119,11 @@ function animer(maintenant) {
   commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null, entretien.actif ? entretien.qui : null);
   passants.avancer(dt, joueur, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors });
   gens.avancer(dt, camera);
+  horloge.avancer(partie.etat.heure, visibilite.dehors);
+  const eau = fontaine.avancer(camera, visibilite.dehors);
+  sons.fontaine(mode === 'accueil' || abri !== 'rue' ? 0 : Math.max(0, 1 - eau / 24) ** 2);
+  noel?.avancer(visibilite.dehors);
+  pigeons.avancer(dt, joueur, visibilite.dehors, Boolean(partie.main?.repas));
 
   // Objets, cible et invite
   const { heure, argent, contrats } = partie.etat;
@@ -1067,9 +1145,10 @@ function animer(maintenant) {
     const { main } = partie;
     portables.viserPose(main && !main.boisson && !main.cable && !fantome && !portables.geste ? viserSol(!main.type && !main.repas) : null);
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
-    const but = guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() });
-    hud.objectif(but.phrase);
-    hud.repere(but.cible, camera, position);
+    consigne.attente -= dt;
+    if (consigne.attente <= 0) Object.assign(consigne, guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }), { attente: 0.2 });
+    hud.objectif(consigne.phrase);
+    hud.repere(consigne.cible, camera, position);
   } else if (mode === 'penche') {
     choix = null;
     portables.viserPose(null);
@@ -1107,7 +1186,9 @@ function animer(maintenant) {
     mobilier.peindreCompteur(tableau.userData, partie.charge('appart'), partie.capacite('appart'));
   }
   ronronner();
-  sons.exterieur(mode === 'accueil' ? 0 : abri === 'rue' ? 1 : visibilite.dehors ? 0.3 : 0.16, AMBIANCE.uNuit.value, dt);
+  const ecoute = mode === 'accueil' ? 0 : abri === 'rue' ? 1 : visibilite.dehors ? 0.3 : 0.16;
+  sons.exterieur(ecoute, AMBIANCE.uNuit.value, dt);
+  metro.avancer(dt, { champ: visibilite.champ, dehors: visibilite.dehors, position, nuit: AMBIANCE.uNuit.value, ecoute });
 
   if (repos) {
     moteur.reposer(brut);
@@ -1138,6 +1219,11 @@ function bouger(dt) {
   if (Math.floor(joueur.pas * 2) !== avant && joueur.auSol) sons.jouer('pas');
   if (joueur.aSaute) sons.jouer('saut');
   joueur.aSaute = false;
+  // Au bout du décor, on dit pourquoi on ne passe pas, sans insister.
+  if (joueur.limite && AMBIANCE.uTemps.value > rappel) {
+    rappel = AMBIANCE.uTemps.value + 10;
+    hud.message(joueur.limite);
+  }
   if (joueur.position.y < -3) joueur.placer(DEPART);
   if (joueur.atterrit) sons.jouer('atterrir');
 }
@@ -1189,6 +1275,7 @@ const avancement = (part) => { $('charge').style.width = `${Math.round(part * 10
 gestionnaire.onProgress = (_, fait, total) => avancement((fait / total) * 0.6);
 gestionnaire.onLoad = async () => {
   gestionnaire.onLoad = null;
+  alleger([...Object.values(zones).flat(), ...ombres]);
   const point = new BoxGeometry(0.01, 0.01, 0.01);
   point.setAttribute('color', point.attributes.normal.clone());
   const echantillons = [...Object.values(matieres), invisible, new MeshStandardMaterial()].map((m) => new Mesh(point, m));
@@ -1214,17 +1301,15 @@ document.fonts?.ready.then(() => {
   tours.toutRafraichir();
 });
 
-/* Si le téléphone reprend la carte graphique, on sauve, puis on redessine tout ou on recharge la page. */
+/* Si le téléphone reprend la carte graphique, on sauve et on recharge la page dès qu'on la regarde. */
 moteur.surPerte = () => {
   sauverEnJeu();
-  const verifier = () => {
-    if (!moteur.perdu) return;
-    if (document.hidden) document.addEventListener('visibilitychange', () => setTimeout(verifier, 3000), { once: true });
-    else location.reload();
+  const recharger = () => {
+    if (document.hidden) document.addEventListener('visibilitychange', recharger, { once: true });
+    else setTimeout(() => location.reload(), 1200);
   };
-  setTimeout(verifier, 3000);
+  recharger();
 };
-moteur.surRetour = () => { reflets.heure = -10; };
 
 $('jouer').addEventListener('click', () => {
   mode = 'jeu';

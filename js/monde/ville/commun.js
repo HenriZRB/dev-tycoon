@@ -39,11 +39,11 @@ export function salle(c, { x0, x1, z0, z1, h, plafond = '#faf5ea', moulure: ton 
   }
 }
 
-/** Boule de buis taillé : des centaines de petites feuilles serrées sur un cœur sombre. */
-export function buis(c, x, y, z, rayon, graine = 5) {
+/** Boule de buis taillé : des centaines de petites feuilles serrées sur un cœur sombre. dense : 1 vue de tout près, moins au loin. */
+export function buis(c, x, y, z, rayon, graine = 5, dense = 1) {
   c.sphere('mat', x, y, z, rayon * 0.9, { teinte: '#1f3a1f', segments: 16 });
   const r = hasard(graine);
-  const n = Math.round(5200 * rayon * rayon);
+  const n = Math.round(5200 * rayon * rayon * dense);
   const [positions, normales, uv, couleurs, indices] = [[], [], [], [], []];
   const [d, u, v, p] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   const teinte = new Color();
@@ -55,7 +55,7 @@ export function buis(c, x, y, z, rayon, graine = 5) {
     const penche = new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.1).add(d).normalize();
     u.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(penche).normalize();
     v.crossVectors(penche, u);
-    const [l, e] = [0.026 + r() * 0.012, 0.014 + r() * 0.005];
+    const [l, e] = [0.026 + r() * 0.012, 0.014 + r() * 0.005].map((k) => k / Math.sqrt(dense));
     teinte.set(['#4f7d3a', '#648f47', '#3d6a30', '#7ba356'][Math.floor(r() * 4)]).multiplyScalar(0.7 + 0.35 * (h * 0.5 + 0.5) + r() * 0.15);
     const base = positions.length / 3;
     // Un losange par feuille

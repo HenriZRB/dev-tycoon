@@ -1,6 +1,7 @@
 import { adresseFond, adresseIcone, APPLIS, fondDe, imageDe } from '../bureau.js';
 import { CONFIG } from '../config.js';
 import { allure, catalogue, complete, nomPiece, piecesDe, puissance, remplissage, temperature, watts } from '../logique/machines.js';
+import { cestNoel } from '../saison.js';
 import { CATEGORIES, CATEGORIES_DECO, CATEGORIES_TOUR, client } from '../textes.js';
 import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } from './dom.js';
 import { pointsForts } from './fiches.js';
@@ -206,8 +207,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     contenu.append(onglets(CATEGORIES_DECO, categorieDeco, (id) => { categorieDeco = id; }));
     if (lieu() !== 'appart') contenu.append(creer('div', { classe: 'livrer' }, creer('span', { texte: 'Livré à : Appartement' })));
     const liste = creer('ul', { classe: 'produits' });
-    for (const [id, { nom, prix, pose, texte: description }] of Object.entries(CONFIG.deco)) {
-      if (pose !== categorieDeco) continue;
+    for (const [id, { nom, prix, pose, saison, texte: description }] of Object.entries(CONFIG.deco)) {
+      if (pose !== categorieDeco || (saison && !cestNoel())) continue;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-deco': id, texte: 'Acheter', clic: () => {
         if (!partie.commanderDeco(id)) return;
         texte(acheter, 'En route');

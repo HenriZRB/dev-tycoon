@@ -7,7 +7,7 @@ import { CUITES } from './constructeur.js';
  * En jeu, on ne fait que doser les deux selon l'heure.
  */
 
-export const GROUPES = { centre: 0, cour: 0, ouest: 0, est: 0, appart: 1, petitHangar: 2, moyenHangar: 3, grandHangar: 4, boulangerie: 5, horizon: 6, composants: 7 };
+export const GROUPES = { centre: 0, cour: 0, ouest: 0, est: 0, place: 0, viaduc: 0, appart: 1, petitHangar: 2, moyenHangar: 3, grandHangar: 4, boulangerie: 5, horizon: 6, composants: 7 };
 
 /** Dosage par groupe : ciel, lampes, et niveau de référence pour les reflets. */
 const DOSAGES = [

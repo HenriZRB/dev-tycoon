@@ -56,6 +56,56 @@ function textureFeuillage() {
   return texture;
 }
 
+/** Un rameau de sapin vu du dessus : la tige va de gauche à droite, chaque brin porte ses aiguilles. */
+function textureAiguilles() {
+  const [l, h] = [512, 256];
+  const c = document.createElement('canvas');
+  c.width = l;
+  c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(120, 140, 116, 0.004)';
+  x.fillRect(0, 0, l, h);
+  let a = 777;
+  const r = () => {
+    a = (a * 16807) % 2147483647;
+    return a / 2147483647;
+  };
+  x.lineCap = 'round';
+  const brin = (px, py, angle, long, epais) => {
+    const [ca, sa] = [Math.cos(angle), Math.sin(angle)];
+    x.strokeStyle = 'rgb(118, 92, 66)';
+    x.lineWidth = epais;
+    x.beginPath();
+    x.moveTo(px, py);
+    x.lineTo(px + ca * long, py + sa * long);
+    x.stroke();
+    for (let d = 2; d < long + 5; d += 3.1) {
+      const t = Math.min(1, d / long);
+      const aiguille = (17 - 7 * t) * (0.85 + r() * 0.3);
+      for (const cote of [-1, 1]) {
+        const b = angle + cote * (0.98 - 0.42 * t + r() * 0.16);
+        const clair = 0.5 + 0.34 * t + r() * 0.2;
+        x.strokeStyle = `rgb(${Math.round(218 * clair)}, ${Math.round(250 * clair)}, ${Math.round(212 * clair)})`;
+        x.lineWidth = 2.6 + r() * 0.8;
+        x.beginPath();
+        x.moveTo(px + ca * d, py + sa * d);
+        x.lineTo(px + ca * d + Math.cos(b) * aiguille, py + sa * d + Math.sin(b) * aiguille);
+        x.stroke();
+      }
+    }
+  };
+  for (let i = 0; i < 9; i += 1) {
+    const s = 0.05 + i * 0.092;
+    const long = (0.94 - s * 0.72) * h * 0.52 * Math.min(1, 0.62 + i * 0.16);
+    for (const cote of [-1, 1]) brin((s + (cote > 0 ? 0.03 : 0)) * l, h / 2, cote * (0.86 - 0.24 * s + r() * 0.08), long, 3);
+  }
+  brin(0, h / 2, 0, l * 0.955, 6);
+  const texture = new CanvasTexture(c);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 /**
  * Intérieurs vus à travers les vitres : huit pièces d'appartement (moitié haute)
  * et quatre boutiques (moitié basse). Éclairés la nuit, discrets le jour.
@@ -298,6 +348,7 @@ export function creerMatieres(base = 'assets/textures/') {
     metalSombre: standard({ roughness: 0.5, metalness: 0.75 }),
     feuille: standard({ roughness: 0.62, side: DoubleSide }),
     feuillage: standard({ map: textureFeuillage(), roughness: 0.85, side: DoubleSide, alphaTest: 0.42 }),
+    aiguilles: standard({ map: textureAiguilles(), roughness: 0.8, side: DoubleSide, alphaTest: 0.4 }),
     vitre: standard({
       color: new Color('#bfd6e6'), transparent: true, opacity: 0.14, roughness: 0.04, metalness: 0, depthWrite: false, side: DoubleSide,
     }),

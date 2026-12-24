@@ -26,6 +26,8 @@ export function nouvelEtat() {
     occasion: null,
     // Déco posée dans l'appartement
     deco: [],
+    // Années où le cadeau de Noël a été donné
+    cadeaux: [],
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
     // Investisseurs : parts vendues [{ qui, part, montant, objectif: { revenu, reste } | null }], meilleurs gains atteints, rendez-vous.
     capital: { parts: [], sommet: 0, attentes: {}, vu: false },
@@ -183,6 +185,8 @@ export function restaurerEtat(brut) {
       exiger([undefined, null, 'nord', 'sud', 'est', 'ouest'].includes(d.mur));
       return { id: d.id, modele: d.modele, ...lirePosition(d), mur: d.mur ?? null, sur: entier(d.sur, 0) ? d.sur : null, eteint: d.eteint === true };
     });
+
+    e.cadeaux = liste(brut.cadeaux).filter((annee) => entier(annee, 2026, 2200));
 
     exiger(estObjet(brut.contrats));
     e.contrats.offres = liste(brut.contrats.offres).map(lireContrat);

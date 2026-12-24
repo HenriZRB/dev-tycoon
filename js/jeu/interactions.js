@@ -1,7 +1,7 @@
 import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
-import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, LIT, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, lieuDe, LIT, OBJETS, PORTE } from '../monde/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre, prixTexte } from '../ui/dom.js';
 import { pointsForts } from '../ui/fiches.js';
@@ -56,8 +56,8 @@ export class Interactions {
     const { ordi, tableau, bac, cables } = OBJETS[lieu];
     const appart = lieu === 'appart';
 
-    if (commerce && !main) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#parler(qui), 0, 1.1);
-    if (commerce && !main) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#produit(p), 0, 0.7);
+    if (commerce) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#siLibre(this.#parler(qui)), 0, 1.1);
+    if (commerce) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#siLibre(this.#produit(p)), 0, 0.7);
     const { reprise } = COMMERCES[commerce] ?? {};
     if (reprise && (main?.type || main?.pc || main?.deco)) ajouter(reprise.x, reprise.y, reprise.z, 0.5, () => this.#reprise(), 0.2, 0.8);
     // Emplacements de machines
@@ -80,12 +80,9 @@ export class Interactions {
       }
     }
     if (commerce) return liste;
-    if (!main) {
-      ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => ({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
-      ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#tableau(lieu));
-    } else if (!main.boisson && !main.repas) {
-      ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
-    }
+    ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => this.#siLibre({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
+    ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#siLibre(this.#tableau(lieu)));
+    if (main) ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
     if (appart) {
       if (!main) {
         ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);
@@ -113,23 +110,33 @@ export class Interactions {
     return liste;
   }
 
+  /** Les mains prises : la même chose sans l'action. On dit pourquoi, et rien ne s'achète par accident. */
+  #siLibre(choix) {
+    if (!this.partie.main || !choix.agir) return choix;
+    return { texte: choix.texte, detail: 'Pose d’abord ce que tu tiens', ok: false };
+  }
+
   #emplacement(lieu, rang) {
     const { partie, actions } = this;
     const { main } = partie;
     const e = partie.emplacement(lieu, rang);
     const appart = lieu === 'appart';
     if (!e.ouvert) {
-      // Les mains prises, on ne propose pas d'achat par accident.
-      if (main || (rang > 0 && !partie.emplacement(lieu, rang - 1).ouvert)) return null;
-      return this.#achat(CONFIG.lieux[lieu].emplacements[rang], { texte: 'Débloquer cet emplacement', court: 'Débloquer', agir: () => actions.debloquer(lieu, rang) });
+      if (rang > 0 && !partie.emplacement(lieu, rang - 1).ouvert) return null;
+      return this.#siLibre(this.#achat(CONFIG.lieux[lieu].emplacements[rang], { texte: 'Débloquer cet emplacement', court: 'Débloquer', agir: () => actions.debloquer(lieu, rang) }));
     }
     if (main) return main.colis ? null : this.#poser(lieu, rang, e);
     const m = e.machine;
-    if (!m) return { texte: 'Emplacement libre', detail: appart ? 'Commande un PC sur ton laptop' : 'Commande une tour sur la borne', ok: false };
+    // Ce qui attend déjà par terre ne se recommande pas.
+    const parTerre = (type) => partie.etat.pieces.some((p) => p.type === type && lieuDe(p) === lieu);
+    if (!m) {
+      const detail = parTerre(appart ? 'boitier' : 'tour') ? `Prends ${appart ? 'le boîtier' : 'la tour'} qui est par terre` : appart ? 'Commande un PC sur ton laptop' : 'Commande une tour sur la borne';
+      return { texte: 'Emplacement libre', detail, ok: false };
+    }
     if (!complete(m)) {
       const manque = pieceManquante(m);
       if (appart) return this.#regarder(rang, `Il manque ${avecArticle(manque)}`, 'Regarder dedans');
-      return { texte: manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: 'À commander sur la borne', ok: false };
+      return { texte: manque === 'palette' ? 'Ajoute des palettes' : 'Ajoute des cartes graphiques', detail: parTerre(manque) ? 'Prends celles qui sont par terre' : 'À commander sur la borne', ok: false };
     }
     if (!prete(m)) {
       if (!appart) return { texte: 'BRANCHER', detail: 'Courant et Ethernet', court: 'Brancher', fit: true, fantome: { cable: 'tour', lieu, rang }, agir: () => actions.brancher(lieu, rang) };
@@ -169,7 +176,7 @@ export class Interactions {
     if (e.machine?.genre === 'tour' && type !== 'tour') {
       const prevues = prevoir(e.machine, main);
       places = prevues.map((p) => [p.place, p.rang, p.palette]);
-      detail = `${nomPiece(type, niveau)} ×${prevues.length}${remplace === null ? '' : ', remplace les anciennes'}`;
+      detail = `${nomPiece(type, niveau)} ×${prevues.length}${prevues.some((p) => p.remplace !== null) ? ', à la place des moins bonnes' : ''}`;
     }
     return { texte: 'FIT', detail, court: 'FIT', fit: true, fantome: { type, niveau, lieu, rang, place: essai.place ?? 0, places }, agir };
   }

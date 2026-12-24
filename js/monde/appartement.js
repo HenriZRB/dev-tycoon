@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Shape, ExtrudeGeometry } from '../lib/three.js';
+import { BufferGeometry, Float32BufferAttribute } from '../lib/three.js';
 import { APPART as A, ESCALIER, ETABLI, FRIGO, OBJETS, PALIER, PORTE } from './plan.js';
 
 /** L'appartement de départ : un studio sous les toits, avec vue sur la rue. */

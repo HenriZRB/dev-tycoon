@@ -20,7 +20,7 @@ const couleur = new Color();
 
 /** Matières qui reçoivent la lumière calculée d'avance (voir lumiere.js). */
 export const CUITES = new Set(['parquet', 'briques', 'beton', 'betonPoli', 'bitume', 'trottoir', 'enduit', 'bois', 'tissu', 'bardage', 'carton',
-  'peint', 'mat', 'plastique', 'laque', 'metal', 'metalSombre', 'feuille', 'feuillage', 'voilage', 'grille', 'carreaux', 'faience', 'osier', 'marbre', 'gourmand']);
+  'peint', 'mat', 'plastique', 'laque', 'metal', 'metalSombre', 'feuille', 'feuillage', 'voilage', 'grille', 'carreaux', 'faience', 'osier', 'marbre', 'gourmand', 'paves', 'gazon']);
 
 /**
  * Découpe les triangles plus longs que la maille : la lumière cuite est rangée
@@ -97,6 +97,22 @@ export class Constructeur {
     this.zone = 'monde';
     // Taille maximale des triangles, 0 pour ne rien découper
     this.maille = 0;
+    // Repère où poser les formes suivantes, null pour celui du monde
+    this.repere = null;
+  }
+
+  /**
+   * Tout ce que « construire » pose est tourné d'un angle autour du point (x, z), puis amené là.
+   * Pour les collisions, un quart de tour garde des boîtes exactes ; un autre angle les élargit.
+   */
+  dansRepere({ x = 0, y = 0, z = 0, ry = 0 }, construire) {
+    const avant = this.repere;
+    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), ry);
+    const m = new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(1, 1, 1));
+    this.repere = avant ? { m: avant.m.clone().multiply(m), q: avant.q.clone().multiply(q), ry: avant.ry + ry } : { m, q, ry };
+    construire(this);
+    this.repere = avant;
+    return this;
   }
 
   /** Les formes suivantes vont dans cette zone. */
@@ -148,6 +164,7 @@ export class Constructeur {
     const lot = this.#lot(matiere);
     rotation.setFromEuler(euler.set(rx, ry, rz));
     matrice.compose(point.set(x, y, z), rotation, echelle.set(sx, sy, sz));
+    if (this.repere) matrice.premultiply(this.repere.m);
     this.#ombre(matiere, silhouette);
     if (this.maille > 0 && CUITES.has(matiere) && !couleurs) {
       geometrie.computeBoundingBox();
@@ -179,6 +196,7 @@ export class Constructeur {
         lot.uv.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
       }
       normale.divide(echelle).applyQuaternion(rotation).normalize();
+      if (this.repere) normale.applyQuaternion(this.repere.q);
       lot.normales.push(normale.x, normale.y, normale.z);
       // « couleurs » : la géométrie apporte ses propres couleurs de sommet.
       if (couleurs) lot.couleurs.push(geometrie.attributes.color.getX(i), geometrie.attributes.color.getY(i), geometrie.attributes.color.getZ(i));
@@ -208,6 +226,11 @@ export class Constructeur {
 
   /** Collision seule, sans rien dessiner. */
   mur(x, y, z, l, h, p, ry = 0) {
+    if (this.repere) {
+      ry += this.repere.ry;
+      point.set(x, y, z).applyMatrix4(this.repere.m);
+      ({ x, y, z } = point);
+    }
     const c = Math.abs(Math.cos(ry));
     const s = Math.abs(Math.sin(ry));
     const dx = (l * c + p * s) / 2;

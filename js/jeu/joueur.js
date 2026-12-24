@@ -96,6 +96,8 @@ export class Joueur {
     this.lisseY = this.position.y;
     this.pas = 0;
     this.yeux = new Vector3();
+    /** Ce que dit la limite du décor contre laquelle on pousse, null sinon. */
+    this.limite = null;
   }
 
   placer({ x, y, z, cap, tangage }) {
@@ -148,6 +150,7 @@ export class Joueur {
       return;
     }
     // Sinon on s'arrête contre l'obstacle.
+    if (obstacle.dit) this.limite = obstacle.dit;
     const bord = distance > 0 ? obstacle[`${axe}0`] - RAYON - 0.0005 : obstacle[`${axe}1`] + RAYON + 0.0005;
     if ((bord - p[axe]) * distance >= 0 && Math.abs(bord - p[axe]) <= Math.abs(distance)) {
       const garde = p[axe];
@@ -160,6 +163,7 @@ export class Joueur {
   /** commandes : { avant, cote } de -1 à 1, saut, course. */
   /** « elan » : tant de fois plus vite, après une bonne boisson. */
   avancer(dt, { avant = 0, cote = 0, saut = false, course = false, elan = 1 }) {
+    this.limite = null;
     const force = Math.min(1, Math.hypot(avant, cote));
     const allure = (course ? 5.4 : 3.5) * elan;
     const sin = Math.sin(this.cap);

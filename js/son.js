@@ -44,6 +44,7 @@ export class Sons {
     const d = this.bruit.getChannelData(0);
     for (let i = 0; i < n; i += 1) d[i] = Math.random() * 2 - 1;
     this.#ventilateurs();
+    this.#roulement();
   }
 
   regler(muet) {
@@ -118,7 +119,57 @@ export class Sons {
     v.connect(grave).connect(souffle).connect(this.sortie);
     v.start();
     this.ville = souffle.gain;
+    // L'eau de la fontaine : un bruit clair, filtré haut
+    const w = c.createBufferSource();
+    w.buffer = this.bruit;
+    w.loop = true;
+    w.playbackRate.value = 0.9;
+    const clair = c.createBiquadFilter();
+    clair.type = 'bandpass';
+    clair.frequency.value = 1500;
+    clair.Q.value = 0.35;
+    const filet = c.createGain();
+    filet.gain.value = 0;
+    w.connect(clair).connect(filet).connect(this.sortie);
+    w.start();
+    this.eau = filet.gain;
     this.prochainOiseau = 3;
+  }
+
+  /** Le métro sur son viaduc : un grondement grave, et le chuintement des roues qu'on n'entend que de près. */
+  #roulement() {
+    const c = this.contexte;
+    const [grave, roues] = [['lowpass', 190, 0.5], ['bandpass', 680, 1]].map(([type, frequence, vitesse]) => {
+      const s = c.createBufferSource();
+      s.buffer = this.bruit;
+      s.loop = true;
+      s.playbackRate.value = vitesse;
+      const f = c.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = frequence;
+      const g = c.createGain();
+      g.gain.value = 0;
+      s.connect(f).connect(g).connect(this.sortie);
+      s.start();
+      return g.gain;
+    });
+    this.rame = { grave, roues };
+  }
+
+  /** volume : ce qu'on entend de la rame, 0 à 1. proche : 1 juste en dessous, 0 au loin. */
+  metro(volume, proche) {
+    if (!this.rame) return;
+    this.#glisser(this.rame.grave, volume * 0.8, 0.25);
+    this.#glisser(this.rame.roues, volume * proche * 0.09, 0.25);
+  }
+
+  /** Les roues d'un bogie passent un joint de rail : « ta-dam ». */
+  joint(volume) {
+    if (!this.rame || this.muet || volume < 0.02 || this.contexte.state !== 'running') return;
+    for (const [t, v] of [[0, 1], [0.13, 0.8]]) {
+      this.#note(96, t, 0.13, { volume: 0.2 * volume * v, vers: 58, forme: 'triangle' });
+      this.#souffle(t, 0.07, { volume: 0.2 * volume * v, frequence: 420, q: 0.9 });
+    }
   }
 
   /** Fait glisser un réglage vers une valeur, sans répéter l'ordre à chaque image. */
@@ -140,6 +191,11 @@ export class Sons {
       const n = 2 + Math.floor(Math.random() * 4);
       for (let i = 0; i < n; i += 1) this.#note(base * (1 + Math.random() * 0.12), i * (0.11 + Math.random() * 0.04), 0.09, { volume: 0.012 + Math.random() * 0.012, vers: base * (1.15 + Math.random() * 0.25) });
     }
+  }
+
+  /** Le bruit de l'eau, de 0 (loin) à 1 (au bord). */
+  fontaine(volume) {
+    if (this.eau) this.#glisser(this.eau, volume * 0.075, 0.2);
   }
 
   ambiance(volume, intensite) {
@@ -328,6 +384,11 @@ export class Sons {
   _lit() {
     this.#souffle(0, 0.5, { volume: 0.09, frequence: 520, vers: 260, q: 0.6 });
     this.#souffle(0.28, 0.55, { volume: 0.11, frequence: 340, vers: 180, q: 0.7 });
+  }
+
+  /** Une bande de pigeons qui décolle. */
+  _envol() {
+    for (let i = 0; i < 13; i += 1) this.#souffle(i * 0.052 + Math.random() * 0.02, 0.05, { volume: 0.13 * (1 - i / 16), frequence: 620 + Math.random() * 500, q: 0.9 });
   }
 
   _clavier() {
