@@ -44,6 +44,11 @@ export class Particules {
     for (let i = 0; i < 16; i += 1) this.#emettre(this.miette, point, { vitesse: 0.16, monte: 0.12, vie: 0.6, couleurs: ['#e9c07a', '#c98a45', '#f7e3b8'], chute: 3 });
   }
 
+  /** Un peu de poussière qui retombe doucement. */
+  poussiere(point) {
+    for (let i = 0; i < 5; i += 1) this.#emettre(this.miette, point, { vitesse: 0.22, monte: 0.2, vie: 1.1, couleurs: ['#d9d3c6', '#bdb6a8', '#efeadd'], chute: 0.5 });
+  }
+
   avancer(dt) {
     for (const r of [this.lumiere, this.carton, this.miette]) {
       const p = r.g.attributes.position;

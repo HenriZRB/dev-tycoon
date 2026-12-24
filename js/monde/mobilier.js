@@ -291,9 +291,9 @@ export function peindreEcran({ toile, texture }, { heure, argent, mails, fond },
   x.textAlign = 'right';
   x.fillText('Quitter', l - 22, 28);
   x.fillText(argent, l - 52 - x.measureText('Quitter').width, 28);
-  const cote = h * 0.25;
+  const cote = h * 0.215;
   APPLIS.forEach(([id, nom], i) => {
-    const cx = l / 2 + (i - 1.5) * cote * 1.32;
+    const cx = l / 2 + (i - (APPLIS.length - 1) / 2) * cote * 1.32;
     const cy = h * 0.46;
     const icone = imageDe(adresseIcone(id), surArrivee);
     if (icone) x.drawImage(icone, cx - cote / 2, cy - cote / 2, cote, cote);

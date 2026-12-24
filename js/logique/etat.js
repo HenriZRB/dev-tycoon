@@ -1,6 +1,9 @@
 import { CONFIG } from '../config.js';
 import { placesGpu } from './machines.js';
 
+/** Ce qu'on peut confier à un robot : tout ; colis et montage ; contrats seulement ; la maintenance d'un lieu. */
+export const ROLES = ['tout', 'montage', 'contrats', 'maintenance'];
+
 /** Une partie neuve : uniquement des données simples, prêtes pour JSON. */
 export function nouvelEtat() {
   return {
@@ -36,6 +39,9 @@ export function nouvelEtat() {
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
     // Investisseurs : parts vendues [{ qui, part, montant, objectif: { revenu, reste } | null }], meilleurs gains atteints, rendez-vous.
     capital: { parts: [], sommet: 0, attentes: {}, vu: false },
+    // Robots au travail (voir robots.js), et ce qu'ils achètent sans demander. vu : le joueur connaît leur page.
+    robots: [],
+    automatique: { achats: false, vu: false },
     joueur: null,
     numero: 1,
     stats: { gagne: 0, contrats: 0, machines: 0, pieces: 0 },
@@ -59,6 +65,7 @@ function lirePiece(p) {
 const estDeco = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.deco, v);
 const estRepas = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.repas, v);
 const estChat = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.chats.liste, v);
+const estRobot = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.robots.noms, v);
 
 function lireArticle(a) {
   if (a?.deco) {
@@ -74,13 +81,17 @@ function lireArticle(a) {
     exiger(estChat(a.chat));
     return { chat: a.chat };
   }
+  if (a?.robot) {
+    exiger(estRobot(a.robot));
+    return { robot: a.robot };
+  }
   return lirePiece(a);
 }
 
 function lireMachine(m, genre) {
   if (m === null || m === undefined) return null;
   exiger(estObjet(m) && m.genre === genre);
-  const commun = { courant: m.courant === true, reseau: m.reseau === true, marche: m.marche === true };
+  const commun = { courant: m.courant === true, reseau: m.reseau === true, marche: m.marche === true, ...(m.repos === true ? { repos: true } : {}) };
   if (genre === 'pc') {
     exiger(estObjet(m.pieces) && Array.isArray(m.gpu));
     const pieces = {};
@@ -131,6 +142,33 @@ function lireCapital(b, capital) {
   }
 }
 
+/** Ce qu'un robot tenait. Illisible, il repart les mains vides, sans perdre la partie. */
+function lireMains(m) {
+  try {
+    if (['courant', 'reseau'].includes(m?.cable)) return { cable: m.cable };
+    if (Array.isArray(m?.colis)) return { colis: m.colis.map(lireArticle) };
+    if (m?.pc) return { pc: lireMachine(m.pc, 'pc') };
+    return m ? lirePiece(m) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Les robots sont arrivés plus tard : une ancienne partie n'en a pas. Un inconnu ou un double ne bloque rien, et chacun vit dans un lieu à soi. */
+function lireRobots(liste, e) {
+  const chez = (lieu) => Object.hasOwn(CONFIG.lieux, lieu ?? '') && e.lieux[lieu].achete;
+  for (const r of Array.isArray(liste) ? liste : []) {
+    if (!estObjet(r) || !estRobot(r.id) || e.robots.some((x) => x.id === r.id)) continue;
+    const lieu = chez(r.lieu) ? r.lieu : 'appart';
+    const bilan = Object.fromEntries(['montes', 'contrats'].map((cle) => [cle, entier(r.bilan?.[cle], 0) ? r.bilan[cle] : 0]));
+    const poste = chez(r.poste) ? r.poste : null;
+    // Un seul à la maintenance par lieu, et jamais « partout ».
+    const libre = poste && !e.robots.some((x) => x.role === 'maintenance' && x.poste === poste);
+    const role = ROLES.includes(r.role) && (r.role !== 'maintenance' || libre) ? r.role : 'tout';
+    e.robots.push({ id: r.id, lieu, actif: r.actif !== false, role, poste, main: lireMains(r.main), chantier: entier(r.chantier, 0, e.lieux[lieu].emplacements.length - 1) ? r.chantier : null, bilan });
+  }
+}
+
 /** Relit une sauvegarde champ par champ. Renvoie null si elle est abîmée ou d'une autre version. */
 export function restaurerEtat(brut) {
   try {
@@ -166,8 +204,8 @@ export function restaurerEtat(brut) {
     });
     e.colis = liste(brut.colis).map((c) => {
       exiger(estObjet(c) && entier(c.id, 0));
-      // nu : un PC ou un croissant posé tel quel, sans carton.
-      return { id: c.id, articles: liste(c.articles).map(lireArticle), ...lirePosition(c), ...(c.nu === true ? { nu: true } : {}) };
+      // nu : un PC ou un croissant posé tel quel, sans carton. laisse : un robot l'a lâché, un robot le reprendra.
+      return { id: c.id, articles: liste(c.articles).map(lireArticle), ...lirePosition(c), ...(c.nu === true ? { nu: true } : {}), ...(c.laisse === true ? { laisse: true } : {}) };
     });
     e.pieces = liste(brut.pieces).map((p) => ({ id: entier(p?.id, 0) ? p.id : 0, ...lirePiece(p), ...lirePosition(p) }));
     if (brut.main) {
@@ -213,6 +251,8 @@ export function restaurerEtat(brut) {
     if (entier(brut.numero, 1)) e.numero = brut.numero;
 
     if (estObjet(brut.capital)) lireCapital(brut.capital, e.capital);
+    lireRobots(brut.robots, e);
+    if (estObjet(brut.automatique)) e.automatique = { achats: brut.automatique.achats === true, vu: brut.automatique.vu === true };
 
     if (estObjet(brut.joueur)) {
       try {

@@ -1,20 +1,30 @@
 /**
- * Un robot joue la partie entière : il achète toujours ce qui rapporte le plus vite,
+ * Un joueur automatique joue la partie entière : il achète toujours ce qui rapporte le plus vite,
  * en comptant le temps des gestes. Sert à vérifier le rythme du jeu.
- * Seul : node tests/robot.mjs affiche les étapes.
+ * node tests/robot.mjs affiche les étapes ; « seul » : sans robots ; « auto » : avec leurs achats automatiques.
  */
 import { pathToFileURL } from 'node:url';
 import { CONFIG } from '../js/config.js';
 import { catalogue, infos, nouveauPC, nouvelleTour, plusFaible, prixPiece, puissance, rang, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
+import { LIVRAISONS } from '../js/monde/plan.js';
 
 const GESTE = 3.2; // secondes par action du joueur
 const HANGARS = ['petitHangar', 'moyenHangar', 'grandHangar'];
 
-export function jouer({ heuresMax = 14, graine = 11 } = {}) {
+/** robots : en achète-t-il ? Il passe alors de vraies commandes, et ce sont eux qui montent. auto : ils commandent aussi eux-mêmes. */
+export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false } = {}) {
   let g = graine;
   const p = new Partie({ alea: () => { g = (g * 1664525 + 1013904223) >>> 0; return g / 4294967296; } });
   const { lieux: L } = p.etat;
+  p.etat.automatique.achats = auto;
+  p.sur('livraison', ({ lieu, articles }) => {
+    const { x, y, z, piles } = LIVRAISONS[lieu];
+    const [dx, dz] = piles[p.etat.numero % piles.length];
+    const { id } = p.poserColis(articles, { x: x + dx, y, z: z + dz, cap: 0 });
+    // La première caisse, il l'ouvre lui-même.
+    if (articles[0].robot && !p.robots.debout() && p.prendreColis(id)) p.deballerRobot({ x: 0.5, y: 3.2, z: -10.5, cap: 0 });
+  });
   const jalons = new Map();
   const noter = (nom) => { if (nom && !jalons.has(nom)) jalons.set(nom, { temps: p.etat.temps, revenu: p.revenu() }); };
 
@@ -24,6 +34,7 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
   const attendre = (s) => {
     p.avancer(s);
     signer();
+    if (robots) confier();
   };
   const pc = (pieces) => {
     const m = nouveauPC(pieces.boitier);
@@ -38,26 +49,51 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
   const valeur = (m) => m.palettes.reduce((s, q) => s + q.gpu.reduce((a, n) => a + prixPiece('carteGraphique', n), prixPiece('palette', q.niveau)), prixPiece('tour', m.niveau));
   const { taux, exposant } = CONFIG.ia;
   const gain = (tf) => taux * ((p.puissance() + tf) ** exposant - p.puissance() ** exposant) * p.bonusIA();
-  const marge = (id) => p.capacite(id) - p.charge(id);
+  const marge = (id) => p.capacite(id) - p.charge(id) - promises(id).reduce((s, m) => s + watts(m), 0);
+  const aides = () => p.etat.robots.some((r) => p.robots.monteur(r));
+  /** Un robot pour monter, deux à partir du quatrième ; les autres entretiennent chacun un lieu, le plus puissant d'abord. */
+  const confier = () => {
+    const lieux = Object.keys(L).filter((id) => L[id].emplacements.some((e) => e.machine?.marche)).sort((a, b) => p.puissance(b) - p.puissance(a));
+    const { robots: liste } = p.etat;
+    const mains = liste.slice(liste.length > 3 ? 2 : 1);
+    const libres = mains.filter((r) => !lieux.slice(0, mains.length).includes(r.poste));
+    for (const id of lieux.slice(0, mains.length)) if (!p.robots.mainteneur(id)) p.robots.regler(libres.shift().id, { role: 'maintenance', poste: id });
+  };
+  /** Machines commandées que les robots n'ont pas encore allumées, dans ce lieu ou partout. */
+  const enCours = Object.fromEntries(Object.keys(L).map((id) => [id, []]));
+  const promises = (id = null) => (id ? enCours[id] : Object.values(enCours).flat());
+  p.sur('allumage', ({ lieu, par }) => { if (par) enCours[lieu].shift(); });
+  /** Ce qu'une machine de plus rapportera, une fois montées celles qui sont en route. */
+  const enPlus = (m) => { const deja = promises().reduce((s, x) => s + puissance(x), 0); return gain(deja + puissance(m)) - gain(deja); };
+  /** Les premières places libres attendent déjà leur machine. */
+  const place = (id) => L[id].emplacements.flatMap((e, i) => (e.machine && !(e.machine.genre && enCours[id].length && !e.machine.marche) ? [] : [i]))[enCours[id].length] ?? -1;
 
   function idees() {
     const liste = [];
     const ajouter = (prix, rapport, duree, faire, nom) => { if (rapport > 0) liste.push({ prix, rapport, duree, faire, nom }); };
     const appart = L.appart.emplacements;
-    const vide = (e) => e.findIndex((x) => x.ouvert && !x.machine);
-    const ferme = (e) => e.findIndex((x) => !x.ouvert);
-    for (const pack of CONFIG.packs) {
-      const rang = vide(appart) >= 0 ? vide(appart) : ferme(appart);
-      const m = pc(pack.pieces);
-      if (rang < 0 || watts(m) > marge('appart')) continue;
-      const place = appart[rang].ouvert ? 0 : CONFIG.lieux.appart.emplacements[rang];
-      ajouter(p.prixPack(pack) + place, gain(puissance(m)), 6 + 14 * GESTE, () => {
-        appart[rang] = { ouvert: true, machine: m };
-        p.etat.argent -= p.prixPack(pack) + place;
-      }, `PC ${rang + 1}`);
-    }
+    /** Une machine de plus dans ce lieu : commandée pour les robots, sinon montée de ses mains. */
+    const machine = (id, m, prix, gestes, commander, nom) => {
+      const rang = place(id);
+      if (rang < 0 || watts(m) > marge(id)) return;
+      const acces = L[id].emplacements[rang].ouvert ? 0 : CONFIG.lieux[id].emplacements[rang];
+      // Avec leurs achats automatiques, il ne fait qu'ouvrir des emplacements : ils les remplissent.
+      if (auto && aides()) {
+        if (acces) ajouter(acces, enPlus(m), GESTE, () => p.debloquer(id, rang), null);
+        return;
+      }
+      ajouter(prix + acces, enPlus(m), aides() ? 3 * GESTE : 6 + gestes * GESTE, () => {
+        if (acces) p.debloquer(id, rang);
+        if (aides() && commander()) enCours[id].push(m);
+        else {
+          L[id].emplacements[rang].machine = m;
+          p.etat.argent -= prix;
+        }
+      }, `${nom} ${rang + 1}`);
+    };
+    for (const pack of CONFIG.packs) machine('appart', pc(pack.pieces), p.prixPack(pack), 14, () => p.commanderPack('appart', pack, false), 'PC');
     for (const e of appart) {
-      if (!e.machine) continue;
+      if (!e.machine?.marche) continue;
       for (const type of CONFIG.montage) {
         const actuel = type === 'carteGraphique' ? plusFaible(e.machine.gpu) : e.machine.pieces[type];
         const suivant = catalogue(type).find((m) => !m.pro && rang(type, m.niveau) > rang(type, actuel));
@@ -73,6 +109,11 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
       const suivante = L[id].achete && p.electriciteSuivante(id);
       if (suivante && p.charge(id) > 0.55 * p.capacite(id)) ajouter(suivante.prix, p.revenuPlein() * 0.25, 6, () => p.ameliorerElectricite(id), `${id} : ${suivante.watts} W`);
     }
+    if (robots && p.puissance() > 0 && p.robots.prochain() && !p.etat.enRoute.some((c) => c.articles[0].robot)) {
+      // Le premier fait surtout gagner du temps ; les autres, la maintenance d'un lieu de plus.
+      const id = p.robots.prochain();
+      ajouter(CONFIG.robots.prix, p.etat.robots.length ? p.revenuPlein() * CONFIG.robots.maintenance : CONFIG.robots.prix / 240, 3 * GESTE, () => p.acheterRobot('appart'), CONFIG.robots.noms[id]);
+    }
     const v = p.versionSuivante();
     if (v && p.etat.ia.travail === null && p.puissance() > 0 && v.travail / p.puissance() < 900) ajouter(v.prix, p.revenuPlein() * (v.bonus / p.bonusIA() - 1), 5, () => p.entrainerIA(), `IA ${v.nom}`);
     for (const id of HANGARS) {
@@ -83,15 +124,11 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
         break;
       }
       const e = L[id].emplacements;
-      const rang = vide(e) >= 0 ? vide(e) : ferme(e);
       for (const pack of CONFIG.packsTour) {
         const m = tour(pack);
-        if (rang >= 0 && watts(m) <= marge(id)) {
-          const place = e[rang].ouvert ? 0 : emplacements[rang];
-          ajouter(p.prixTour(pack) + place, gain(puissance(m)), 6 + 9 * GESTE, () => { e[rang] = { ouvert: true, machine: m }; p.etat.argent -= p.prixTour(pack) + place; }, `${id} : tour ${rang + 1}`);
-        }
+        machine(id, m, p.prixTour(pack), 9, () => p.commanderTour(id, pack), `${id} : tour`);
         for (const x of e) {
-          if (!x.machine || watts(m) - watts(x.machine) > marge(id)) continue;
+          if (!x.machine?.marche || watts(m) - watts(x.machine) > marge(id)) continue;
           const prix = Math.max(1, p.prixTour(pack) - valeur(x.machine) * CONFIG.reprise);
           ajouter(prix, gain(puissance(m) - puissance(x.machine)), 6 + 9 * GESTE, () => { p.etat.argent -= prix; x.machine = m; }, null);
         }
@@ -105,6 +142,11 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
     const score = (i) => i.prix / i.rapport + Math.max(0, i.prix - p.etat.argent) / revenu;
     const but = idees().sort((a, b) => score(a) - score(b))[0];
     if (!but) {
+      // Les robots remplissent encore les dernières places.
+      if (auto && Object.values(L).some((l) => l.emplacements.some((e) => !e.machine?.marche))) {
+        attendre(1);
+        continue;
+      }
       noter('fin');
       break;
     }
@@ -120,7 +162,7 @@ export function jouer({ heuresMax = 14, graine = 11 } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { jalons, partie } = jouer();
+  const { jalons, partie } = jouer({ robots: !process.argv.includes('seul'), auto: process.argv.includes('auto') });
   for (const [nom, { temps, revenu }] of jalons) console.log(`${(temps / 60).toFixed(1).padStart(7)} min  ${nom.padEnd(28)} ${Math.round(revenu).toLocaleString('fr-FR').padStart(9)} €/s`);
   console.log(partie.etat.stats.contrats, 'contrats');
 }

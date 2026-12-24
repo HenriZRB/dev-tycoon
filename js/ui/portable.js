@@ -7,6 +7,7 @@ import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } fro
 import { pointsForts } from './fiches.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
+import { creerPageRobots } from './page-robots.js';
 
 /**
  * Le laptop. Sur le bureau, les icônes des applications sont au milieu ; quand on en ouvre une,
@@ -80,12 +81,15 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     return element;
   };
 
+  /** À refaire à chaque image, avec cet élément. */
+  const veiller = (element, agir) => vivant.push([element, null, agir]);
+
   /** Une page d'application : tout le contenu tient dans une colonne centrée. */
   const page = (style, ...contenu) => creer('div', { classe: `fenetre ${style}` }, creer('div', { classe: 'contenu-page' }, ...contenu));
 
   function bouton(libelle, prix, action, attributs = {}) {
     const b = creer('button', { type: 'button', classe: 'achat', clic: action, ...attributs }, creer('b', { texte: libelle }), prix === null ? null : creer('span', { texte: euros(prix) }));
-    if (prix !== null) vivant.push([b, null, () => { b.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
+    if (prix !== null) veiller(b, () => classe(b, 'trop-cher', partie.etat.argent < prix));
     return b;
   }
 
@@ -192,12 +196,12 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   }
 
   /** Choix de l'adresse de livraison. */
-  function livrer(possibles, vers) {
+  function livrer(possibles, vers, choisir = (id) => { destination[rayon] = id; ouvrir('navigateur'); }) {
     const ici = lieu();
     const choix = creer('div', { classe: 'livrer' });
     if (possibles.length > 1) {
       choix.append(creer('span', { texte: 'Livrer à' }));
-      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === vers ? 'actif' : '', 'data-livrer': id, clic: () => { destination[rayon] = id; ouvrir('navigateur'); }, texte: id === ici ? `${CONFIG.lieux[id].nom} (ici)` : CONFIG.lieux[id].nom }));
+      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === vers ? 'actif' : '', 'data-livrer': id, clic: () => choisir(id), texte: id === ici ? `${CONFIG.lieux[id].nom} (ici)` : CONFIG.lieux[id].nom }));
     } else {
       choix.append(creer('span', { texte: `Livré ${vers === ici ? 'ici' : 'à'} : ${CONFIG.lieux[vers].nom}` }));
     }
@@ -223,7 +227,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         texte(acheter, 'En route');
         setTimeout(() => texte(acheter, 'Acheter'), 1400);
       } });
-      vivant.push([acheter, null, () => { acheter.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
+      veiller(acheter, () => classe(acheter, 'trop-cher', partie.etat.argent < prix));
       liste.append(creer('li', { classe: 'produit' }, vignette(`deco-${id}`, ''), creer('h3', { texte: nom }), creer('p', { texte: description }), creer('div', { classe: 'produit-pied' }, creer('strong', { texte: euros(prix) }), acheter)));
     }
     return liste;
@@ -313,7 +317,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       if (m.pro && !pro) return;
       const prix = m.prix * qte;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-produit': `${type}-${niveau}`, texte: 'Acheter', clic: () => { if (partie.commander(vers, [{ type, niveau, qte }], prix)) surFermer(); } });
-      vivant.push([acheter, null, () => { acheter.classList.toggle('trop-cher', partie.etat.argent < prix); }]);
+      veiller(acheter, () => classe(acheter, 'trop-cher', partie.etat.argent < prix));
       liste.append(creer(
         'li', { classe: 'produit' },
         vignette(`${type}-${niveau}`, ''),
@@ -374,7 +378,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         const barre = creer('i');
         const reste = creer('span');
         suivre(reste, () => `encore ${secondes(c.reste * secondesParHeure)}`);
-        vivant.push([barre, null, () => { barre.style.width = `${((1 - c.reste / c.heures) * 100).toFixed(1)}%`; }]);
+        veiller(barre, () => { barre.style.width = `${((1 - c.reste / c.heures) * 100).toFixed(1)}%`; });
         liste.append(creer('li', {}, creer('b', { texte: client(c.client)[0] }), creer('span', { texte: `${c.part} % de ta puissance` }), reste, creer('strong', { texte: `+${euros(c.paie)}` }), creer('div', { classe: 'barre' }, barre)));
       }
       zone.append(liste);
@@ -395,7 +399,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       chiffre('En contrat', () => `${partie.partReservee()} %`),
       partie.etat.capital.vu ? chiffre('À toi', () => `${nombre(100 - partie.partInvestie())} %`) : null));
     const [graphique, tracer] = gains.dessiner();
-    vivant.push([graphique, null, tracer]);
+    veiller(graphique, tracer);
     zone.append(graphique);
 
     const version = CONFIG.ia.versions[partie.etat.ia.version];
@@ -407,7 +411,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
         bouton(`Entraîner la ${suivante.nom}`, suivante.prix, () => { if (partie.entrainerIA()) ouvrir('ia'); }, { classe: 'achat plein', 'data-entrainer': '' }));
     } else {
       const barre = creer('i');
-      vivant.push([barre, null, () => { barre.style.width = `${(Math.min(1, partie.etat.ia.travail / suivante.travail) * 100).toFixed(1)}%`; }]);
+      veiller(barre, () => { barre.style.width = `${(Math.min(1, partie.etat.ia.travail / suivante.travail) * 100).toFixed(1)}%`; });
       const reste = creer('p');
       suivre(reste, () => {
         const v = partie.puissance();
@@ -455,7 +459,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       const suite = creer('span');
       const barre = creer('i');
       suivre(suite, () => (p.objectif ? `Objectif ${nombre(p.objectif.revenu)} €/s, encore ${secondes(p.objectif.reste)}` : `A mis ${euros(p.montant)}`));
-      if (p.objectif) vivant.push([barre, null, () => { barre.style.width = `${(Math.min(1, partie.revenuPlein() / (p.objectif?.revenu ?? 1)) * 100).toFixed(1)}%`; }]);
+      if (p.objectif) veiller(barre, () => { barre.style.width = `${(Math.min(1, partie.revenuPlein() / (p.objectif?.revenu ?? 1)) * 100).toFixed(1)}%`; });
       liste.append(creer('li', {}, creer('b', { texte: nom }), creer('span', { texte: `${nombre(p.part)} % de tes gains` }), suite,
         bouton('Racheter', prix, () => { if (partie.racheter(p.qui)) ouvrir('ia'); }, { 'data-racheter': p.qui }),
         p.objectif ? creer('div', { classe: 'barre' }, barre) : null));
@@ -489,7 +493,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     corps.replaceChildren(boite);
   }
 
-  const ECRANS = { navigateur: boutique, mail, ia: monIA, lieux };
+  const pageRobots = creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ici: lieu, chezSoi: () => ['appart', ...hangars()], ouvrir: (nom, seule) => (seule ? rafraichir(nom) : ouvrir(nom)) });
+
+  const ECRANS = { navigateur: boutique, mail, ia: monIA, robots: (neuve) => corps.replaceChildren(pageRobots(neuve)), lieux };
 
   /** Les icônes glissent entre le milieu du bureau et le dock. */
   function glisser(avant) {
@@ -526,20 +532,23 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     texte($('portable-titre'), nom === 'navigateur' ? '' : APPLIS.find(([id]) => id === nom)?.[1] ?? '');
     pages.replaceChildren();
     if (nom === 'accueil') corps.replaceChildren();
-    else ECRANS[nom]();
+    else ECRANS[nom](autre);
     if (defile && corps.firstElementChild) corps.firstElementChild.scrollTop = defile;
     if (avant) glisser(avant);
     if (avant && nom !== 'accueil') deployer(nom);
     else if (bouge && nom !== 'accueil') corps.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: ELAN });
   }
 
-  for (const [signal, ecran] of [['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia'], ['objectif-atteint', 'ia'], ['objectif-manque', 'ia']]) {
-    partie.sur(signal, () => {
-      if (racine.hidden || appli !== ecran) return;
-      change = Date.now();
-      ouvrir(ecran);
-    });
+  /** La page change d'elle-même, si elle est ouverte. */
+  function rafraichir(ecran) {
+    if (racine.hidden || appli !== ecran) return;
+    change = Date.now();
+    ouvrir(ecran);
   }
+
+  for (const [signal, ecran] of [
+    ['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia'], ['objectif-atteint', 'ia'], ['objectif-manque', 'ia'],
+  ]) partie.sur(signal, () => rafraichir(ecran));
 
   return {
     ouvrir(nom = 'accueil') {
@@ -564,7 +573,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       return [appli, rayon, categorie, categorieTour].join('/');
     },
     /** Premier bouton à proposer sur cette page, à la manette. */
-    depart: () => (appli === 'accueil' ? applis.querySelector(`.appli-${precedente ?? 'navigateur'}`) : corps.querySelector('.achat') ?? corps.querySelector('.lien, .onglets .actif') ?? $('portable-retour')),
+    depart: () => (appli === 'accueil' ? applis.querySelector(`.appli-${precedente ?? 'navigateur'}`) : corps.querySelector('.achat, [data-regler]') ?? corps.querySelector('.lien, .onglets .actif') ?? $('portable-retour')),
     /** Un cran en arrière : l'application, puis le laptop. */
     reculer() {
       if (appli === 'accueil') surFermer();

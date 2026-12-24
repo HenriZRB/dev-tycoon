@@ -32,6 +32,8 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
   // Ce qui se fait tout de suite, ici puis ailleurs. Ce qui demande un achat attend.
   let achat = null;
   for (const id of lieux) {
+    // Les robots s'en occupent : on ne presse pas le joueur.
+    if (partie.robots.confie(id)) continue;
     for (const rang of etat.lieux[id].emplacements.keys()) {
       const etape = finir(partie, id, rang);
       if (etape && !etape.achat) return etape;
@@ -40,13 +42,15 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     const etape = ramasser(partie, id, dedans && !porteOuverte);
     if (etape) return etape;
   }
-  if (etat.enRoute.length) {
-    const { lieu: vers, reste } = etat.enRoute.reduce((a, b) => (b.reste < a.reste ? b : a));
+  const attendus = etat.enRoute.filter((c) => !partie.robots.confie(c.lieu));
+  if (attendus.length) {
+    const { lieu: vers, reste } = attendus.reduce((a, b) => (b.reste < a.reste ? b : a));
     return { phrase: reste > 10 ? 'Le livreur est en route…' : vers === 'appart' ? 'Le livreur monte chez toi…' : 'Le livreur arrive…', cible: null };
   }
+  if (lieux.some((id) => partie.robots.occupes(id)) && !partie.machines().some((m) => m.marche)) return { phrase: 'Tes robots s’occupent de tout…', cible: null };
   if (!partie.machines().some((m) => m.marche)) return achat ?? { phrase: 'Va sur ton laptop et commande un PC', cible: ordi('appart') };
   const debute = etat.stats.contrats === 0 && !etat.contrats.actifs.length;
-  if (debute && etat.contrats.offres.length) return { phrase: 'Tu as un mail : un contrat t’attend', cible: ordi(lieu) };
+  if (debute && etat.contrats.offres.length && !partie.robots.signe()) return { phrase: 'Tu as un mail : un contrat t’attend', cible: ordi(lieu) };
   if (achat) return achat;
   if (debute) return { phrase: 'Ton IA gagne de l’argent. Un client va t’écrire…', cible: null };
   return prochainAchat(partie, lieu, lieux, !dedans);
@@ -60,6 +64,7 @@ function enMain(partie, lieu, dedans) {
   if (main.deco) return dedans ? { phrase: 'Choisis sa place, puis pose-le', cible: null } : { phrase: 'Rentre le poser chez toi', cible: ENTREE };
   if (main.colis?.[0]?.deco) return { phrase: 'Ouvre le colis chez toi', cible: dedans ? null : ENTREE };
   if (main.colis?.[0]?.chat) return { phrase: dedans ? 'Ouvre la caisse' : `Rentre avec ${CONFIG.chats.liste[main.colis[0].chat].nom}`, cible: dedans ? null : ENTREE };
+  if (main.colis?.[0]?.robot) return dedans || HANGARS[lieu] ? { phrase: 'Ouvre la caisse où tu veux', cible: null } : { phrase: 'Rentre ouvrir la caisse chez toi', cible: ENTREE };
   if (main.cable) {
     const rang = partie.etat.lieux.appart.emplacements.findIndex((_, i) => partie.verifier('appart', i).ok);
     return rang < 0 ? { phrase: 'Tout est branché : range le câble', cible: bac(lieu) } : { phrase: 'Branche-le sur le PC', cible: emplacement('appart', rang) };
@@ -194,11 +199,17 @@ function ramasser(partie, id, sonne) {
 /** Le prochain achat intéressant : le moins cher parmi ceux qui font avancer. */
 function prochainAchat(partie, lieu, lieux, dehors) {
   const { etat } = partie;
+  // Le premier robot. Le joueur regarde la page « Robots », ou pas : on n'insiste plus.
+  if (!etat.automatique.vu && etat.argent >= CONFIG.robots.conseil && partie.robots.prochain() === Object.keys(CONFIG.robots.noms)[0]) {
+    return { phrase: 'Achète un robot : il montera tes PC à ta place', cible: ordi(lieu) };
+  }
   const idees = [];
+  // Avec les achats automatiques, ils remplissent les places libres et suivent pour le courant.
+  const servi = etat.automatique.achats && partie.robots.debout() > 0;
   for (const id of lieux) {
     const { emplacements } = etat.lieux[id];
     const { nom } = CONFIG.lieux[id];
-    const libre = emplacements.findIndex((e) => e.ouvert && !e.machine);
+    const libre = servi ? -1 : emplacements.findIndex((e) => e.ouvert && !e.machine);
     const ferme = emplacements.findIndex((e) => !e.ouvert);
     if (id === 'appart' && libre >= 0) {
       const pack = CONFIG.packs[Math.min(CONFIG.packs.length - 1, libre)];
@@ -211,7 +222,7 @@ function prochainAchat(partie, lieu, lieux, dehors) {
       idees.push({ prix: CONFIG.lieux[id].emplacements[ferme], avant: `Prochain but : un emplacement (${nom})`, pret: `Débloque un emplacement (${nom})`, cible: emplacement(id, ferme) });
     }
     const courant = partie.electriciteSuivante(id);
-    if (courant && partie.charge(id) > partie.capacite(id) * 0.6) idees.push({ prix: courant.prix, avant: `Prochain but : ${entier(courant.watts)} W (${nom})`, pret: `Améliore le tableau électrique (${nom})`, cible: tableau(id) });
+    if (courant && !servi && partie.charge(id) > partie.capacite(id) * 0.6) idees.push({ prix: courant.prix, avant: `Prochain but : ${entier(courant.watts)} W (${nom})`, pret: `Améliore le tableau électrique (${nom})`, cible: tableau(id) });
   }
   const version = partie.versionSuivante();
   if (version && etat.ia.travail === null) idees.push({ prix: version.prix, avant: `Prochain but : ton IA ${version.nom}`, pret: `Entraîne ton IA ${version.nom}`, cible: ordi(lieu) });

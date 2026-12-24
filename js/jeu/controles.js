@@ -9,12 +9,14 @@ const RAYON_MANCHE = 52;
 const REGARD = { cap: 2.7, elan: 1.5, tangage: 1.75 };
 
 export class Controles {
-  constructor(surface, { surAction, surTouche, surPoser, surTourner, surMode }) {
+  constructor(surface, { surAction, surTouche, surPoser, surTourner, surKick, surClaque, surMode }) {
     this.surface = surface;
     this.surAction = surAction;
     this.surTouche = surTouche;
     this.surPoser = surPoser;
     this.surTourner = surTourner;
+    this.surKick = surKick;
+    this.surClaque = surClaque;
     this.surMode = surMode;
     this.touches = new Set();
     this.dCap = 0;
@@ -67,7 +69,9 @@ export class Controles {
       }
       if (e.repeat) return;
       this.touches.add(e.code);
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.surAction();
+      if (e.code === 'KeyE') this.surAction();
+      if (e.code === 'KeyF') this.surKick();
+      if (e.code === 'KeyC') this.surClaque();
       if (e.code === 'KeyG') this.surPoser();
       if (e.code === 'KeyR') this.surTourner();
     });

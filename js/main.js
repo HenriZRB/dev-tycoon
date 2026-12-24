@@ -25,6 +25,7 @@ import { Noel3D } from './monde/ville/noel.js';
 import { Pigeons } from './monde/ville/pigeons.js';
 import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
+import { Robots3D } from './monde/robots/robots3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Chats3D } from './monde/chat/chat3d.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
@@ -48,6 +49,7 @@ import { Interactions } from './jeu/interactions.js';
 import { Penche } from './jeu/penche.js';
 import { Entretien } from './jeu/entretien.js';
 import { Calin } from './jeu/calin.js';
+import { Coups } from './jeu/coups.js';
 import { Placement } from './jeu/placement.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
@@ -57,6 +59,7 @@ import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
 import { anneeNoel, cestNoel } from './saison.js';
 import { client, MARCHE, MERCIS, VENTES } from './textes.js';
+import { activite, auLieu, blocage, nomRobot } from './textes-robots.js';
 import { Sons } from './son.js';
 
 // Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
@@ -149,6 +152,14 @@ const pigeons = new Pigeons(scene, collisions, { surEnvol: () => sons.jouer('env
 const metro = new Metro({ scene, sons });
 // Une fois tout le décor en place : les passants en font le tour.
 const rue = new Rue({ scene, gens, collisions, sons, partie, surParole: (...parole) => dire(...parole), surSonnette: (l) => annoncer(l) });
+const coups = new Coups(camera);
+const robots3d = new Robots3D({
+  scene, partie, matieres, portables, particules, collisions, sons,
+  vues: (l) => vues(l),
+  seVoit: (l) => (l === 'appart' ? decorAppart.visible : hangars.vues.get(l).pres === true),
+  ouvrirPorte: () => { if (!porte.ouverte) actions.porte(); },
+  surParole: (...parole) => dire(...parole), decrire: (id) => activite(partie, id),
+});
 const reflets = new Reflets(moteur, scene);
 /** La boutique de composants a sa propre photo : ses pièces restent bien éclairées, vues de la rue. */
 const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (texture) => etalage.eclairer(texture) });
@@ -231,7 +242,7 @@ const tourner = () => {
   sons.jouer('tourner');
 };
 
-const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surTourner: tourner, surMode: () => presenterCommandes() });
+const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surTourner: tourner, surKick: () => actions.kick(), surClaque: () => actions.claque(), surMode: () => presenterCommandes() });
 controles.sensibilite = reglages.sensibilite;
 
 const hud = creerHud({
@@ -240,6 +251,8 @@ const hud = creerHud({
   surAction: agir,
   surPoser: poser,
   surTourner: tourner,
+  surKick: () => actions.kick(),
+  surClaque: () => actions.claque(),
   surMenu: () => ouvrirMenu(true),
 });
 
@@ -271,7 +284,7 @@ function presenterCommandes() {
   }
   const aides = {
     'accueil-manette': [['croix', 'jouer'], [['stickGauche', 'stickDroit'], 'marcher et regarder'], ['carre', 'agir']],
-    'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter']],
+    'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter'], ...(partie.robots.liste.length ? [['r1', 'kick'], ['l1', 'slap']] : [])],
     'penche-manette': [['croix', 'choisir'], ['stickDroit', 'tourner autour'], ['rond', 'reculer']],
     'dialogue-manette': [['croix', 'répondre'], ['rond', 'partir']],
     'portable-manette': [['croix', 'choisir'], ['rond', 'retour'], [['l1', 'r1'], 'rayons'], ['stickDroit', 'défiler']],
@@ -321,6 +334,8 @@ function piloter(dt) {
     else if (manette.appui('carre', 'r2')) agir();
     else if (manette.appui('rond')) poser();
     else if (manette.appui('triangle')) tourner();
+    else if (manette.appui('r1')) actions.kick();
+    else if (manette.appui('l1')) actions.claque();
     if (manette.appui('croix')) controles.saut = true;
     return;
   }
@@ -455,6 +470,8 @@ const actions = {
     sons.jouer('frigo');
     if (frigo.ouvert) chats.entendre('frigo');
   },
+  kick: () => frapper('pied', 'kick'),
+  claque: () => { if (!partie.main) frapper('main', 'claque'); },
   caresser: (id) => {
     if (mode !== 'jeu' || partie.main || !calin.ouvrir(id)) return;
     mode = 'calin';
@@ -548,12 +565,7 @@ const actions = {
   },
   basculerDeco: avecSon('interrupteur', (id) => partie.basculerDeco(id)),
   couiner: () => sons.jouer('canard'),
-  prendreColis: avecSon('prendre', (id) => {
-    const fait = partie.prendreColis(id);
-    // Ce qui était posé dessus descend.
-    if (fait) empiler(lieu);
-    return fait;
-  }),
+  prendreColis: avecSon('prendre', (id) => partie.prendreColis(id)),
   prendrePiece: avecSon('prendre', (id) => partie.prendrePiece(id)),
   prendreCable: avecSon('prendre', (cable) => {
     const { x, y, z } = placeCables;
@@ -610,12 +622,31 @@ const actions = {
       hud.message(`Bienvenue chez toi, ${CONFIG.chats.liste[id].nom} !`, 'bonne');
       return;
     }
+    if (main.colis[0]?.robot) {
+      if (!partie.deballerRobot(p)) return;
+      sons.jouer('carton');
+      particules.cartons(new Vector3(p.x, p.y + 0.3, p.z));
+      return;
+    }
     partie.viderMain();
     sons.jouer('carton');
     particules.cartons(new Vector3(p.x, p.y + 0.3, p.z));
     etaler(main.colis, p);
   },
 };
+
+/** Un coup part, même dans le vide. Il touche le robot qui est devant quand le pied ou la main arrive. */
+function frapper(membre, quoi) {
+  if (mode !== 'jeu') return;
+  const parti = coups.lancer(membre, () => {
+    const vise = robots3d.aPortee(joueur, 2.4);
+    if (!vise) return;
+    const { x, z } = joueur.regard(new Vector3()).setY(0).normalize();
+    // La claque part de la droite : il s'écroule vers la gauche.
+    robots3d.frapper(vise.id, quoi, quoi === 'claque' ? { x: x * 0.45 + z * 0.9, z: z * 0.45 - x * 0.9 } : { x, z });
+  });
+  if (parti) sons.jouer('coup');
+}
 
 /** Tasse les colis livrés dans un lieu : dans chaque pile, l'un repose sur l'autre. Renvoie les piles : { x, z, haut }. */
 function empiler(l) {
@@ -734,7 +765,7 @@ const calin = new Calin({
     mode = 'jeu';
   },
 });
-const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, placement, dedans, actions });
+const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, robots: robots3d, placement, dedans, actions });
 
 /* Laptop et bornes */
 
@@ -886,8 +917,8 @@ partie.sur('refus', ({ raison }) => {
 });
 /** « au petit hangar », « au data center », « à ta porte ». */
 const adresse = (l) => (l === 'appart' ? 'à la porte de l’appartement' : `au ${CONFIG.lieux[l].nom.toLowerCase()}`);
-partie.sur('commande', ({ lieu: l }) => {
-  hud.message(`Commande passée. Le livreur arrive ${adresse(l)}.`);
+partie.sur('commande', ({ lieu: l, par }) => {
+  hud.message(par ? `${nomRobot(par)} a commandé ${l === 'appart' ? 'un PC' : 'une tour'} : livraison ${auLieu(l)}.` : `Commande passée. Le livreur arrive ${adresse(l)}.`);
   sons.jouer('argent');
 });
 /** Pose un colis là où ce lieu les reçoit, sur la pile la plus basse : ils ne se recouvrent jamais. */
@@ -913,7 +944,15 @@ partie.sur('cadeau', ({ articles }) => {
   sons.jouer('sonnette');
   hud.message('Un paquet cadeau t’attend devant ta porte. Joyeux Noël !', 'bonne');
 });
-partie.sur('allumage', ({ lieu: l, rang }) => {
+// Ce qui était posé dessus descend.
+partie.sur('colis-pris', ({ colis }) => empiler(lieuDe(colis)));
+partie.sur('robot', ({ id }) => hud.message(`${nomRobot(id)} est prêt. Il sait quoi faire !`, 'bonne'));
+partie.sur('robot-bloque', (detail) => hud.message(blocage(partie, detail)));
+partie.sur('allumage', ({ lieu: l, rang, par }) => {
+  if (par) {
+    hud.message(`${nomRobot(par)} a allumé ${l === 'appart' ? 'un PC' : 'une tour'} ${auLieu(l)}.`, 'bonne');
+    return;
+  }
   sons.jouer('allumer');
   hud.message('Ton IA tourne et gagne de l’argent.', 'bonne');
   const { position } = vues(l).repere(l, rang, 'boitier', 0);
@@ -940,10 +979,15 @@ partie.sur('secours', ({ montant }) => {
   hud.message(`Virement de ta grand-mère : +${euros(montant)}, « pour ton ordinateur ».`, 'bonne');
 });
 partie.sur('mail', ({ offre }) => {
+  // Un robot va y répondre : c'est lui qui préviendra.
+  if (partie.robots.signe() && partie.offresPrenables().includes(offre)) return;
   sons.jouer('mail');
   hud.message(`Mail de ${client(offre.client)[0]} : +${euros(offre.paie)}`);
 });
-partie.sur('contrat-accepte', () => sons.jouer('argent'));
+partie.sur('contrat-accepte', ({ contrat, par }) => {
+  sons.jouer(par ? 'mail' : 'argent');
+  if (par) hud.message(`${nomRobot(par)} prend le contrat de ${client(contrat.client)[0]} : +${euros(contrat.paie)}`);
+});
 partie.sur('contrat-fini', ({ contrat }) => {
   sons.jouer('victoire');
   hud.message(`Contrat terminé pour ${client(contrat.client)[0]} : +${euros(contrat.paie)}`, 'bonne');
@@ -1092,7 +1136,7 @@ const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 // Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
 setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
 setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin', 'robot', 'robot-voyage', 'robot-regle']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sauverEnJeu();
   else if (depassee()) {
@@ -1183,6 +1227,8 @@ function animer(maintenant) {
   commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : abri === 'rue' ? etalDe(position) : null, entretien.actif ? entretien.qui : null);
   // Allongé, la rue aussi va deux fois plus vite ; en pause, elle attend.
   rue.avancer(mode === 'menu' ? 0 : dt * vitesse, joueur, camera, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors && !portable.ouvert, dedans: abri !== 'rue', calme: mode !== 'jeu' });
+  coups.avancer(dt);
+  robots3d.avancer(mode === 'menu' ? 0 : dt, joueur, lieu, camera, { attend: mode !== 'jeu', visiteurs: rue.livreurs.tournees.liste.filter((t) => t.sorti).map((t) => ({ x: t.personne.x, z: t.personne.z, lieu: t.lieu })) });
   gens.avancer(dt, camera);
   horloge.avancer(partie.etat.heure, visibilite.dehors);
   const eau = fontaine.avancer(camera, visibilite.dehors);
@@ -1212,6 +1258,7 @@ function animer(maintenant) {
     const { main } = partie;
     portables.viserPose(main && !main.boisson && !main.cable && !fantome && !portables.geste ? viserSol(!main.type && !main.repas) : null);
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
+    hud.coups({ la: robots3d.pres(joueur, 4.5), proche: robots3d.aPortee(joueur) !== null, mains: main !== null });
     consigne.attente -= dt;
     if (consigne.attente <= 0) Object.assign(consigne, guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }), { attente: 0.2 });
     hud.objectif(consigne.phrase);
@@ -1266,7 +1313,7 @@ function animer(maintenant) {
     moteur.reposer(brut);
     return;
   }
-  moteur.mainVisible = portables.tient && (mode === 'jeu' || mode === 'penche');
+  moteur.mainVisible = (portables.tient || coups.actif !== null) && (mode === 'jeu' || mode === 'penche');
   moteur.dessiner();
   if (mode !== 'accueil') moteur.surveiller(brut);
 }
@@ -1325,7 +1372,7 @@ function cadrer(dt, maintenant) {
     camera.quaternion.slerpQuaternions(zoom.deQ, zoom.versQ, k);
   } else {
     camera.position.copy(joueur.yeux);
-    camera.rotation.set(Math.min(1.5, joueur.tangage + portables.tete), Math.PI + joueur.cap, 0);
+    camera.rotation.set(Math.min(1.5, joueur.tangage + portables.tete + coups.secousse), Math.PI + joueur.cap, 0);
   }
   camera.updateMatrixWorld();
 }

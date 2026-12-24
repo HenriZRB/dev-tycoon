@@ -25,7 +25,7 @@ const regard = new Vector3();
 
 export const nomTenu = (main) => {
   if (main.cable) return CABLES[main.cable].toLowerCase();
-  if (main.colis) return main.colis[0]?.chat ? 'la caisse' : 'colis';
+  if (main.colis) return main.colis[0]?.chat || main.colis[0]?.robot ? 'la caisse' : 'colis';
   if (main.pc) return 'PC monté';
   if (main.boisson) return CONFIG.boissons.liste[main.boisson];
   if (main.deco) return CONFIG.deco[main.deco].nom.toLowerCase();
@@ -34,8 +34,8 @@ export const nomTenu = (main) => {
 };
 
 export class Interactions {
-  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, chats, placement, dedans, actions }) {
-    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, chats, placement, dedans, actions });
+  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, placement, dedans, actions }) {
+    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, placement, dedans, actions });
     /** Huitièmes de tour donnés à la déco tenue. */
     this.tours = 0;
   }
@@ -64,6 +64,8 @@ export class Interactions {
     if (etal) for (const p of ETALS[etal].produits) ajouter(p.x, p.y, p.z, p.rayon, () => this.#siLibre(this.#auMarche(p, etal)), 0, 1.7);
     const { reprise } = COMMERCES[commerce] ?? {};
     if (reprise && (main?.type || main?.pc || main?.deco)) ajouter(reprise.x, reprise.y, reprise.z, 0.5, () => this.#reprise(), 0.2, 0.8);
+    // Un robot : son nom et ce qu'il fait. Tout ce qui se prend ou s'utilise passe avant.
+    if (!commerce) for (const r of this.robots.cibles()) ajouter(r.x, r.y, r.z, 0.34, () => ({ texte: r.nom, detail: r.parTerre ? 'Par terre' : this.robots.activite(r.id), ok: false, info: true }), -0.5, 0.6);
     // Emplacements de machines
     if (!commerce) EMPLACEMENTS[lieu].forEach((place, rang) => {
       if (appart) ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
@@ -74,9 +76,10 @@ export class Interactions {
       for (const { chose, estColis, point, rayon } of this.portables.cibles()) {
         ajouter(point.x, point.y, point.z, rayon, () => {
           if (estColis) {
-            const [{ pc, repas, chat } = {}] = chose.articles;
-            const quoi = pc ? 'le PC monté' : repas && chose.nu ? CONFIG.repas[repas].article : chat ? 'la caisse' : 'le colis';
-            return { texte: `Prendre ${quoi}`, detail: chat ? `${CONFIG.chats.liste[chat].nom} est dedans` : '', court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
+            const [{ pc, repas, chat, robot } = {}] = chose.articles;
+            const dedans = CONFIG.chats.liste[chat]?.nom ?? CONFIG.robots.noms[robot];
+            const quoi = pc ? 'le PC monté' : repas && chose.nu ? CONFIG.repas[repas].article : dedans ? 'la caisse' : 'le colis';
+            return { texte: `Prendre ${quoi}`, detail: dedans ? `${dedans} est dedans` : '', court: 'Prendre', agir: () => actions.prendreColis(chose.id) };
           }
           const { id, type, niveau, qte } = partie.bonnePiece(chose.id);
           return { texte: `Prendre ${nomPiece(type, niveau)}${qte > 1 ? ` ×${qte}` : ''}`, detail: CONFIG.pieces[type].nom, court: 'Prendre', agir: () => actions.prendrePiece(id) };
@@ -317,9 +320,10 @@ export class Interactions {
       meilleur = { ok: true, ...choix, point: c.point };
     }
     if (partie.main?.colis && !meilleur?.agir && !direction) {
-      const { chat } = partie.main.colis[0] ?? {};
+      const { chat, robot } = partie.main.colis[0] ?? {};
       if (chat && !this.dedans()) return { ok: false, texte: 'Ramène la caisse chez toi', detail: `${CONFIG.chats.liste[chat].nom} découvrira sa nouvelle maison`, point: null };
-      return { ok: true, texte: chat ? 'Ouvrir la caisse' : 'Ouvrir le colis ici', detail: chat ? CONFIG.chats.liste[chat].nom : '', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
+      if (robot && lieu === 'appart' && !this.dedans()) return { ok: false, texte: 'Rentre la caisse chez toi', detail: `${CONFIG.robots.noms[robot]} a hâte de se mettre au travail`, point: null };
+      return { ok: true, texte: chat || robot ? 'Ouvrir la caisse' : 'Ouvrir le colis ici', detail: CONFIG.chats.liste[chat]?.nom ?? CONFIG.robots.noms[robot] ?? '', court: 'Ouvrir', agir: () => actions.ouvrirColis(), point: null };
     }
     return meilleur ?? (loin ? { loin: true } : null);
   }

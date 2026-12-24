@@ -360,6 +360,41 @@ export const CONFIG = {
     },
   },
 
+  /*
+   * Les robots : on les achète une fois, ils travaillent pour toujours. noms : dans l'ordre d'achat, et il n'y en a pas d'autres.
+   * maintenance : ce qu'un lieu entretenu par son robot ajoute aux gains de l'IA. Un seul robot par lieu.
+   */
+  robots: {
+    prix: 2000,
+    // À partir de cette somme, la consigne en propose un, une fois.
+    conseil: 2600,
+    noms: { boulon: 'Boulon', rivet: 'Rivet', ressort: 'Ressort', piston: 'Piston', bidule: 'Bidule' },
+    maintenance: 0.015,
+    // Largeur, hauteur et profondeur de sa caisse.
+    caisse: [0.62, 0.86, 0.5],
+    // Mètres par seconde, les bras vides puis chargés. Le joueur, lui, marche à 3,5.
+    marche: 3.1,
+    charge: 2.7,
+    // Secondes avant de toucher à ce que quelqu'un d'autre vient de poser, puis à une machine que le joueur est en train de monter.
+    respect: 4,
+    politesse: 8,
+    // Il manque du courant ou une pièce : on ne le redit pas avant tant de secondes.
+    rappel: 180,
+    // Absence entre deux lieux, au moins et au plus.
+    voyage: [6, 10],
+    // Ils se placent près de la porte quand le livreur arrive dans moins de tant de secondes.
+    guet: 8,
+    // Achats automatiques : jamais plus que cette part de l'argent en une fois.
+    budget: 0.5,
+    // Gestes, en secondes : ce qu'ils durent, et le moment où la chose se fait vraiment.
+    gestes: {
+      colis: [0.4, 0.2], piece: [0.3, 0.15], poser: [0.35, 0.18], ouvrir: [0.8, 0.45], monter: [0.4, 0.2], tour: [0.8, 0.3], lot: [0.9, 0.2],
+      cable: [0.3, 0.15], brancher: [0.45, 0.22], cables: [0.8, 0.4], allumer: [0.4, 0.2], contrat: [1, 0.7], voyager: [0.3, 0.2],
+    },
+    // La ronde de maintenance : ces gestes à la suite devant chaque machine allumée, en secondes.
+    ronde: { verifier: 1.6, visser: 2.6, depoussierer: 2.4, valider: 0.9 },
+  },
+
   /* Lieux : emplacements de machines à débloquer et niveaux électriques. */
   lieux: {
     appart: {

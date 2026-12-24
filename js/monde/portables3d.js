@@ -7,6 +7,7 @@ import { modeleDeco } from './maison/deco3d.js';
 import { CAISSE, caisse } from './maison/felins.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
+import { caisseRobot } from './robots/caisse.js';
 import { BOUCHEES, GOURMANDISES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
 
 /**
@@ -37,6 +38,7 @@ const TENUES = {
   tour: [0.3, -0.62, -0.95, 0.12, -0.55, 0, 0.32],
   palette: [0.14, -0.36, -0.75, 0.42, -0.4, 0, 0.5],
   colisLourd: [0, -0.62, -0.95, 0.14, 0.12, 0, 0.6],
+  caisseRobot: [0, -0.68, -0.98, 0.16, 0.16, 0, 0.6],
   repas: [0.12, -0.15, -0.36, 0.42, 0.55, 0.1, 1.15],
   'repas-baguette': [0.13, -0.17, -0.42, 0.25, 0.85, 0.5, 0.9],
   'repas-campagne': [0.13, -0.2, -0.46, 0.5, 0.5, 0.1, 0.95],
@@ -65,6 +67,7 @@ export const tailleColis = (articles, nu = false) => {
   if (nu && articles[0].repas) return tailleGourmandise(articles[0].repas);
   if (nu) return [0.56, 0.56, 0.28];
   if (articles[0]?.chat) return CAISSE;
+  if (articles[0]?.robot) return CONFIG.robots.caisse;
   const deco = articles[0]?.deco && CONFIG.deco[articles[0].deco];
   // Une affiche arrive à plat, un meuble en gros carton.
   if (deco) return deco.pose === 'mur' ? [0.7, 0.16, 0.5] : deco.pose === 'sol' ? [0.7, 0.56, 0.56] : [0.32, 0.26, 0.28];
@@ -74,8 +77,8 @@ export const tailleColis = (articles, nu = false) => {
   if (gros) return [0.66, 0.5, 0.46];
   return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
 };
-/** Le colis lui-même : un carton, un paquet cadeau, ou la caisse d'un chat. */
-export const carton = (articles) => (articles[0]?.chat ? caisse() : modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison)));
+/** Le colis lui-même : un carton, un paquet cadeau, la caisse d'un chat ou celle d'un robot. */
+export const carton = (articles) => (articles[0]?.chat ? caisse() : articles[0]?.robot ? caisseRobot(articles[0].robot) : modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison)));
 
 /** Une pièce, ou une petite pile si elle vient par lot. */
 function pile(type, niveau, qte = 1) {
@@ -88,6 +91,14 @@ function pile(type, niveau, qte = 1) {
     g.add(o);
   }
   return g;
+}
+
+/** Une pièce telle qu'on la voit par terre : tournée pour la reconnaître, un peu grossie si elle est minuscule. */
+export function presenter({ type, niveau, qte }) {
+  const objet = pile(type, niveau, qte);
+  objet.rotation.set(...(PRESENTATION[type] ?? [0, 0, 0]));
+  objet.scale.multiplyScalar(GROSSIS[type] ?? 1);
+  return objet;
 }
 
 function objetDe(chose, matieres) {
@@ -105,6 +116,7 @@ const typeDe = (chose) => {
   if (chose.boisson) return 'boisson';
   if (chose.repas) return 'repas';
   if (chose.deco) return 'deco';
+  if (chose.colis?.[0]?.robot) return 'caisseRobot';
   if (chose.colis) return tailleColis(chose.colis)[0] > 0.9 ? 'colisLourd' : 'colis';
   return chose.pc ? 'boitier' : chose.type;
 };
@@ -177,14 +189,11 @@ export class Portables3D {
   #ajouter(cle, chose, estColis) {
     const groupe = new Group();
     const { repas, pc } = (chose.nu && chose.articles[0]) || {};
-    const objet = !estColis ? pile(chose.type, chose.niveau, chose.qte) : repas ? modeleGourmandise(repas) : pc ? pcEntier(pc, this.matieres) : carton(chose.articles);
+    const objet = !estColis ? presenter(chose) : repas ? modeleGourmandise(repas) : pc ? pcEntier(pc, this.matieres) : carton(chose.articles);
     if (pc) objet.scale.setScalar(ECHELLE_PC);
     const pivot = new Group();
     pivot.add(objet);
     if (!estColis) {
-      const [rx, ry, rz] = PRESENTATION[chose.type] ?? [0, 0, 0];
-      objet.rotation.set(rx, ry, rz);
-      objet.scale.multiplyScalar(GROSSIS[chose.type] ?? 1);
       const halo = new Mesh(this.plan, this.halo);
       halo.position.y = 0.03;
       groupe.add(halo);
@@ -231,6 +240,15 @@ export class Portables3D {
       if (this.partie.etat.main) this.origine ??= this.#ou(vue.objet);
       this.#retirer(cle);
     }
+  }
+
+  /** Quelqu'un d'autre prend cette chose : elle quitte le sol tout de suite. Renvoie d'où elle part, ou null. */
+  ceder(cle) {
+    const vue = this.vues.get(cle);
+    if (!vue) return null;
+    const ou = this.#ou(vue.objet);
+    this.#retirer(cle);
+    return ou;
   }
 
   /** Point à viser et taille d'un objet posé. */

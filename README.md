@@ -42,6 +42,10 @@ et le marché sous ses auvents. On y achète des fruits, des crêpes et des bouq
 
 Chaque commande arrive en 25 secondes : le fourgon se gare devant l'adresse, le livreur monte jusqu'à la porte, pose les cartons et sonne.
 
+Cinq robots s'achètent une fois pour toutes. Ils vont chercher les colis, montent les PC et les tours, branchent, allument et prennent
+les contrats. Sur le laptop, chacun a son interrupteur, sa tâche et son lieu ; à la maintenance, un robot par lieu fait gagner 1,5 % de plus
+sans jamais rien arrêter. Et comme ce sont des robots, on peut leur mettre un kick ou une claque : ils s'écroulent, se relèvent et râlent.
+
 Sur le laptop, le refuge du quartier cherche des maisons pour six chats. Ils arrivent en caisse, puis ils vivent leur vie : ils dorment sur
 le PC le plus chaud, grimpent partout, inspectent les cartons, accourent quand le frigo s'ouvre. Une caresse, et l'IA tourne un peu mieux.
 

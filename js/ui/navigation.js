@@ -4,6 +4,9 @@
  */
 const CLIQUABLES = 'button:not(:disabled), input';
 
+/** Ce qui distingue ce bouton des autres : on le retrouve quand sa page vient d'être refaite. */
+const nomDe = (e) => (Object.keys(e.dataset).length ? JSON.stringify(e.dataset) : null);
+
 const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible';
 
 function cadre(e) {
@@ -22,6 +25,7 @@ export class Navigation {
     this.element = null;
     this.page = null;
     this.dernier = null;
+    this.nom = null;
     this.barre = null;
   }
 
@@ -34,6 +38,7 @@ export class Navigation {
     const behavior = doux && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
     this.element?.classList.remove('choisi');
     this.element = element;
+    this.nom = nomDe(element);
     element.classList.add('choisi');
     element.focus({ preventScroll: true });
     const e = element.getBoundingClientRect();
@@ -99,7 +104,7 @@ export class Navigation {
 
   /**
    * Garde toujours un bouton choisi. « page » change quand le contenu est nouveau : on se place
-   * alors sur « depart ». Sinon on reste au même endroit de l'écran.
+   * alors sur « depart ». Sinon on reste sur le même bouton, ou au même endroit de l'écran.
    */
   tenir(racine, page, depart) {
     const change = page !== this.page;
@@ -111,6 +116,7 @@ export class Navigation {
     if (this.barre !== null) cible = racine.querySelectorAll('.onglets')[this.barre]?.querySelector('.actif');
     else if (change) cible = depart?.();
     this.barre = null;
+    if (!cible && !change && this.nom) cible = liste.find((e) => nomDe(e) === this.nom);
     if (!cible && this.dernier) {
       const { x, y } = this.dernier;
       const distance = (e) => {

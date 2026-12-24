@@ -1,8 +1,10 @@
 import { CONFIG } from '../config.js';
+import { dansAppart, lieuDe } from '../monde/plan.js';
 import { nouvelEtat } from './etat.js';
 import {
   allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, tourPleine, vaDans, watts,
 } from './machines.js';
+import { Robots } from './robots.js';
 
 /**
  * Une partie d'IA Factory : l'état, le temps qui passe et les actions du joueur.
@@ -11,10 +13,12 @@ import {
 export class Partie {
   #abonnes = new Map();
   #coince = 0;
+  #file = null;
 
   constructor({ etat = nouvelEtat(), alea = Math.random } = {}) {
     this.etat = etat;
     this.alea = alea;
+    this.robots = new Robots(this);
   }
 
   sur(signal, fonction) {
@@ -24,7 +28,28 @@ export class Partie {
   }
 
   emettre(signal, detail = {}) {
-    this.#abonnes.get(signal)?.forEach((fonction) => fonction(detail));
+    if (this.#file) this.#file.push([signal, detail]);
+    else this.#abonnes.get(signal)?.forEach((fonction) => fonction(detail));
+  }
+
+  /**
+   * Un robot fait un geste : mêmes commandes et mêmes règles que le joueur, avec ses mains à lui.
+   * Les signaux attendent que chacun ait retrouvé les siennes, et disent « par » qui c'est fait.
+   * Ce qu'il tient et ses refus ne regardent pas l'écran du joueur.
+   */
+  preter(robot, geste) {
+    const { main } = this.etat;
+    const file = [];
+    this.etat.main = robot.main;
+    this.#file = file;
+    try {
+      return geste();
+    } finally {
+      robot.main = this.etat.main;
+      this.etat.main = main;
+      this.#file = null;
+      for (const [signal, detail] of file) if (signal !== 'main' && signal !== 'refus') this.emettre(signal, { ...detail, par: robot.id });
+    }
   }
 
   /* Mesures */
@@ -56,9 +81,9 @@ export class Partie {
     return CONFIG.ia.versions[this.etat.ia.version].bonus;
   }
 
-  /** Ce que l'IA gagnerait avec toute la puissance, en euros par seconde. */
+  /** Ce que l'IA gagnerait avec toute la puissance, en euros par seconde. Des machines bien entretenues tournent un peu mieux. */
   revenuPlein() {
-    return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA();
+    return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA() * this.robots.gain();
   }
 
   /** Ce que l'IA rapporte vraiment au joueur : sans la puissance louée ni la part des investisseurs, avec l'effet d'un bon repas et d'un chat content. */
@@ -91,6 +116,7 @@ export class Partie {
     this.#entrainer(dt);
     this.#livrer(dt);
     this.#contrats(dt);
+    this.robots.avancer(dt);
     this.#secourir(dt);
   }
 
@@ -271,6 +297,7 @@ export class Partie {
     const colis = this.etat.colis.find((c) => c.id === id);
     if (!colis) return false;
     this.etat.colis = this.etat.colis.filter((c) => c !== colis);
+    this.emettre('colis-pris', { colis });
     // Un PC déjà monté se porte tel quel, un croissant aussi.
     const [seul] = colis.articles.length === 1 ? colis.articles : [];
     if (seul?.pc) this.#prendre({ pc: seul.pc });
@@ -471,6 +498,34 @@ export class Partie {
     this.emettre('chat', { id, place });
     return id;
   }
+
+  /* Robots */
+
+  /** Un robot, livré en caisse : le prochain de la série. */
+  acheterRobot(lieu) {
+    const id = this.robots.prochain();
+    if (!id) {
+      this.emettre('refus', { raison: 'Tu as déjà tous les robots.' });
+      return false;
+    }
+    return this.commander(lieu, [{ robot: id }], CONFIG.robots.prix);
+  }
+
+  /** Ouvre la caisse qu'on tient : le robot en sort et se met au travail. place : { x, y, z, cap }, dans un lieu à soi. */
+  deballerRobot(place) {
+    const id = this.etat.main?.colis?.[0]?.robot;
+    if (!id) return false;
+    const lieu = lieuDe(place);
+    if (!this.etat.lieux[lieu].achete || (lieu === 'appart' && !dansAppart(place))) {
+      this.emettre('refus', { raison: 'Ouvre-la chez toi, ou dans un de tes hangars.' });
+      return false;
+    }
+    this.#prendre(null);
+    this.robots.naitre(id, lieu, place);
+    return true;
+  }
+
+  /* Câlins et cadeaux */
 
   /** Un câlin : l'IA gagne un peu plus pendant un moment. */
   caresser(id) {
@@ -775,15 +830,17 @@ export class Partie {
       return false;
     }
     machine.marche = true;
+    delete machine.repos;
     this.emettre('allumage', { lieu, rang, machine });
     this.emettre('machine', { lieu, rang });
     return true;
   }
 
+  /** repos : éteinte exprès, les robots n'y touchent pas. */
   eteindre(lieu, rang) {
     const { machine } = this.emplacement(lieu, rang);
     if (!machine?.marche) return false;
-    machine.marche = false;
+    Object.assign(machine, { marche: false, repos: true });
     this.emettre('extinction', { lieu, rang });
     this.emettre('machine', { lieu, rang });
     return true;
@@ -839,7 +896,7 @@ export class Partie {
     const { etat } = this;
     const { main } = etat;
     // Une déco ou un croissant ne fait pas tourner un PC.
-    const utile = (c) => c.articles.some((a) => !a.deco && !a.repas && !a.chat);
+    const utile = (c) => c.articles.some((a) => !a.deco && !a.repas && !a.chat && !a.robot);
     if (etat.enRoute.some(utile) || etat.colis.some(utile) || main?.colis || main?.pc) return 0;
     if (this.machines().some((m) => m.marche)) return 0;
     const finies = Object.keys(etat.lieux).flatMap((lieu) => this.machines(lieu).filter(complete).map((m) => ({ lieu, m })));

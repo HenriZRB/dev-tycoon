@@ -8,13 +8,14 @@ import { aideManette, icone, touche } from './icones.js';
 const p = new Vector3();
 
 /** taille : { l, h } de l'image, tenue à jour par le moteur. */
-export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, surMenu }) {
+export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, surKick, surClaque, surMenu }) {
   const elements = {
     chiffres: $('chiffres'), argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
     regal: $('regal'), calin: $('calin'), parole: $('parole'), paroleTexte: $('parole-texte'),
     messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), tourner: $('bouton-tourner'), tournerTouche: $('bouton-tourner-touche'), touches: $('touches'),
+    kick: $('bouton-kick'), kickTouche: $('bouton-kick-touche'), slap: $('bouton-slap'), slapTouche: $('bouton-slap-touche'),
   };
   $('bouton-saut').append(icone('saut'));
   $('bouton-menu').append(icone('menu', 26));
@@ -33,6 +34,8 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
   appui(elements.invite, surAction);
   appui(elements.poser, surPoser);
   appui(elements.tourner, surTourner);
+  appui(elements.kick, surKick);
+  appui(elements.slap, surClaque);
   $('bouton-menu').addEventListener('click', surMenu);
 
   let argentAffiche = null;
@@ -56,6 +59,9 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       elements.touche.replaceChildren(manette ? touche('carre', famille, 22) : 'E');
       elements.poserTouche.replaceChildren(...(manette ? [touche('rond', famille, 22)] : []));
       elements.tournerTouche.replaceChildren(...(manette ? [touche('triangle', famille, 22)] : []));
+      const touches = { clavier: (lettre) => [creer('kbd', { texte: lettre })], manette: (_, bouton) => [touche(bouton, famille, 22)] }[mode] ?? (() => []);
+      elements.kickTouche.replaceChildren(...touches('F', 'r1'));
+      elements.slapTouche.replaceChildren(...touches('C', 'l1'));
       elements.touches.classList.remove('sortie');
       clearTimeout(finAide);
       if (!manette) {
@@ -110,7 +116,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       const large = Math.min(150, taille.l * 0.36);
       const x = MathUtils.clamp(ecran.x, large, taille.l - large);
       // Au-dessus, il y a déjà la consigne, les messages et, à gauche, les chiffres.
-      const haut = taille.h > taille.l ? 268 : x - large < 150 ? 176 : 118;
+      const haut = taille.h > taille.l ? 268 : x - large < 150 ? 176 : 132;
       const y = MathUtils.clamp(ecran.y, haut, Math.max(haut, taille.h * 0.62));
       elements.parole.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     },
@@ -163,6 +169,14 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       classe(elements.invite, 'fit', choix.fit === true);
       classe(elements.action, 'fit', choix.fit === true);
       texte(elements.actionTexte, choix.court ?? choix.texte);
+    },
+
+    /** Les coups : visibles quand un robot est dans les parages, pleins quand il est à portée. Les mains prises, il reste le pied. */
+    coups({ la, proche, mains }) {
+      cache(elements.kick, !la);
+      cache(elements.slap, !la || mains);
+      classe(elements.kick, 'proche', proche);
+      classe(elements.slap, 'proche', proche);
     },
 
     message(phrase, style = '') {

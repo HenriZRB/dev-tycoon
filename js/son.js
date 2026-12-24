@@ -1,3 +1,5 @@
+import { bam, cri, CRIS, paf } from './bruitages.js';
+
 /**
  * Sons fabriqués à la volée avec Web Audio : aucun fichier à charger.
  * Le contexte n'est créé qu'après un premier geste, comme l'exigent les navigateurs.
@@ -39,6 +41,10 @@ export class Sons {
     this.sortie.gain.value = this.muet ? 0 : 0.8;
     const compresseur = c.createDynamicsCompressor();
     this.sortie.connect(compresseur).connect(c.destination);
+    // Les grands coups ne passent pas par le compresseur : il leur couperait l'attaque.
+    this.franc = c.createGain();
+    this.franc.gain.value = this.muet ? 0 : 0.85;
+    this.franc.connect(c.destination);
     const n = c.sampleRate * 2;
     this.bruit = c.createBuffer(1, n, c.sampleRate);
     const d = this.bruit.getChannelData(0);
@@ -49,7 +55,9 @@ export class Sons {
 
   regler(muet) {
     this.muet = muet;
-    if (this.sortie) this.sortie.gain.setTargetAtTime(muet ? 0 : 0.8, this.contexte.currentTime, 0.03);
+    if (!this.sortie) return;
+    this.sortie.gain.setTargetAtTime(muet ? 0 : 0.8, this.contexte.currentTime, 0.03);
+    this.franc.gain.setTargetAtTime(muet ? 0 : 0.85, this.contexte.currentTime, 0.03);
   }
 
   #note(frequence, debut, duree, { volume = 0.2, forme = 'sine', vers = null, attaque = 0.004 } = {}) {
@@ -299,11 +307,167 @@ export class Sons {
     if (this.gorge) this.#glisser(this.gorge, volume * 0.5, 0.25);
   }
 
-  jouer(nom) {
-    // Les vibrations suivent les sons, même quand le son est coupé.
-    this.surJouer?.(nom);
+  /** force : moins de 1 pour ce que fait quelqu'un d'autre, à distance. */
+  jouer(nom, force = 1) {
+    // Les vibrations suivent les gestes du joueur, même quand le son est coupé.
+    if (force >= 1) this.surJouer?.(nom);
     if (!this.contexte || this.muet || this.contexte.state !== 'running') return;
+    const { sortie } = this;
+    if (force < 1) {
+      this.sortie = this.contexte.createGain();
+      this.sortie.gain.value = Math.max(0, force);
+      this.sortie.connect(sortie);
+    }
     this[`_${nom}`]?.();
+    this.sortie = sortie;
+  }
+
+  /* Les robots : de la tôle, des ressorts et des bips */
+
+  /** Un choc sur de la tôle creuse, à « debut » secondes d'ici. */
+  #tole(debut, volume, k = 1) {
+    for (const [f, d, part] of [[212, 0.16, 1], [431, 0.42, 0.6], [702, 0.34, 0.5], [1164, 0.24, 0.32], [1873, 0.15, 0.2], [2740, 0.09, 0.12]]) this.#note(f * k, debut, d, { volume: volume * part, vers: f * k * 0.985, attaque: 0.002 });
+    this.#souffle(debut, 0.045, { volume: volume * 1.3, frequence: 2300 * k, q: 0.7 });
+  }
+
+  /** Un coup et le cri qui le suit, calculés d'avance (voir bruitages.js). genre : 'bam' ou 'paf'. */
+  #coup(genre) {
+    const fabriques = {
+      bam: () => bam(this.contexte.sampleRate), paf: () => paf(this.contexte.sampleRate),
+      cri: () => [cri(this.contexte.sampleRate, CRIS[Math.floor(Math.random() * CRIS.length)])],
+    };
+    this.reserve ??= { bam: [], paf: [], cri: [] };
+    const tirer = (nom) => {
+      const liste = this.reserve[nom];
+      // Quatre de chaque, jamais deux fois le même de suite.
+      if (liste.length < 4) {
+        const canaux = fabriques[nom]();
+        const b = this.contexte.createBuffer(canaux.length, canaux[0].length, this.contexte.sampleRate);
+        canaux.forEach((d, k) => b.copyToChannel(d, k));
+        liste.push(b);
+        return b;
+      }
+      liste.push(liste.shift());
+      return liste[Math.floor(Math.random() * 3)];
+    };
+    const t = this.contexte.currentTime;
+    for (const [nom, retard, volume] of [[genre, 0, 1], ['cri', 0.16, 0.6]]) {
+      const lu = this.contexte.createBufferSource();
+      const g = this.contexte.createGain();
+      lu.buffer = tirer(nom);
+      lu.playbackRate.value = 0.96 + Math.random() * 0.08;
+      g.gain.value = volume;
+      lu.connect(g).connect(this.franc);
+      lu.start(t + retard);
+    }
+  }
+
+  /** Le coup de pied : BAM, puis « aïe ! ». */
+  _bam() {
+    this.#coup('bam');
+  }
+
+  /** La claque, main ouverte. */
+  _claque() {
+    this.#coup('paf');
+  }
+
+  /** Le rayon d'inspection : deux bips qui montent, et un souffle clair. */
+  _scan() {
+    this.#note(620, 0, 0.09, { volume: 0.05, forme: 'square', vers: 640 });
+    this.#note(930, 0.12, 0.11, { volume: 0.05, forme: 'square', vers: 960 });
+    this.#note(1900, 0.2, 1.1, { volume: 0.012, vers: 2500, forme: 'triangle', attaque: 0.2 });
+  }
+
+  /** Un tour de clé : le cliquet égrène ses dents. */
+  _cliquet() {
+    for (let i = 0; i < 6; i += 1) this.#souffle(i * 0.043, 0.016, { volume: 0.2 + 0.02 * i, frequence: 3100 + (i % 2) * 500, q: 5 });
+    this.#note(520, 0.25, 0.05, { volume: 0.05, vers: 430, forme: 'triangle' });
+  }
+
+  _plumeau() {
+    this.#souffle(0, 0.2, { volume: 0.09, frequence: 2600 + Math.random() * 900, vers: 4600, q: 0.7 });
+  }
+
+  _valide() {
+    this.#note(1047, 0, 0.12, { volume: 0.07, forme: 'triangle' });
+    this.#note(1568, 0.09, 0.32, { volume: 0.08, forme: 'triangle' });
+  }
+
+  /** On l'éteint : la note descend et le moteur s'arrête. On le rallume : l'inverse. */
+  _veille() {
+    [784, 587, 392, 262].forEach((f, i) => this.#note(f, i * 0.09, 0.14, { volume: 0.06, forme: 'square' }));
+    this.#note(150, 0.3, 0.7, { volume: 0.05, vers: 48, forme: 'sawtooth' });
+  }
+
+  _reveil() {
+    this.#note(60, 0, 0.45, { volume: 0.05, vers: 180, forme: 'sawtooth' });
+    [392, 523, 784].forEach((f, i) => this.#note(f, 0.26 + i * 0.08, 0.14, { volume: 0.06, forme: 'square' }));
+  }
+
+  _ferraille() {
+    this.#souffle(0, 0.12, { volume: 0.28, frequence: 150, type: 'lowpass' });
+    for (let i = 0; i < 3; i += 1) this.#tole(i * (0.05 + Math.random() * 0.04), 0.09 / (i + 1), 0.8 + Math.random() * 0.7);
+  }
+
+  _ressort() {
+    const c = this.contexte;
+    const t = c.currentTime;
+    const o = c.createOscillator();
+    const lfo = c.createOscillator();
+    const [creux, g] = [c.createGain(), c.createGain()];
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(170, t);
+    o.frequency.exponentialRampToValueAtTime(330, t + 0.5);
+    lfo.frequency.setValueAtTime(26, t);
+    lfo.frequency.linearRampToValueAtTime(11, t + 0.6);
+    creux.gain.setValueAtTime(120, t);
+    creux.gain.exponentialRampToValueAtTime(8, t + 0.6);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+    lfo.connect(creux).connect(o.frequency);
+    o.connect(g).connect(this.sortie);
+    for (const x of [o, lfo]) {
+      x.start(t);
+      x.stop(t + 0.65);
+    }
+  }
+
+  /** Sa voix : quelques notes au hasard, comme une phrase. */
+  _bip() {
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i += 1) {
+      const f = 520 * 2 ** (Math.floor(Math.random() * 13) / 12);
+      this.#note(f, i * 0.085, 0.075, { volume: 0.05, forme: 'square', vers: f * (Math.random() < 0.4 ? 1.35 : 1) });
+      this.#note(f, i * 0.085, 0.09, { volume: 0.09 });
+    }
+  }
+
+  _bipSonne() {
+    [880, 740, 780, 560, 600, 380].forEach((f, i) => this.#note(f, i * 0.1, 0.13, { volume: 0.09, forme: 'triangle', vers: f * 0.8 }));
+  }
+
+  _bipFache() {
+    for (const [i, f] of [[0, 210], [1, 210], [2.4, 165]]) this.#note(f, i * 0.12, 0.11, { volume: 0.07, forme: 'square', vers: f * 0.9 });
+  }
+
+  /** La clef qu'on remonte. */
+  _clef() {
+    for (let i = 0, t = 0; i < 12; i += 1) {
+      this.#souffle(t, 0.022, { volume: 0.16, frequence: 2100 + (i % 2) * 700, q: 4 });
+      this.#note(880 + i * 26, t, 0.02, { volume: 0.03, forme: 'square' });
+      t += 0.05 + 0.045 * Math.abs(Math.sin(i * 0.7));
+    }
+  }
+
+  _pasRobot() {
+    this.#souffle(0, 0.05, { volume: 0.2, frequence: 300, q: 1.4 });
+    this.#note(1300, 0, 0.018, { volume: 0.03, forme: 'square' });
+  }
+
+  _coup() {
+    this.#souffle(0, 0.16, { volume: 0.12, frequence: 700, vers: 2200, q: 1.2 });
   }
 
   /** Rideau de hangar qui monte : moteur et cliquetis des lames. */

@@ -192,9 +192,9 @@ body[data-mode="manette"] .ouvre :is(#portable-heure, #portable-fermer) { displa
 
 #manche, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut { display: none; }
 
-#bouton-poser-touche, #bouton-tourner-touche { display: contents; }
+#bouton-poser-touche, #bouton-tourner-touche, #bouton-kick-touche, #bouton-slap-touche { display: contents; }
 
-body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut) {
+body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut, #bouton-kick, #bouton-slap) {
   position: absolute;
   display: grid;
   place-items: center;
@@ -205,7 +205,7 @@ body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #b
   touch-action: none;
 }
 
-body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut):active { background: rgba(255, 255, 255, 0.3); }
+body[data-mode="tactile"] :is(#bouton-action, #bouton-poser, #bouton-tourner, #bouton-saut, #bouton-kick, #bouton-slap):active { background: rgba(255, 255, 255, 0.3); }
 
 body[data-mode="tactile"] #touches { display: none; }
 
@@ -230,9 +230,28 @@ body[data-mode="tactile"] #bouton-action { right: calc(20px + var(--droite)); bo
 
 #bouton-poser { right: calc(94px + var(--droite)); bottom: calc(26px + var(--bas)); width: 60px; height: 60px; font-size: 13.5px; }
 
+/* Un robot dans les parages : un coup de pied, une claque. Pleins quand il est à portée. */
+:is(#bouton-kick, #bouton-slap) { font-size: 15.5px; font-weight: 600; transition: opacity 0.15s; opacity: 0.6; }
+
+:is(#bouton-kick, #bouton-slap).proche { opacity: 1; }
+
+body[data-mode="tactile"] #bouton-kick { right: calc(28px + var(--droite)); bottom: calc(194px + var(--bas)); width: 66px; height: 66px; }
+
+body[data-mode="tactile"] #bouton-slap { right: calc(106px + var(--droite)); bottom: calc(174px + var(--bas)); width: 66px; height: 66px; }
+
+body[data-mode="tactile"] :is(#bouton-kick, #bouton-slap).proche { border: 1.5px solid #fff; }
+
+body:not([data-mode="tactile"]) :is(#bouton-kick, #bouton-slap) { position: absolute; right: calc(26px + var(--droite)); display: flex; align-items: center; gap: 9px; pointer-events: none; }
+
+body:not([data-mode="tactile"]) #bouton-kick { bottom: calc(118px + var(--bas)); }
+
+body:not([data-mode="tactile"]) #bouton-slap { bottom: calc(84px + var(--bas)); }
+
+:is(#bouton-kick, #bouton-slap) kbd { width: 21px; height: 21px; display: grid; place-items: center; border: 1.3px solid #fff; border-radius: 4px; font: 600 13px/1 Barlow, system-ui, sans-serif; }
+
 /* Allongé sur le lit : on ne marche pas, l'image se repose. */
 
-body:is([data-repos="lit"], [data-repos="calin"]) :is(#manche, #bouton-saut, #viseur, #touches) { visibility: hidden; }
+body:is([data-repos="lit"], [data-repos="calin"]) :is(#manche, #bouton-saut, #bouton-kick, #bouton-slap, #viseur, #touches) { visibility: hidden; }
 
 #hud::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 78% 82% at 50% 46%, transparent 55%, rgba(6, 8, 12, 0.62)); opacity: 0; transition: opacity 0.9s; }
 
@@ -240,7 +259,7 @@ body[data-repos="lit"] #hud::after { opacity: 1; }
 
 /* Penché sur un PC : le nom de chaque pièce autour, relié par un trait fin. */
 
-body[data-repos="penche"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #viseur, #touches, #invite, #repere) { visibility: hidden; }
+body[data-repos="penche"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-kick, #bouton-slap, #viseur, #touches, #invite, #repere) { visibility: hidden; }
 
 body[data-repos="penche"] #hud::after { opacity: 1; background: radial-gradient(ellipse 58% 84% at 50% 50%, transparent 34%, rgba(6, 8, 12, 0.52) 62%, rgba(6, 8, 12, 0.72)); transition-duration: 0.45s; }
 
@@ -305,7 +324,7 @@ body[data-mode="manette"] #penche #penche-actions .choisi { border-color: #fff; 
 
 /* Conversation : ce qu'on te dit, puis tes réponses. */
 
-body[data-repos="dialogue"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #viseur, #touches, #invite, #repere, #objectif, #messages, .ligne) { visibility: hidden; }
+body[data-repos="dialogue"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-kick, #bouton-slap, #viseur, #touches, #invite, #repere, #objectif, #messages, .ligne) { visibility: hidden; }
 
 body[data-repos="dialogue"] #hud::after { opacity: 1; background: linear-gradient(transparent 30%, rgba(6, 8, 12, 0.5) 58%, rgba(6, 8, 12, 0.82)); transition-duration: 0.45s; }
 
@@ -610,6 +629,72 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .lieu .ici { font-size: 15px; color: var(--gris); }
 
+/* Robots */
+
+.robot-achat { display: grid; grid-template-columns: 176px minmax(0, 1fr) auto; align-items: center; gap: 6px 24px; padding: 16px 0; border-bottom: 1px solid var(--trait); }
+
+.robot-achat img { display: block; width: 100%; height: auto; }
+
+.robot-achat p { font-size: 15px; }
+
+.robot-achat strong { display: block; font-size: 17px; font-weight: 600; }
+
+.robot-achat.encore { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 0; }
+
+.robot-tous { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; border-bottom: 1px solid var(--trait); }
+
+.robot-tous p { font-size: 15px; }
+
+.robot-tous .lien { flex: none; }
+
+.robot { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 0 16px; padding: 10px 0; border-bottom: 1px solid var(--trait); }
+
+.robot img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; background: #e9edef; object-fit: cover; }
+
+.robot-nom { display: grid; gap: 1px; min-width: 0; min-height: 60px; align-content: center; text-align: left; }
+
+.robot-nom b { font-size: 17px; font-weight: 600; }
+
+.robot-nom > span { font-size: 14.5px; font-weight: 400; color: var(--gris); }
+
+.robot-nom .activite { color: var(--noir); }
+
+.robot-nom .consigne { justify-self: start; text-decoration: underline; text-decoration-color: #c9cdd2; text-underline-offset: 4px; }
+
+.robot-nom[aria-expanded="true"] .consigne, .robot-nom:hover .consigne { color: var(--noir); text-decoration-color: currentColor; }
+
+.robot-bonus { margin-left: 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.robot-marche { display: grid; place-items: center end; width: 62px; min-height: 60px; }
+
+.eteint img { filter: grayscale(1); opacity: 0.55; }
+
+.eteint .activite { color: var(--gris); }
+
+.robot-reglages, .robot-bilan { grid-column: 2 / -1; }
+
+.robot-reglages .livrer { padding: 0; }
+
+.robot-reglages .livrer > span { flex: 0 0 44px; }
+
+.robot-reglages p, .robot-bilan { font-size: 14.5px; }
+
+.robot-reglages p { padding: 0 0 4px; }
+
+.interrupteur { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 60px; padding: 12px 0; border-bottom: 1px solid var(--trait); text-align: left; }
+
+.interrupteur b { display: block; font-size: 16px; font-weight: 600; }
+
+.interrupteur span span { font-size: 14.5px; font-weight: 400; color: var(--gris); }
+
+[role="switch"] i { position: relative; flex: none; width: 46px; height: 26px; border-radius: 13px; background: #c9cdd2; transition: background 0.18s; }
+
+[role="switch"] i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+
+[role="switch"][aria-checked="true"] i { background: var(--noir); }
+
+[role="switch"][aria-checked="true"] i::after { transform: translateX(20px); }
+
 /* Mail */
 
 .courrier h3 { padding: 20px 0 4px; font-size: 18px; }
@@ -787,6 +872,16 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
   .lieu > .ici { grid-column: 2; }
 
+  .robot-achat { grid-template-columns: 112px minmax(0, 1fr); gap: 10px 14px; }
+
+  .robot-achat:not(.encore) .achat { grid-column: 1 / -1; }
+
+  .encore .achat { padding: 0 11px; }
+
+  .robot { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 0 12px; }
+
+  .robot-reglages, .robot-bilan { grid-column: 1 / -1; }
+
   .livrer { gap: 0 14px; }
 
   .livrer .espace { margin-left: 0; }
@@ -796,6 +891,15 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
   .appli { width: 104px; }
 
   .appli-image { width: 92px; height: 92px; }
+}
+
+/* Petit téléphone couché : les cinq icônes tiennent sur une ligne. */
+@media (max-width: 800px) and (orientation: landscape) {
+  #portable:not(.ouvre) #portable-applis { flex-wrap: nowrap; gap: 3vw; max-width: none; }
+
+  #portable:not(.ouvre) .appli { flex: 0 1 118px; width: auto; min-width: 0; }
+
+  #portable:not(.ouvre) .appli-image { width: min(100%, 92px); height: auto; aspect-ratio: 1; }
 }
 
 @media (max-height: 460px) {

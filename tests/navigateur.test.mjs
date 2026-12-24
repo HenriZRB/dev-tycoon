@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
+import { tourPleine } from '../js/logique/machines.js';
 import { COMMERCES, EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
 import { PLACE, VIADUC } from '../js/monde/ville/carte.js';
 import { ETALS } from '../js/monde/ville/marche/plan.js';
@@ -67,7 +68,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, robots3d, coups, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -185,6 +186,8 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
 }
 
 const pcAllume = () => ({ genre: 'pc', pieces: { boitier: 0, carteMere: 0, processeur: 0, ventirad: 0, memoire: 0, alimentation: 0, ventilateurs: 0 }, gpu: [0], courant: true, reseau: true, marche: true });
+
+const robot = (id, reglages = {}) => ({ id, lieu: 'appart', actif: true, role: 'tout', poste: null, main: null, chantier: null, bilan: { montes: 0, contrats: 0 }, ...reglages });
 
 const commander = async (j, bouton) => {
   await j.agir();
@@ -1258,6 +1261,167 @@ test('commandé dans un hangar, livré dans ce hangar ; ce qu’on prend quitte 
   await j.ctx.close();
 });
 
+test('un robot acheté au doigt : sa caisse arrive, on l’ouvre chez soi, et il monte le PC suivant tout seul', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 6000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.appart.electricite = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.lieux.appart.emplacements[1].ouvert = true;
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  assert.equal(await j.objectif(), 'Achète un robot : il montera tes PC à ta place');
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-robots');
+  await j.page.waitForTimeout(400);
+  const avant = await j.lire(() => jeu.partie.etat.argent);
+  await j.page.tap('[data-robot]');
+  await j.avancer(0.1);
+  assert.ok(Math.abs(avant - await j.lire(() => jeu.partie.etat.argent) - CONFIG.robots.prix) < 50, 'le prix, et rien d’autre');
+  assert.match(await j.page.textContent('.robot'), /^BoulonArrive à l’appartement dans \d+ s$/);
+  await j.page.waitForTimeout(400);
+  await j.page.tap('#portable-fermer');
+  await j.avancer(CONFIG.livraison.delai + 2);
+  assert.deepEqual(await j.suivre(/Ouvre la caisse/, 6), ['Ouvrir la porte', 'Prendre la caisse']);
+  await j.aller(3, -12.4, 0.3);
+  await j.aller(1, -11.4, 0.3);
+  await j.page.evaluate(() => { jeu.joueur.cap = -0.3; jeu.joueur.tangage = -0.5; window.avancer(0.1); });
+  assert.equal(await j.lire(() => jeu.choix.texte), 'Ouvrir la caisse');
+  await j.agir();
+  assert.deepEqual(await j.lire(() => [jeu.partie.robots.liste.map((r) => r.id), jeu.partie.main]), [['boulon'], null]);
+
+  // Le reste se fait sans le joueur, qui n'a plus qu'à regarder.
+  await j.aller(1.6, -9.2, 0.4);
+  await j.page.evaluate(async () => {
+    const { CONFIG: C } = await import(new URL('js/config.js', location.href));
+    jeu.partie.commanderPack('appart', C.packs[0], false);
+  });
+  const consignes = new Set();
+  for (let i = 0; i < 75 && !await j.lire(() => jeu.partie.emplacement('appart', 1).machine?.marche); i += 1) {
+    await j.avancer(1);
+    consignes.add(await j.objectif());
+  }
+  assert.equal(await j.lire(() => jeu.partie.emplacement('appart', 1).machine?.marche), true, 'le PC tourne');
+  assert.ok(![...consignes].some((c) => /colis|Prends|Branche|Allume|livreur/i.test(c)), `on ne demande rien au joueur : ${[...consignes].join(' / ')}`);
+  assert.match(await j.page.textContent('#messages'), /Boulon a allumé un PC à l’appartement/);
+  assert.deepEqual(await j.lire(() => jeu.partie.robots.robot('boulon').bilan), { montes: 1, contrats: 0 });
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('régler ses robots au laptop : tâche, lieu, maintenance à un seul par lieu, tout éteindre, et la sauvegarde suit', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 9000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 }, robots: [robot('boulon'), robot('rivet')] });
+  Object.assign(etat.stats, { machines: 2, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.lieux.petitHangar.achete = true;
+  etat.lieux.petitHangar.emplacements[0].machine = Object.assign(tourPleine(CONFIG.packsTour[0]), { courant: true, reseau: true, marche: true });
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-robots');
+  const toucher = async (quoi) => {
+    // Un appui juste après un changement de page ne compte pas.
+    await j.page.waitForTimeout(350);
+    await j.page.tap(quoi);
+    await j.avancer(0.1);
+  };
+  const consignes = () => j.lire(() => [...document.querySelectorAll('.robot .consigne')].map((e) => e.textContent));
+  const gain = () => j.lire(() => jeu.partie.robots.gain());
+  assert.deepEqual(await consignes(), ['Tout faire, partout', 'Tout faire, partout']);
+  assert.equal(await gain(), 1);
+
+  await toucher('[data-regler="boulon"]');
+  await toucher('[data-choix="maintenance"]');
+  assert.deepEqual(await consignes(), ['Maintenance, appartement', 'Tout faire, partout']);
+  assert.equal(await gain(), 1 + CONFIG.robots.maintenance);
+  assert.match(await j.page.textContent('.robot-bonus'), /^\+1,5\s%$/);
+  assert.equal(await j.page.locator('[data-choix="partout"]').count(), 0, 'la maintenance, c’est dans un seul lieu');
+  await j.avancer(6);
+  assert.equal(await j.page.textContent('.robot .activite'), 'Fait la maintenance');
+
+  // Le second va là où il n'y a personne, puis prend la place du premier.
+  await toucher('[data-regler="rivet"]');
+  await toucher('[data-choix="maintenance"]');
+  assert.deepEqual(await consignes(), ['Maintenance, appartement', 'Maintenance, petit hangar']);
+  assert.equal(await j.page.textContent('[data-choix="appart"]'), 'Appartement (Boulon)');
+  await toucher('[data-choix="appart"]');
+  assert.deepEqual(await consignes(), ['Tout faire, partout', 'Maintenance, appartement']);
+
+  await toucher('[data-basculer="boulon"]');
+  assert.equal(await j.page.getAttribute('[data-basculer="boulon"]', 'aria-checked'), 'false');
+  await j.avancer(8);
+  assert.equal(await j.page.textContent('.robot .activite'), 'Éteint');
+  await toucher('[data-tous]');
+  assert.equal(await j.page.textContent('[data-tous]'), 'Tout allumer');
+  assert.equal(await gain(), 1);
+  assert.equal(await j.lire(() => jeu.partie.machines().every((m) => m.marche)), true, 'les machines, elles, tournent toujours');
+  await toucher('[data-achats]');
+  const sauvees = await j.lire(() => { jeu.sauver(); const { robots, automatique } = JSON.parse(localStorage.getItem('ia-factory:partie')); return [robots.map((r) => [r.id, r.actif, r.role, r.poste]), automatique]; });
+  assert.deepEqual(sauvees, [[['boulon', false, 'tout', null], ['rivet', false, 'maintenance', 'appart']], { achats: true, vu: true }]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('Kick et Slap au doigt : le robot s’écroule, lâche ce qu’il tient, se relève et retourne travailler', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 500, joueur: { x: 0.35, y: 3.2, z: -9.2, cap: Math.PI, tangage: -0.1 } });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  etat.robots = [robot('boulon', { role: 'montage', main: { type: 'boitier', niveau: 0, qte: 1 } })];
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  const suivi = () => j.lire(() => ({ corps: jeu.robots3d.vues.get('boulon').corps.etat, ko: jeu.partie.robots.vie('boulon').ko > 0, main: jeu.partie.robots.robot('boulon').main, pieces: jeu.partie.etat.pieces.length, debout: jeu.partie.robots.debout() }));
+  const visibles = () => j.lire(() => ['bouton-kick', 'bouton-slap'].map((id) => document.getElementById(id).offsetHeight));
+  // Il vient se planter devant le joueur, un boîtier dans les bras.
+  const placer = () => j.lire(() => {
+    const { x, z } = jeu.joueur.position;
+    const place = { x, z: z - 1.3, cap: 0 };
+    Object.assign(jeu.partie.robots.vie('boulon'), place, { trajet: [], allure: 0, t: 1, agi: false, ko: 0, tache: { faire: 'attendre', point: place, duree: 99, moment: 99, cles: [] } });
+    jeu.joueur.cap = Math.PI;
+    window.avancer(0.03);
+  });
+  await placer();
+  assert.deepEqual(await visibles(), [66, 66], 'les deux boutons sont là, assez grands pour le pouce');
+  const action = await j.page.$eval('#bouton-saut', (e) => e.getBoundingClientRect().top);
+  assert.ok(await j.page.$eval('#bouton-kick', (e) => e.getBoundingClientRect().bottom) < action, 'au-dessus des autres');
+
+  await j.page.tap('#bouton-kick');
+  await j.avancer(0.35);
+  let vu = await suivi();
+  assert.deepEqual([vu.corps, vu.ko, vu.main, vu.pieces, vu.debout], ['pantin', true, null, 1, 0], 'par terre, les mains vides, rien de perdu');
+  await j.avancer(1);
+  const loin = await j.lire(() => { const { milieu } = jeu.robots3d.vues.get('boulon').corps.pantin; return jeu.joueur.position.z - milieu.z; });
+  assert.ok(loin > 1.8, `il a volé jusqu’à ${loin.toFixed(1)} m`);
+  await j.avancer(12);
+  vu = await suivi();
+  assert.deepEqual([vu.corps, vu.ko, vu.debout], ['debout', false, 1], 'relevé');
+
+  // Une claque suffit, et on peut le frapper encore quand il est par terre.
+  await placer();
+  await j.page.tap('#bouton-slap');
+  await j.avancer(0.35);
+  assert.equal((await suivi()).corps, 'pantin');
+  await j.avancer(0.9);
+  await j.lire(() => { const { milieu } = jeu.robots3d.vues.get('boulon').corps.pantin; const { position } = jeu.joueur; jeu.joueur.cap = Math.atan2(milieu.x - position.x, milieu.z - position.z); });
+  await j.avancer(0.6);
+  await j.page.tap('#bouton-kick');
+  await j.avancer(14);
+  assert.equal((await suivi()).corps, 'debout');
+  // Les mains prises, il reste le pied.
+  await j.lire(() => { jeu.partie.prendrePiece(jeu.partie.etat.pieces[0].id); });
+  await placer();
+  assert.deepEqual(await visibles(), [66, 0]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('une sauvegarde abîmée laisse jouer, une nouvelle partie demande confirmation', async () => {
   const j = await ouvrir({ sauvegarde: '{"version":1,"argent":' });
   assert.equal(await j.lire(() => jeu.partie.etat.argent), CONFIG.depart.argent);
@@ -1297,6 +1461,9 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
   Object.assign(etat, { temps: 60, argent: 1234567, main: { type: 'boitier', niveau: 0, qte: 1 }, joueur: { x: -0.28, y: 3.2, z: -11.6, cap: Math.PI, tangage: -0.2 } });
   etat.lieux.appart.emplacements[1] = { ouvert: true, machine: pcAllume() };
   etat.capital = { parts: [{ qui: 'claire', part: 10, montant: 4200, objectif: { revenu: 1400, reste: 500 } }, { qui: 'viktor', part: 12, montant: 450000, objectif: null }], sommet: 700, attentes: {}, vu: true };
+  // Un robot éteint : ses réglages sont dépliés, et il ne vient pas dans nos pieds.
+  etat.robots = [robot('boulon', { actif: false, role: 'maintenance', poste: 'appart' })];
+  for (const id of Object.keys(HANGARS)) etat.lieux[id].achete = true;
   for (const [l, h, tactile] of [[360, 640, true], [375, 553, true], [390, 844, true], [667, 320, true], [844, 390, true], [768, 1024, true], [1280, 720, false], [1920, 1080, false]]) {
     const j = await ouvrir({ l, h, tactile, sauvegarde: etat });
     await j.avancer(0.5);
@@ -1339,7 +1506,7 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
     await verifier('une conversation', ['#argent', '#bouton-menu', '#dialogue-nom', '#dialogue-phrase', '#dialogue-choix button'], 7);
     await j.lire(() => jeu.entretien.fermer(true));
     // Le laptop : aucun débordement sur le côté.
-    for (const appli of ['accueil', 'navigateur', 'mail', 'ia', 'lieux']) {
+    for (const appli of ['accueil', 'navigateur', 'mail', 'ia', 'robots', 'lieux']) {
       await j.page.evaluate((a) => jeu.portable.ouvrir(a), appli);
       const trop = await j.lire(() => {
         const zone = document.getElementById('portable-corps');
@@ -1354,6 +1521,7 @@ test('tout tient à l’écran, du petit téléphone au grand moniteur', async (
           .concat(boutons.filter((e) => e.tagName === 'BUTTON' && (e.offsetHeight < 44 || e.offsetWidth < 44)).map((e) => `${e.id || e.className} trop petit`));
       });
       assert.deepEqual(mauvais, [], `${nom} : ${appli}`);
+      if (appli === 'robots') assert.deepEqual(await j.lire(() => [...document.querySelectorAll('.robots button')].filter((e) => e.offsetHeight < 44 || e.offsetWidth < 28).map((e) => e.textContent)), [], `${nom} : boutons trop petits`);
     }
     assert.deepEqual(j.journal, [], nom);
     await j.ctx.close();

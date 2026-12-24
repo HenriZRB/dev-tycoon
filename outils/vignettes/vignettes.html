@@ -11,6 +11,10 @@ import { corpsChat } from '../../js/monde/chat/corps.js';
 import { matierePelage } from '../../js/monde/chat/pelage.js';
 import { POSES as ALLURES } from '../../js/monde/chat/poses.js';
 import { N, ossature } from '../../js/monde/chat/squelette.js';
+import { corpsRobot } from '../../js/monde/robots/corps.js';
+import { matiereRobot, MINES, PEINTURES } from '../../js/monde/robots/matiere.js';
+import { POSES as GESTES } from '../../js/monde/robots/poses.js';
+import { envoyer, N as M, nouveauxOs, ossature as squelette } from '../../js/monde/robots/squelette.js';
 await Promise.all([400, 500, 600].map((g) => document.fonts.load(`${g} 20px Barlow`)));
 const rendu = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true });
 rendu.setPixelRatio(4 / 3); rendu.setSize(480, 360, false); rendu.shadowMap.enabled = true; rendu.toneMapping = THREE.ACESFilmicToneMapping; rendu.toneMappingExposure = 1.02; rendu.setClearColor(0, 0);
@@ -85,6 +89,21 @@ function portrait(id) {
   p[N.couY] -= cap * 0.4 - cote; p[N.teteY] -= cap * 0.4; p[N.teteZ] += penche; p[N.teteX] -= 0.06;
   ossature(p, u.uOs.value); o.rotation.y = cap; o.frustumCulled = false; return o;
 }
+// Les robots : en pied pour la boutique, en portrait pour leurs réglages, la tête seule pour l'icône.
+function robot(id, geste, mine, { tete = [0, 0, 0], cap = 0 } = {}) {
+  const m = matiereRobot(PEINTURES[id]); const u = m.userData.robot;
+  u.uMine.value.set(MINES[mine], 1, 0, 0); u.uVie.value.set(0.4, 0, 1.1, 0);
+  const p = new Float32Array(GESTES[geste]); p[M.teteX] += tete[0]; p[M.teteY] += tete[1]; p[M.teteZ] += tete[2];
+  const os = squelette(p, nouveauxOs()); envoyer(os, u.uOs.value);
+  const o = new THREE.Mesh(corpsRobot(true), m); o.frustumCulled = false;
+  const g = new THREE.Group(); g.add(o); g.rotation.y = cap;
+  return g;
+}
+const ROBOTS = {
+  boulon: ['debout', 'content', { cap: 0.42, tete: [0, -0.2, 0.1] }], rivet: ['debout', 'neutre', { cap: -0.44, tete: [0.02, 0.26, -0.08] }],
+  ressort: ['debout', 'surpris', { cap: 0.3, tete: [-0.1, -0.16, -0.14] }], piston: ['debout', 'concentre', { cap: -0.36, tete: [0.04, 0.2, 0.04] }],
+  bidule: ['debout', 'coeur', { cap: 0.5, tete: [0, -0.32, 0.2] }],
+};
 const POSES = { boitier: [0.06, -0.62, 0], carteMere: [-0.28, 0.42, 0.04], processeur: [-0.5, 0.5, 0.1], ventirad: [-0.02, 0.62, 0], memoire: [0.5, 0.35, 1.2], carteGraphique: [-1.02, 0.42, 0.06], alimentation: [0.42, 0.62, 0], ventilateurs: [0.05, 0.5, 0], tour: [0.05, -0.55, 0], palette: [0.35, 0.5, 0] };
 window.rendre = (nom, taille = [480, 360]) => {
   const [type, niv] = nom.split('-');
@@ -93,6 +112,9 @@ window.rendre = (nom, taille = [480, 360]) => {
   const contre = new THREE.DirectionalLight('#9fc4ff', 1.6); contre.position.set(-2, 1.2, -1.6); scene.add(contre);
   let o;
   if (type === 'chat') o = portrait(niv);
+  else if (type === 'robot' && niv) { o = robot(niv, ...ROBOTS[niv]); taille = [256, 256]; }
+  else if (type === 'robot') o = robot('boulon', 'saluer', 'content', { cap: -0.42, tete: [0, 0.2, 0] });
+  else if (nom === 'appli-robots') { o = robot('boulon', 'debout', 'neutre', { cap: -0.5, tete: [0, 0.12, 0] }); taille = [256, 256]; }
   else if (type === 'appli') { o = APPLIS[niv][0](); o.rotation.set(...APPLIS[niv][1]); taille = [256, 256]; }
   else if (type === 'deco') {
     o = modeleDeco(niv);
@@ -119,10 +141,12 @@ window.rendre = (nom, taille = [480, 360]) => {
   const d = Math.max(t.y / 2 / Math.tan(11 * Math.PI / 180), t.x / 2 / Math.tan(11 * Math.PI / 180) / cam.aspect) * 1.13 + t.z / 2;
   cam.position.set(c.x, c.y, c.z + d); cam.lookAt(c); cam.updateProjectionMatrix();
   if (type === 'chat') { cam.position.set(0, 0.29, 1.12); cam.lookAt(0, 0.245, 0); }
+  if (type === 'robot') { const [y, d] = niv ? [1.31, 1.72] : [0.83, 4.3]; cam.position.set(0, y + 0.1, d); cam.lookAt(0, y, 0); }
+  if (nom === 'appli-robots') { cam.position.set(0, 1.45, 1.86); cam.lookAt(0, 1.345, 0); }
   rendu.setSize(taille[0], taille[1], false);
   rendu.render(scene, cam);
   return rendu.domElement.toDataURL('image/webp', 0.86);
 };
-window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...Object.keys(CONFIG.deco).map((d) => `deco-${d}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`), ...Object.keys(CONFIG.chats.liste).map((c) => `chat-${c}`)];
+window.liste = [...Object.keys(APPLIS).map((a) => `appli-${a}`), 'appli-robots', 'robot', ...Object.keys(ROBOTS).map((r) => `robot-${r}`), ...Object.entries(CONFIG.pieces).flatMap(([type, d]) => (POSES[type] ? d.modeles.map((_, i) => `${type}-${i}`) : [])), ...CONFIG.packs.map((p) => `pack-${p.id}`), ...Object.keys(CONFIG.deco).map((d) => `deco-${d}`), ...CONFIG.packsTour.map((p) => `packtour-${p.id}`), ...Object.keys(CONFIG.chats.liste).map((c) => `chat-${c}`)];
 gestionnaire.onLoad = () => setTimeout(() => { window.pret = true; }, 100);
 </script>

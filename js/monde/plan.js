@@ -78,12 +78,23 @@ export const relief = (x, z, rayon = 0) => (x > TAPIS.x0 - rayon && x < TAPIS.x1
 /** Au sol, on garde le passage de la porte d'entrée. */
 export const PASSAGE = [2.4, 3.4, -13.0, -11.95];
 
+/** Ce qu'un robot contourne dans l'appartement : [x0, x1, z0, z1]. Tapis et paillasson ne gênent personne. */
+export const MEUBLES = [
+  [-3.4, -1.62, -13.4, -12.77], [FRIGO.x - 0.31, FRIGO.x + 0.31, -13.4, -12.72], [ETABLI.x0, ETABLI.x1, -13.4, -12.61], // cuisine, frigo, établi
+  [-3.4, -2.22, -10.39, -8.27], [-3.38, -2.95, -10.87, -10.47], [-3.36, -2.76, -7.92, -7.2], // lit, table de nuit, plante
+  [-1.21, 0.51, -8.03, -7.2], [-1.21, -0.73, -8.92, -8.44], [0.66, 1.74, -7.42, -7.2], // bureau, chaise, radiateur
+  [2.5, 3.4, -9.97, -8.13], [2.97, 3.23, -7.85, -7.59], [2.76, 3.24, -10.91, -10.39], // canapé, lampadaire, bac de recyclage
+];
+/** Où les robots attendent dans l'appartement, sans gêner : [x, z, cap]. */
+export const PAUSES = [[-2.9, -11.65, Math.PI / 2], [2.25, -7.75, Math.PI], [-2.0, -7.7, Math.PI], [-2.9, -12.35, Math.PI / 2], [1.85, -8.75, -Math.PI / 2]];
+
 /** Une tour de data center : largeur, hauteur, profondeur. */
 export const TOUR = { l: 1.2, h: 2.3, p: 0.82 };
 
 /**
  * Hangars. « vers » : +1 si la façade regarde le sud, -1 le nord.
  * Repère local : u vers la droite en entrant, v vers le fond depuis la façade.
+ * Pour les robots : meubles, ce qu'ils contournent en plus des tours [u, v, largeur, profondeur], et pauses, où ils attendent [u, v, cap].
  */
 function hangar({ x0, x1, z0, z1, vers, ...reste }) {
   const cx = (x0 + x1) / 2;
@@ -106,6 +117,8 @@ export const HANGARS = {
     x0: 7, x1: 19.4, z0: -20.4, z1: -7.6, vers: 1, h: 4.6, style: 'brut', porte: { l: 4.4, h: 3.5 },
     places: [[-5.35, 4.4, D], [-5.35, 6.9, D], [-5.35, 9.4, D], [5.35, 4.4, -D], [5.35, 6.9, -D], [5.35, 9.4, -D]],
     borne: [-1.1, 11.6], tableau: [1.0, 12.5], bac: [2.6, 12.1], livraison: [2.9, 1.9],
+    meubles: [[-4.4, 12.1, 2.1, 0.8], [4.7, 12.2, 2.1, 0.7], [-4.95, 2.2, 1.7, 2.6]],
+    pauses: [[-5.2, 5.65, D], [5.2, 5.65, -D], [-5.2, 8.15, D], [5.2, 8.15, -D], [-2.75, 11.9, 0]],
   }),
   moyenHangar: hangar({
     x0: 9.8, x1: 28.8, z0: 7.6, z1: 23.6, vers: -1, h: 5.4, style: 'pro', porte: { l: 5, h: 4 },
@@ -114,6 +127,8 @@ export const HANGARS = {
       [-0.45, 7.2, -D], [-0.45, 9.8, -D], [0.45, 7.2, D], [0.45, 9.8, D],
     ],
     borne: [-1.4, 14.7], tableau: [1.2, 15.7], bac: [3.0, 15.3], livraison: [4.6, 2.1],
+    meubles: [[-4.7, 14.95, 3.3, 0.9], [6.6, 15.4, 2.6, 0.7], [-6.2, 1.33, 2.7, 1.0]],
+    pauses: [[-8.5, 5.9, D], [8.5, 5.9, -D], [-8.5, 8.5, D], [8.5, 8.5, -D], [-8.5, 11.1, D]],
   }),
   grandHangar: hangar({
     x0: 20, x1: 40, z0: -30.6, z1: -7.6, vers: 1, h: 5.6, style: 'data', porte: { l: 5, h: 4 },
@@ -124,6 +139,8 @@ export const HANGARS = {
       ...[7.2, 10, 12.8, 15.6, 18.4].map((v) => [0.45, v, D]),
     ],
     borne: [-3.4, 21.4], tableau: [3.2, 22.7], bac: [5.2, 22.3], livraison: [5.2, 2.2],
+    meubles: [[-7.45, 22.25, 3.3, 1.0], [7.8, 22.25, 3.2, 1.0]],
+    pauses: [[-9, 6.8, D], [9, 6.8, -D], [-9, 9.6, D], [9, 9.6, -D], [-9, 12.4, D]],
   }),
 };
 
