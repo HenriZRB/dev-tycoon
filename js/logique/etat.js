@@ -24,6 +24,8 @@ export function nouvelEtat() {
     regal: null,
     // Occasion du jour à la boutique de composants : { jour, type, niveau, vendue }, ou null avant la première.
     occasion: null,
+    // Trouvailles du brocanteur : { jour, lots: [{ modele, vendu }] }, ou null avant la première.
+    brocante: null,
     // Déco posée dans l'appartement
     deco: [],
     // Années où le cadeau de Noël a été donné
@@ -178,6 +180,11 @@ export function restaurerEtat(brut) {
     const { occasion } = brut;
     if (estObjet(occasion) && entier(occasion.jour, 0) && Object.hasOwn(CONFIG.pieces, occasion.type) && niveau(occasion.type, occasion.niveau)) {
       e.occasion = { jour: occasion.jour, type: occasion.type, niveau: occasion.niveau, vendue: occasion.vendue === true };
+    }
+
+    const { brocante } = brut;
+    if (estObjet(brocante) && entier(brocante.jour, 0) && Array.isArray(brocante.lots) && brocante.lots.length === 3 && brocante.lots.every((l) => estObjet(l) && estDeco(l.modele))) {
+      e.brocante = { jour: brocante.jour, lots: brocante.lots.map((l) => ({ modele: l.modele, vendu: l.vendu === true })) };
     }
 
     e.deco = liste(brut.deco).map((d) => {

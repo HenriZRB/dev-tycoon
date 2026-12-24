@@ -22,7 +22,7 @@ const MATIERES = {
   etoffe: [0.95, 0, 1, ''],
   peau: [0.7, 0, 0, ''],
   imprime: [0.5, 0, 0, ''],
-  livree: [0.24, 0.3, 1, ''],
+  livree: [0.2, 0.35, 1, ''],
   phare: [0.1, 0, 0, 'phare'],
   jour: [0.2, 0, 0, 'jour'],
   arriere: [0.16, 0, 0, 'arriere'],

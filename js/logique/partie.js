@@ -82,6 +82,7 @@ export class Partie {
     etat.temps += dt;
     etat.heure += dt / CONFIG.temps.secondesParHeure;
     this.#promouvoir();
+    this.#deballer();
     this.#gagner(this.revenu() * dt);
     this.#digerer(dt);
     this.#suivreInvestisseurs(dt);
@@ -143,7 +144,9 @@ export class Partie {
   /** articles : [{ type, niveau, qte }] ou [{ pc }] pour un PC déjà monté. */
   commander(lieu, articles, prix) {
     if (!articles.length || !this.etat.lieux[lieu].achete || !this.payer(prix)) return false;
-    this.etat.enRoute.push({ lieu, reste: CONFIG.livraison.delai, articles: structuredClone(articles) });
+    // Le livreur n'est pas encore là : il monte tout en une fois.
+    const tournee = this.etat.enRoute.find((c) => c.lieu === lieu && c.reste > CONFIG.livraison.ajout);
+    this.etat.enRoute.push({ lieu, reste: tournee?.reste ?? CONFIG.livraison.delai, articles: structuredClone(articles) });
     this.emettre('commande', { lieu, articles, prix });
     return true;
   }
@@ -209,12 +212,21 @@ export class Partie {
     return this.commander(lieu, [{ pc: this.#monter(pack) }], this.prixMonte(pack));
   }
 
+  /** Dit si le livreur porte encore cette commande. La 3D le remplace : on attend alors qu'il soit devant la porte. */
+  livreurEnChemin = () => false;
+
   #livrer(dt) {
     const { etat } = this;
-    for (const c of etat.enRoute) c.reste -= dt;
-    const arrives = etat.enRoute.filter((c) => c.reste <= 0);
+    if (!etat.enRoute.length) return;
+    const arrives = etat.enRoute.filter((c) => {
+      const retard = dt - c.reste;
+      c.reste = Math.max(0, c.reste - dt);
+      if (retard < 0) return false;
+      c.attente = (c.attente ?? 0) + retard;
+      return c.attente > CONFIG.livraison.patience || !this.livreurEnChemin(c);
+    });
     if (!arrives.length) return;
-    etat.enRoute = etat.enRoute.filter((c) => c.reste > 0);
+    etat.enRoute = etat.enRoute.filter((c) => !arrives.includes(c));
     for (const { lieu, articles } of arrives) this.emettre('livraison', { lieu, articles });
   }
 
@@ -342,6 +354,48 @@ export class Partie {
     const { type, niveau } = choix[Math.min(choix.length - 1, Math.floor(this.alea() * choix.length))];
     etat.occasion = { jour, type, niveau, vendue: false };
     this.emettre('occasion', { type, niveau });
+  }
+
+  /* Au marché de la place */
+
+  /** Un bouquet : on paie, et on repart avec. */
+  acheterDeco(deco) {
+    if (this.etat.main || !CONFIG.deco[deco]?.etal || !this.payer(CONFIG.deco[deco].prix)) return false;
+    this.#prendre({ deco });
+    this.emettre('achat-marche', { deco });
+    return true;
+  }
+
+  prixTrouvaille(rang) {
+    const lot = this.etat.brocante?.lots[rang];
+    return lot ? Math.round(CONFIG.deco[lot.modele].prix * (1 - CONFIG.brocante.remise)) : null;
+  }
+
+  /** Une trouvaille du brocanteur. Il n'y en a qu'une de chaque. */
+  chiner(rang) {
+    const lot = this.etat.brocante?.lots[rang];
+    if (this.etat.main || !lot || lot.vendu || !this.payer(this.prixTrouvaille(rang))) return false;
+    lot.vendu = true;
+    this.#prendre({ deco: lot.modele });
+    this.emettre('achat-marche', { deco: lot.modele, lot: rang });
+    return true;
+  }
+
+  /** Chaque jour du jeu, le brocanteur déballe trois autres décos, dans les moyens du joueur : au mur, au sol, et une petite. */
+  #deballer() {
+    const { etat } = this;
+    const jour = Math.floor(etat.heure / 24);
+    if (etat.brocante?.jour === jour) return;
+    const hier = etat.brocante?.lots.map((l) => l.modele) ?? [];
+    const budget = etat.argent * 1.4 + this.revenu() * 600;
+    const lots = ['mur', 'sol', 'objet'].map((pose) => {
+      // Les bouquets sont chez la fleuriste, les décos de saison ont leur moment.
+      const choix = Object.entries(CONFIG.deco).filter(([id, d]) => d.pose === pose && !d.etal && !d.saison && !hier.includes(id)).sort(([, a], [, b]) => a.prix - b.prix);
+      const possibles = choix.filter(([, d], i) => i < 3 || d.prix * (1 - CONFIG.brocante.remise) <= budget);
+      return { modele: possibles[Math.min(possibles.length - 1, Math.floor(this.alea() * possibles.length))][0], vendu: false };
+    });
+    etat.brocante = { jour, lots };
+    this.emettre('brocante', { lots });
   }
 
   /* À manger */

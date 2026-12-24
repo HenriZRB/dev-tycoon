@@ -26,7 +26,8 @@ export function avecFinesse(k, action) {
     finesse = 1;
   }
 }
-const parts = (n, min) => Math.max(min, Math.round(n * finesse));
+/** Nombre de facettes, selon la finesse du moment. */
+export const parts = (n, min) => Math.max(min, Math.round(n * finesse));
 
 const p0 = new Vector3();
 const p1 = new Vector3();

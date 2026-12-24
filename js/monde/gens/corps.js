@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, TorusGeometry, Vector3 } from '../../lib/three.js';
-import { anneau, avecFinesse, boule, courbe, empiler, entre, membre, mixer, surface } from '../surfaces.js';
+import { anneau, avecFinesse, boule, courbe, empiler, entre, membre, mixer, parts, surface } from '../surfaces.js';
 
 /**
  * Le corps des habitants : un seul maillage pour tout le monde. Chaque sommet sait quel os le porte,
@@ -19,6 +19,8 @@ export const TEINTES = ['fixe', 'peau', 'haut', 'manche', 'bas', 'jambe', 'cheve
 /** Ce qu'on peut porter. */
 export const OPTIONS = ['court', 'long', 'chignon', 'boucles', 'calot', 'casquette', 'bonnet', 'lunettes', 'moustache', 'barbe', 'tablier', 'veste', 'sac', 'jupe', 'echarpe'];
 
+const tore = (rayon, epais, cotes, tours, arc) => new TorusGeometry(rayon, epais, parts(cotes, 3), parts(tours, 7), arc);
+
 /** Tour de tête selon la hauteur : [y, demi-largeur, demi-profondeur, décalage]. */
 const CRANE = [[1.424, 0.036, 0.04, 0.026], [1.442, 0.066, 0.072, 0.014], [1.475, 0.09, 0.098, 0.006], [1.525, 0.105, 0.112, 0.002], [1.58, 0.111, 0.117, -0.001], [1.63, 0.107, 0.115, -0.004], [1.668, 0.088, 0.098, -0.007], [1.692, 0.056, 0.066, -0.009], [1.703, 0.02, 0.026, -0.01]];
 const [CL, CP, CZ] = [1, 2, 3].map((k) => CRANE.map((r) => r[k]));
@@ -32,8 +34,9 @@ function crane(y) {
 }
 
 class Couture {
-  constructor() {
-    Object.assign(this, { positions: [], normales: [], couleurs: [], os: [], teintes: [], options: [], indices: [] });
+  /** detail : ce qui est plus petit que cela ne se verrait pas, on ne le coud pas. */
+  constructor(detail = 0) {
+    Object.assign(this, { detail, positions: [], normales: [], couleurs: [], os: [], teintes: [], options: [], indices: [] });
     this.tenue = 0;
   }
 
@@ -45,6 +48,11 @@ class Couture {
 
   /** os et teinte : noms, ou fonction du point. ombre : éclaircit ou fonce selon le point. */
   coudre(g, os, teinte = 'fixe', { couleur = '#ffffff', ombre = null } = {}) {
+    if (this.detail) {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox;
+      if (Math.max(max.x - min.x, max.y - min.y, max.z - min.z) < this.detail) return this;
+    }
     const base = this.positions.length / 3;
     const { position, normal } = g.attributes;
     const c = new Color(couleur);
@@ -112,7 +120,7 @@ function tete(c) {
   }
   c.coudre(boule(0, 1.519, 0.1165, 0.0135, 0.013, 0.0125, { cotes: 10, rangs: 6 }), 'tete', 'peau', { ombre: () => 0.95 });
   // Sourire
-  const bouche = new TorusGeometry(0.033, 0.0034, 5, 12, 1.9);
+  const bouche = tore(0.033, 0.0034, 5, 12, 1.9);
   bouche.rotateZ(-Math.PI / 2 - 0.95);
   bouche.scale(1, 0.82, 1);
   bouche.translate(0, 1.512, 0.1035);
@@ -167,7 +175,7 @@ function coiffures(c) {
 
   c.porter('chignon').coudre(coque(naissance, { epais: 0.01 }), 'tete', 'cheveux', { ombre: meche });
   c.coudre(boule(0, 1.69, -0.092, 0.05, 0.046, 0.046, { cotes: 16, rangs: 10 }), 'tete', 'cheveux', { ombre: (p) => 0.84 + 0.26 * (0.5 + 0.5 * Math.sin(p.x * 160 + p.y * 90)) });
-  const elastique = new TorusGeometry(0.032, 0.008, 6, 16);
+  const elastique = tore(0.032, 0.008, 6, 16);
   elastique.rotateX(0.9);
   elastique.translate(0, 1.672, -0.082);
   c.coudre(elastique, 'tete', 'accent');
@@ -209,7 +217,7 @@ function coiffures(c) {
 
   c.porter('lunettes');
   for (const s of [-1, 1]) {
-    const verre = new TorusGeometry(0.026, 0.0028, 6, 22);
+    const verre = tore(0.026, 0.0028, 6, 22);
     verre.rotateY(s * 0.3);
     verre.translate(s * 0.045, 1.552, 0.117);
     c.coudre(verre, 'tete', 'fixe', { couleur: '#1c1e22' });
@@ -239,7 +247,7 @@ function habits(c) {
     ombre: (p) => 1 - 0.2 * entre(Math.abs(p.x), 0.12, 0.16) * entre(p.y, 1.3, 1.14) - 0.12 * entre(p.y, 0.95, 0.885),
   });
   // Encolure
-  const col = new TorusGeometry(0.057, 0.0095, 7, 22);
+  const col = tore(0.057, 0.0095, 7, 22);
   col.rotateX(Math.PI / 2 - 0.16);
   col.translate(0, 1.383, -0.006);
   c.coudre(col, 'buste', 'haut', { ombre: () => 0.88 });
@@ -317,7 +325,7 @@ function habits(c) {
   c.porter('jupe').coudre(empiler([[0.5, 0.215, 0.18, 0], [0.62, 0.198, 0.162, 0], [0.78, 0.18, 0.138, 0], [0.9, 0.166, 0.121, 0.001], [0.985, 0.156, 0.112, 0.002]], { cotes: 30, rangs: 8, n: 2.5 }), 'racine', 'bas', { ombre: (p) => 0.9 + 0.12 * Math.sin(Math.atan2(p.x, p.z) * 16) });
 
   c.porter('echarpe');
-  const tourDeCou = new TorusGeometry(0.066, 0.026, 9, 24);
+  const tourDeCou = tore(0.066, 0.026, 9, 24);
   tourDeCou.rotateX(Math.PI / 2 - 0.12);
   tourDeCou.translate(0, 1.392, 0.0);
   c.coudre(tourDeCou, 'buste', 'accent', { ombre: (p) => 0.86 + 0.16 * Math.sin(Math.atan2(p.x, p.z) * 22) });
@@ -325,9 +333,9 @@ function habits(c) {
   c.porter(null);
 }
 
-/** Le maillage commun à tous les habitants. finesse : 1 tout près, moins pour les passants au loin. */
-export const corps = (finesse = 1) => avecFinesse(finesse, () => {
-  const c = new Couture();
+/** Le maillage commun à tous les habitants. finesse : 1 tout près, moins pour les passants au loin. detail : taille du plus petit détail gardé. */
+export const corps = (finesse = 1, detail = 0) => avecFinesse(finesse, () => {
+  const c = new Couture(detail);
   tete(c);
   coiffures(c);
   habits(c);

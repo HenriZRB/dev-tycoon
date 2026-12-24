@@ -103,11 +103,11 @@ export class Constructeur {
 
   /**
    * Tout ce que « construire » pose est tourné d'un angle autour du point (x, z), puis amené là.
-   * Pour les collisions, un quart de tour garde des boîtes exactes ; un autre angle les élargit.
+   * Pour les collisions, un quart de tour garde des boîtes exactes ; un autre angle les élargit. rx et rz (un cageot penché…) n'y changent rien.
    */
-  dansRepere({ x = 0, y = 0, z = 0, ry = 0 }, construire) {
+  dansRepere({ x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 }, construire) {
     const avant = this.repere;
-    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), ry);
+    const q = new Quaternion().setFromEuler(new Euler(rx, ry, rz));
     const m = new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(1, 1, 1));
     this.repere = avant ? { m: avant.m.clone().multiply(m), q: avant.q.clone().multiply(q), ry: avant.ry + ry } : { m, q, ry };
     construire(this);

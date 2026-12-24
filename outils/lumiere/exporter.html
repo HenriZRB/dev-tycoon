@@ -57,7 +57,7 @@ gestionnaire.onLoad = () => {
   window.portails = portails;
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
     const nom = m.name.split('/')[1];
-    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace'].includes(nom)) continue;
+    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace', 'imprimeMarche'].includes(nom)) continue;
     let g = m.geometry; let drapeaux = 0;
     if (nom === 'ligne') {
       // Seule la face avant éclaire : sinon les panneaux collés aux lignes brûlent.

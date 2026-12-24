@@ -286,7 +286,7 @@ export function construirePlace(c) {
   murPeint(c, -43.6, -18, -7, 17.4);
   lierre(c, -44.6, 7.3, 19, 13.5, 907);
   colonne(c, -53.4, 13.2);
-  for (const [i, [x, z]] of [[-53.2, -12.6], [-80.6, 9.6], [-80.6, -9.6]].entries()) arbre(c, x, z, { graine: 701 + i * 43, taille: 1.08 });
+  for (const [i, [x, z]] of [[-53.2, -12.6], [-80.6, 9.6], [-82.7, -16]].entries()) arbre(c, x, z, { graine: 701 + i * 43, taille: 1.08 });
   corbeille(c, -55.6, -15.4);
   corbeille(c, -76.2, 14.8);
 }

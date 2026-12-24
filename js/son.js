@@ -134,6 +134,63 @@ export class Sons {
     w.start();
     this.eau = filet.gain;
     this.prochainOiseau = 3;
+    this.#voiture();
+  }
+
+  /** La voiture la plus proche : un moteur doux et le frottement des pneus, étouffés quand on est dedans. */
+  #voiture() {
+    const c = this.contexte;
+    const filtre = c.createBiquadFilter();
+    filtre.type = 'lowpass';
+    filtre.frequency.value = 3000;
+    // Safari a longtemps manqué de panoramique : on s'en passe.
+    const cote = c.createStereoPanner?.();
+    if (cote) filtre.connect(cote).connect(this.sortie);
+    else filtre.connect(this.sortie);
+    const voix = (source, ...suite) => {
+      const g = c.createGain();
+      g.gain.value = 0;
+      [source, ...suite, g, filtre].reduce((a, b) => a.connect(b));
+      source.start();
+      return g.gain;
+    };
+    const [grave, aigu] = [c.createOscillator(), c.createOscillator()];
+    grave.type = 'triangle';
+    aigu.type = 'sawtooth';
+    const sourd = c.createBiquadFilter();
+    sourd.type = 'lowpass';
+    sourd.frequency.value = 460;
+    const pneus = c.createBufferSource();
+    pneus.buffer = this.bruit;
+    pneus.loop = true;
+    const bande = c.createBiquadFilter();
+    bande.type = 'bandpass';
+    bande.frequency.value = 700;
+    bande.Q.value = 0.5;
+    this.voiture = {
+      filtre: filtre.frequency, cote: cote?.pan, grave: grave.frequency, aigu: aigu.frequency, bande: bande.frequency,
+      moteur: voix(grave), timbre: voix(aigu, sourd), pneus: voix(pneus, bande),
+    };
+  }
+
+  /** volume : 0 à 1, selon la distance. vitesse et elan de la voiture, cote : de -1 à gauche à 1 à droite. */
+  circuler(volume, { vitesse = 0, elan = 0, cote = 0, dedans = false } = {}) {
+    const v = this.voiture;
+    if (!v) return;
+    const force = volume * (dedans ? 0.3 : 1);
+    const pousse = Math.max(0, elan);
+    this.#glisser(v.moteur, force * (0.04 + 0.02 * pousse), 0.12);
+    this.#glisser(v.timbre, force * (0.011 + 0.014 * pousse), 0.12);
+    this.#glisser(v.pneus, force * Math.min(1, vitesse / 8) ** 1.5 * 0.1, 0.12);
+    if (!volume) return;
+    // Trois rapports : le régime retombe à chaque passage de vitesse.
+    const rapport = vitesse < 3 ? vitesse / 3 : vitesse < 6 ? 0.45 + (vitesse - 3) / 6 : 0.55 + (vitesse - 6) / 7;
+    const hauteur = 56 + 50 * rapport + 6 * pousse;
+    this.#glisser(v.grave, hauteur, 0.09);
+    this.#glisser(v.aigu, hauteur * 2.01, 0.09);
+    this.#glisser(v.bande, 420 + vitesse * 75, 0.15);
+    this.#glisser(v.filtre, dedans ? 420 : 3200, 0.15);
+    if (v.cote) this.#glisser(v.cote, cote * 0.7, 0.08);
   }
 
   /** Le métro sur son viaduc : un grondement grave, et le chuintement des roues qu'on n'entend que de près. */
@@ -302,6 +359,14 @@ export class Sons {
     this.#souffle(0.32, 0.1, { volume: 0.13, frequence: 260 });
   }
 
+  /** La porte latérale du fourgon : elle se décolle, roule sur son rail et claque. */
+  _coulisse() {
+    this.#souffle(0, 0.04, { volume: 0.16, frequence: 900 });
+    this.#souffle(0.05, 0.34, { volume: 0.1, frequence: 420, q: 0.6 });
+    this.#note(92, 0.4, 0.14, { volume: 0.12, vers: 58, forme: 'triangle' });
+    this.#souffle(0.4, 0.07, { volume: 0.2, frequence: 300 });
+  }
+
   /** Une vis qui cède, puis la pièce qui glisse. */
   _retirer() {
     this.#souffle(0, 0.03, { volume: 0.2, frequence: 3200, q: 2 });
@@ -333,6 +398,11 @@ export class Sons {
   _voix() {
     const f = 190 + Math.random() * 60;
     [0, 0.09, 0.19].forEach((t, i) => this.#note(f * (1 + i * 0.09), t, 0.1, { volume: 0.045, vers: f * (0.92 + i * 0.12), forme: 'triangle', attaque: 0.015 }));
+  }
+
+  /** Tut tut ! Deux petites notes, sans agacer personne. */
+  _klaxon() {
+    for (const [t, d] of [[0, 0.11], [0.19, 0.2]]) for (const [f, v] of [[466, 0.05], [587, 0.042], [932, 0.012]]) this.#note(f, t, d, { volume: v, forme: 'triangle', attaque: 0.012 });
   }
 
   /** La petite cloche de la porte. */

@@ -15,13 +15,15 @@ import { Ciel } from './monde/ciel.js';
 import { preparerObjets } from './monde/objets.js';
 import { preparerVille } from './monde/ville/matieres.js';
 import { auDessus, Commerces3D } from './monde/ville/commerces3d.js';
+import { ETALS, etalDe } from './monde/ville/marche/plan.js';
+import { Trouvailles } from './monde/ville/marche/trouvailles.js';
 import { Etalage } from './monde/ville/etalage.js';
 import { Fontaine3D } from './monde/ville/fontaine3d.js';
 import { Horloge } from './monde/ville/horloge.js';
 import { Metro } from './monde/ville/metro.js';
 import { Noel3D } from './monde/ville/noel.js';
-import { Passants } from './monde/ville/passants.js';
 import { Pigeons } from './monde/ville/pigeons.js';
+import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
@@ -52,7 +54,7 @@ import { Navigation } from './ui/navigation.js';
 import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
 import { anneeNoel, cestNoel } from './saison.js';
-import { client, MERCIS, VENTES } from './textes.js';
+import { client, MARCHE, MERCIS, VENTES } from './textes.js';
 import { Sons } from './son.js';
 
 // Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
@@ -136,12 +138,14 @@ const particules = new Particules(scene);
 const gens = new Gens3D(scene);
 const commerces = new Commerces3D({ scene, gens, visibilite, partie, surPorte: (_, cloche) => sons.jouer(cloche ? 'clochette' : 'porte'), surParole: (...parole) => dire(...parole) });
 const etalage = new Etalage(scene, partie, matieres);
-const passants = new Passants({ gens, collisions });
+const trouvailles = new Trouvailles(scene, partie);
 const fontaine = new Fontaine3D(scene);
 const horloge = new Horloge(scene);
 const noel = cestNoel() ? new Noel3D(scene, collisions) : null;
 const pigeons = new Pigeons(scene, collisions, { surEnvol: () => sons.jouer('envol') });
 const metro = new Metro({ scene, sons });
+// Une fois tout le décor en place : les passants en font le tour.
+const rue = new Rue({ scene, gens, collisions, sons, partie, surParole: (...parole) => dire(...parole), surSonnette: (l) => annoncer(l) });
 const reflets = new Reflets(moteur, scene);
 /** La boutique de composants a sa propre photo : ses pièces restent bien éclairées, vues de la rue. */
 const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (texture) => etalage.eclairer(texture) });
@@ -173,6 +177,11 @@ const toucher = (x, y) => {
     // Une déco posée ne bouge pas par accident : au doigt, on l'allume, on l'éteint, on appuie dessus.
     if (!dessous.confirmer) dessous.agir();
     else dessous.second?.agir();
+    return;
+  }
+  // Ce qui coûte passe par le bouton : le toucher l'amène au milieu, avec son prix.
+  if (dessous?.montrer) {
+    joueur.viser(dessous.point);
     return;
   }
   // Le milieu de l'écran vaut le gros bouton, et toucher le colis qu'on porte l'ouvre.
@@ -338,7 +347,8 @@ function devant(distance) {
     const z = jz + d.z * r;
     if (collisions.coupe(new Vector3(jx, jy + 1.1, jz), new Vector3(x + d.x * 0.25, jy + 1.1, z + d.z * 0.25), 0)) continue;
     const y = collisions.sol(x, z, jy + 1.05, 0.12);
-    if (y !== null && y > jy - 1) return { x, y, z, cap: joueur.cap + Math.PI };
+    // Derrière un capot ou un banc, on ne verrait plus ce qu'on vient de poser : on essaie plus près.
+    if (y !== null && y > jy - 1 && !collisions.coupe(joueur.yeux, new Vector3(x, y + 0.36, z), 0.3)) return { x, y, z, cap: joueur.cap + Math.PI };
   }
   return { x: jx, y: jy, z: jz, cap: joueur.cap + Math.PI };
 }
@@ -472,6 +482,16 @@ const actions = {
     if (!fait) return;
     sons.jouer('argent');
     commerces.servir('boulangerie', auHasard(MERCIS));
+  },
+  acheterAuMarche: (etal, { repas, deco, lot }) => {
+    const { x, y, z } = ETALS[etal].produits.find((p) => p.repas === repas && p.deco === deco && p.lot === lot);
+    portables.origine = trouvailles.depart(lot) ?? { position: new Vector3(x, y, z), quaternion: new Quaternion(), echelle: 1 };
+    const fait = repas ? partie.acheterRepas(repas) : deco ? partie.acheterDeco(deco) : partie.chiner(lot);
+    portables.origine = null;
+    if (!fait) return;
+    interactions.tours = 0;
+    sons.jouer('argent');
+    commerces.servir(etal, auHasard(MARCHE[etal].mercis));
   },
   acheterProduit: (produit) => {
     const { piece, niveau, pack, occasion } = produit;
@@ -842,14 +862,22 @@ partie.sur('commande', ({ lieu: l }) => {
 function deposerColis(l, articles) {
   const { x, z, haut } = empiler(l).sort((a, b) => a.haut - b.haut)[0];
   partie.poserColis(articles, { x, y: haut, z, cap: (LIVRAISONS[l].cap ?? 0) + ((partie.etat.numero % 3) - 1) * 0.14 });
+}
+/** Le coup de sonnette. */
+function annoncer(l) {
   sons.jouer('sonnette');
+  hud.message(l === 'appart' && dedans() ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé ${adresse(l)}.`, 'bonne');
 }
 partie.sur('livraison', ({ lieu: l, articles }) => {
+  // Des mains du livreur jusqu'au sol. S'il n'a pas pu venir, le colis est simplement là.
+  const depart = rue.livreurs.depart(l, articles);
+  if (depart) portables.lache = { temps: portables.temps, type: 'colis', echelle: 1, ...depart };
   deposerColis(l, articles);
-  hud.message(l === 'appart' && dedans() ? 'Ding dong ! Ton colis est à la porte.' : `Colis arrivé ${adresse(l)}.`, 'bonne');
+  if (!rue.livreurs.tournees.en(l)) annoncer(l);
 });
 partie.sur('cadeau', ({ articles }) => {
   deposerColis('appart', articles);
+  sons.jouer('sonnette');
   hud.message('Un paquet cadeau t’attend devant ta porte. Joyeux Noël !', 'bonne');
 });
 partie.sur('allumage', ({ lieu: l, rang }) => {
@@ -1029,7 +1057,7 @@ const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 // Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
 setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
 setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'reprise']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sauverEnJeu();
   else if (depassee()) {
@@ -1116,8 +1144,10 @@ function animer(maintenant) {
   if (boutique && !repos) refletsBoutique.avancer({ heure: partie.etat.heure, lieu: 'composants', point: pointDeVue('composants'), cacher: [portables.main, etalage.groupe] });
   const { large, facade } = COMMERCES.composants;
   etalage.avancer(dt, { visible: boutique, dedans: abri === 'composants', distance: Math.hypot(position.x - MathUtils.clamp(position.x, ...large), position.z - facade) });
-  commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : null, entretien.actif ? entretien.qui : null);
-  passants.avancer(dt, joueur, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors });
+  trouvailles.avancer(dt, camera, visibilite.montre('brocante'));
+  commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : abri === 'rue' ? etalDe(position) : null, entretien.actif ? entretien.qui : null);
+  // Allongé, la rue aussi va deux fois plus vite ; en pause, elle attend.
+  rue.avancer(mode === 'menu' ? 0 : dt * vitesse, joueur, camera, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors && !portable.ouvert, dedans: abri !== 'rue', calme: mode !== 'jeu' });
   gens.avancer(dt, camera);
   horloge.avancer(partie.etat.heure, visibilite.dehors);
   const eau = fontaine.avancer(camera, visibilite.dehors);
@@ -1280,7 +1310,7 @@ gestionnaire.onLoad = async () => {
   point.setAttribute('color', point.attributes.normal.clone());
   const echantillons = [...Object.values(matieres), invisible, new MeshStandardMaterial()].map((m) => new Mesh(point, m));
   try {
-    await echauffer({ moteur, scene, reflets, echantillons: [...echantillons, ...tours.echantillons(point)], avancer: (t) => avancement(0.6 + t * 0.4) });
+    await echauffer({ moteur, scene, reflets, echantillons: [...echantillons, ...tours.echantillons(point), ...trouvailles.echantillons(point, matieres)], avancer: (t) => avancement(0.6 + t * 0.4) });
     moteur.ombrer();
   } catch (e) {
     console.warn(`Préparation incomplète : ${e.message}`);

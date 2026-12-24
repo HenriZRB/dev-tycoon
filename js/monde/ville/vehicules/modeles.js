@@ -2,6 +2,7 @@ import { Atelier } from '../../pieces/atelier.js';
 import { Carrosserie } from './carrosserie.js';
 import { fondre, joindre } from './fondre.js';
 import { arriere, avant, dessus, flancs, habitacle, lanterne, plaques } from './habillage.js';
+import { roue } from './roues.js';
 
 /** Les modèles de voitures du quartier. Toutes les mesures en mètres, x vers l'avant depuis le milieu de la voiture. */
 
@@ -124,7 +125,7 @@ export const MODELES = {
       calandre: { z: 0.5, bas: [0.6, 0.61, 0.66], haut: [0.8, 0.8, 0.79], joncs: [0.64, 0.68, 0.72, 0.76] },
       logo: 0.735,
       ecope: { de: 0.7, a: 0.815, bas: [0.42, 0.41, 0.43], haut: [0.6, 0.63, 0.63] },
-      phare: { de: 0.52, a: 1.78, bas: [0.775, 0.765, 0.775, 0.8], haut: [0.825, 0.838, 0.85, 0.858], filet: 'haut', projecteurs: [] , coins: 0.1 },
+      phare: { de: 0.52, a: 1.78, bas: [0.765, 0.752, 0.765, 0.796], haut: [0.825, 0.838, 0.85, 0.858], filet: 'haut', projecteurs: [[0.3, 0.018], [0.46, 0.018]], coins: 0.1 },
     },
     dos: {
       bas: 0.42, logement: { z: 0.36, bas: 0.525, haut: 0.675 }, logo: 0.99, essuie: true, echappement: null,
@@ -217,28 +218,16 @@ export const MODELES = {
       joints: [[[0.84, 0.58], [0.4, 0.58], [0.001, 0.58]]], battants: [0.58, 1.86],
     },
     antenne: null,
-    livree: { x: -1.42, y: 1.36, l: 1.7 },
+    livree: { x: -1.3, y: 1.37, l: 1.56 },
     habitacle: { plancher: 0.62, bord: [1.7, 1.28, 1.16], avant: 0.62, arriere: null, cloison: 0.3 },
   },
 };
-/** Un taxi est une berline avec sa lanterne. */
+/** Un taxi est une berline avec sa lanterne (voir enseigne). */
 MODELES.taxi = MODELES.berline;
 
-/** Assemble une carrosserie complète. n : finesse, de 0 (loin) à 2 (près). */
-const faites = new Map();
+/** Une carrosserie complète : { corps, glace }. n : finesse, de 0 (loin, roues comprises) à 2 (tout près). */
 export function carrosserie(nom, n) {
-  const cle = `${nom}-${n}`;
-  if (!faites.has(cle)) faites.set(cle, nom === 'taxi' ? avecLanterne(carrosserie('berline', n)) : assembler(MODELES[nom], n));
-  return faites.get(cle);
-}
-
-function avecLanterne({ corps, glace }) {
-  const c = new Atelier({});
-  lanterne(c, new Carrosserie(MODELES.berline), -0.25);
-  return { corps: joindre(corps, fondre(c).corps), glace };
-}
-
-function assembler(m, n) {
+  const m = MODELES[nom];
   const k = new Carrosserie(m);
   const c = new Atelier({});
   const poser = (matiere, geometrie, teinte = '#ffffff') => c.forme(matiere, geometrie, 0, 0, 0, { teinte, uvMonde: false });
@@ -246,7 +235,7 @@ function assembler(m, n) {
   poser('peinture', k.dessus(n));
   poser('peinture', k.ourlets(n));
   poser('sombre', k.doublures(n), '#0b0c0d');
-  poser(m.toitNoir ? 'noir' : 'peinture', k.toiture(n), m.toitNoir ? '#101114' : '#ffffff');
+  poser('peinture', k.toiture(n));
   const { verre, joint, tole } = k.serre(n);
   // De loin, les vitres sont simplement noires : une matière de moins à dessiner.
   poser(n ? 'glace' : 'noir', verre, n ? '#ffffff' : '#12161a');
@@ -259,6 +248,20 @@ function assembler(m, n) {
   flancs(c, k, m, n);
   dessus(c, k, m, n);
   if (n) habitacle(c, k, m, n);
-  if (n) plaques(c, k, m);
-  return fondre(c);
+  plaques(c, k, m, n);
+  const pieces = fondre(c);
+  if (n) return pieces;
+  const { x, r, voie, large, style } = m.roues;
+  const roues = x.flatMap((xr) => [-1, 1].map((s) => roue(style, 0).scale(r, r, large).rotateY(s < 0 ? Math.PI : 0).translate(xr, r, s * voie)));
+  return { corps: roues.reduce(joindre, pieces.corps), glace: null };
 }
+
+/** La lanterne d'un taxi, à poser sur le toit d'une berline en x. */
+export function enseigne(x) {
+  const c = new Atelier({});
+  lanterne(c, new Carrosserie(MODELES.taxi), x);
+  return fondre(c).corps;
+}
+
+/** Forme toute simple, qui ne sert qu'à projeter l'ombre. */
+export const ombre = (nom) => new Carrosserie(MODELES[nom]).silhouette();

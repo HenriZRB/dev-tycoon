@@ -40,7 +40,10 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
     const etape = ramasser(partie, id, dedans && !porteOuverte);
     if (etape) return etape;
   }
-  if (etat.enRoute.length) return { phrase: 'Le livreur arrive…', cible: null };
+  if (etat.enRoute.length) {
+    const { lieu: vers, reste } = etat.enRoute.reduce((a, b) => (b.reste < a.reste ? b : a));
+    return { phrase: reste > 10 ? 'Le livreur est en route…' : vers === 'appart' ? 'Le livreur monte chez toi…' : 'Le livreur arrive…', cible: null };
+  }
   if (!partie.machines().some((m) => m.marche)) return achat ?? { phrase: 'Va sur ton laptop et commande un PC', cible: ordi('appart') };
   const debute = etat.stats.contrats === 0 && !etat.contrats.actifs.length;
   if (debute && etat.contrats.offres.length) return { phrase: 'Tu as un mail : un contrat t’attend', cible: ordi(lieu) };

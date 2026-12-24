@@ -1,6 +1,7 @@
 import { Box3, Frustum, Matrix4, Vector3 } from '../lib/three.js';
-import { APPART, COMMERCES, HANGARS, PORTE } from './plan.js';
+import { APPART, COMMERCES, HANGARS, PORTE, RUE } from './plan.js';
 import { VIADUC } from './ville/carte.js';
+import { ETALS } from './ville/marche/plan.js';
 
 /**
  * Depuis un lieu fermé, on ne voit dehors que par ses ouvertures (et l'inverse).
@@ -28,6 +29,11 @@ const BOUT_DE_RUE = boite(VIADUC.x0 - 2, 0, -VIADUC.long, VIADUC.x1 + 27, 24, VI
 /** De plus loin, les vitrines ne montrent plus rien ; les petites choses qu'on y vend, encore avant. */
 const PORTEE_VITRINE = 42;
 const PORTEE_DETAILS = 21;
+
+/** Étals du marché. « fond » : leur coin le mieux placé pour être vu de la rue, par son débouché sur la place. */
+const ETALAGES = Object.entries(ETALS).map(([id, { x, z, boite: b }]) => ({ id, x, z, volume: boite(b.x0, 0, b.z0, b.x1, 3.1, b.z1), fond: { x: b.x0, z: z > 0 ? b.z0 : b.z1 } }));
+const DEBOUCHE = 7.6;
+const parLaRue = (x, z, fond) => x < RUE.x0 || Math.abs(z + ((fond.z - z) * (x - RUE.x0)) / (x - fond.x)) < DEBOUCHE;
 
 export class Visibilite {
   constructor(zones, decorAppart) {
@@ -80,9 +86,21 @@ export class Visibilite {
       this.#montrer(id, vu);
       for (const m of this.details[id]) m.visible = vu && (id === ici || distance < PORTEE_DETAILS);
     }
+    this.#etaler(camera.position, dehors, voit);
     this.#montrer('appart', appart);
     this.decorAppart.visible = appart;
     this.dehors = dehors;
+  }
+
+  /** Le marché : les étals dès qu'on en voit un, la marchandise de chacun seulement de près. */
+  #etaler({ x, z }, dehors, voit) {
+    let vu = false;
+    for (const e of ETALAGES) {
+      const visible = dehors && voit(e.volume) && parLaRue(x, z, e.fond);
+      vu ||= visible;
+      this.#montrer(e.id, visible && Math.hypot(x - e.x, z - e.z) < PORTEE_DETAILS);
+    }
+    this.#montrer('marche', vu);
   }
 
   /** L'intérieur d'un hangar se voit-il d'ici ? */

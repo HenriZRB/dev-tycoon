@@ -2,12 +2,13 @@ import { BoxGeometry, Euler, Quaternion, RingGeometry, TorusGeometry, Vector3 } 
 import { FENETRE_APPART } from './appartement.js';
 import { construireHangars } from './hangars.js';
 import { etiquettes } from './objets.js';
-import { APPART as A, HANGARS, RUE } from './plan.js';
+import { APPART as A, HANGARS, PORTE, RUE } from './plan.js';
 import { arbre, banc, corbeille, fenetreFacade, hasard, immeuble, lampadaire, LUEURS, vitrine } from './ville/batiments.js';
 import { construireBoulangerie } from './ville/boulangerie.js';
 import { LAMPES, PASSAGES, VIADUC, VOIES } from './ville/carte.js';
 import { construireComposants } from './ville/composants.js';
 import { construireHorizon } from './ville/horizon.js';
+import { construireMarche } from './ville/marche/index.js';
 import { construirePlace } from './ville/place.js';
 import { construireViaduc } from './ville/viaduc.js';
 
@@ -26,8 +27,7 @@ function monImmeuble(c) {
   c.boite('briques', (x0 + A.x0 - 0.2) / 2, 3.06, (z0 + z1) / 2, A.x0 - 0.2 - x0, 3.05, z1 - z0, mur);
   c.boite('briques', cx, 3.06, (z0 + A.z0 - 0.2) / 2, l, 3.05, A.z0 - 0.2 - z0, mur);
   c.murPerce('briques', 'x', A.x0 - 0.2, x1, z1 + 0.0, A.y - 0.14, 3.05, 0.14, [{ de: FENETRE_APPART.de, a: FENETRE_APPART.a, bas: FENETRE_APPART.bas + 0.14, haut: FENETRE_APPART.haut + 0.14 }], { ...mur, solide: false });
-  c.boite('briques', x1 + 0.1, A.y - 0.14, (A.z0 + z1) / 2 + 0.7, 0.1, 3.05, z1 - A.z0 - 1.55, { ...mur, solide: false });
-  c.boite('briques', x1 + 0.1, A.y + 2.15, -12.5, 0.1, 0.9, 1.9, { ...mur, solide: false });
+  c.murPerce('briques', 'z', A.z0 - 0.2, z1 - 0.07, x1 + 0.1, A.y - 0.14, 3.05, 0.1, [{ de: PORTE.de - 0.055, a: PORTE.a + 0.055, bas: 0, haut: PORTE.haut + 0.19 }], { ...mur, solide: false });
   c.boite('briques', cx, 6.11, (z0 + z1) / 2, l, 6.4, z1 - z0, mur);
   c.boite('beton', cx, 12.5, (z0 + z1) / 2, l + 0.3, 0.36, z1 - z0 + 0.3, { teinte: '#d8d1c6', solide: false });
   c.boite('beton', cx, 3.02, z1 + 0.06, l + 0.1, 0.16, 0.24, { teinte: '#d8d1c6', solide: false });
@@ -369,6 +369,7 @@ export function construireVille(c) {
   lointain(c);
   c.dans('place', 1.5);
   construirePlace(c);
+  construireMarche(c);
   c.dans('est', 1.2);
   quartierEst(c);
   construireHangars(c);

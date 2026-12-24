@@ -2,6 +2,7 @@ import { CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMateri
 import { AMBIANCE } from '../matieres.js';
 import { imprimesVille, preparerImprimes } from './imprimes.js';
 import { preparerImprimesPlace } from './imprimes-place.js';
+import { preparerImprimesMarche } from './marche/imprimes.js';
 import { preparerGourmandises } from './gourmandises.js';
 import { preparerFerronnerie } from './ferronnerie.js';
 
@@ -276,6 +277,17 @@ function gazon() {
   return c;
 }
 
+/** La nuit, ce qui est posé sous les ampoules d'un étal en prend la lumière dorée. Pour ce que la lumière cuite ne connaît pas. */
+export function sousAmpoules(matiere) {
+  matiere.onBeforeCompile = (programme) => {
+    programme.uniforms.uNuit = AMBIANCE.uNuit;
+    programme.fragmentShader = programme.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNuit;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3( 0.42, 0.36, 0.28 ) * uNuit;');
+  };
+  return matiere;
+}
+
 /** Ajoute les matières de la ville. À appeler avant de construire le décor. */
 export function preparerVille(matieres) {
   const standard = (o) => new MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o });
@@ -311,6 +323,7 @@ export function preparerVille(matieres) {
   const surPlace = { ...imprime, map: preparerImprimesPlace().texture };
   matieres.imprimePlace = standard({ ...surPlace, roughness: 0.7 });
   matieres.enseignePlace = enseigne(surPlace);
+  matieres.imprimeMarche = sousAmpoules(standard({ ...imprime, map: preparerImprimesMarche().texture, roughness: 0.75 }));
   // Verre des vitrines : presque rien, un reflet.
   matieres.vitrine = standard({ color: new Color('#dcebf2'), transparent: true, opacity: 0.1, roughness: 0.03, depthWrite: false, side: DoubleSide });
   matieres.vitrine.envMapIntensity = 1.7;
@@ -322,5 +335,5 @@ export function preparerVille(matieres) {
       .replace('#include <common>', '#include <common>\nuniform float uTemps;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.9 + 0.07 * sin( uTemps * 2.1 ) + 0.05 * sin( uTemps * 5.3 );');
   };
-  for (const nom of ['imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace', 'vitrine', 'braise']) matieres[nom].userData.sansOmbre = true;
+  for (const nom of ['imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace', 'imprimeMarche', 'vitrine', 'braise']) matieres[nom].userData.sansOmbre = true;
 }

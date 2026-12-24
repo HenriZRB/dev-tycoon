@@ -363,9 +363,19 @@ function palier(c) {
   const { y } = A;
   const cz = (PORTE.de + PORTE.a) / 2;
   const cadre = { teinte: '#23262b', solide: false, arrondi: 0.008 };
-  for (const z of [PORTE.de - 0.02, PORTE.a + 0.02]) c.boite('bois', PORTE.x + 0.08, y, z, 0.25, PORTE.haut + 0.055, 0.08, cadre);
-  c.boite('bois', PORTE.x + 0.08, y + PORTE.haut - 0.02, cz, 0.244, 0.08, PORTE.a - PORTE.de + 0.12, cadre);
+  /** La moitié du cadre qu'on voit de ce côté : du dehors, l'appartement n'est pas toujours dessiné. */
+  const dormant = (x, l) => {
+    for (const z of [PORTE.de - 0.02, PORTE.a + 0.02]) c.boite('bois', x, y, z, l, PORTE.haut + 0.055, 0.08, cadre);
+    c.boite('bois', x, y + PORTE.haut - 0.02, cz, l - 0.006, 0.08, PORTE.a - PORTE.de + 0.12, cadre);
+  };
+  dormant(PORTE.x + 0.0175, 0.125);
   c.dans('centre', 0.6);
+  dormant(PORTE.x + 0.155, 0.15);
+  // La sonnette
+  const [sx, sy, sz] = [PORTE.x + 0.252, y + 1.24, PORTE.a + 0.24];
+  c.boite('metal', sx, sy - 0.075, sz, 0.012, 0.15, 0.075, { teinte: '#c9a24e', solide: false, arrondi: 0.004 });
+  c.boite('mat', sx + 0.008, sy - 0.052, sz, 0.008, 0.03, 0.03, { teinte: '#1c1d20', solide: false, arrondi: 0.003 });
+  c.boite('mat', sx + 0.0065, sy + 0.012, sz, 0.004, 0.034, 0.056, { teinte: '#f4f0e4', solide: false });
   const { x0, x1, z0, z1 } = PALIER;
   c.boite('beton', (x0 + x1) / 2, y - 0.2, (z0 + z1) / 2, x1 - x0, 0.2, z1 - z0, { teinte: '#d8d2c8' });
   c.boite('tissu', x0 + 0.62, y, cz, 0.62, 0.018, 0.9, { teinte: '#54483b', solide: false });

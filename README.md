@@ -25,7 +25,8 @@ Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
 « Voir » penche la caméra sur un PC de l'appartement : toucher une pièce la retire et la met en main, glisser fait le tour du PC.
 
 En face de l'appartement, la boulangerie Martin est ouverte : la porte s'ouvre toute seule, on touche ce qu'on veut acheter,
-et « Manger » fait monter les gains de l'IA un moment. Dans la rue, des passants vont et viennent.
+et « Manger » fait monter les gains de l'IA un moment. Dans la rue, des passants vont et viennent, et des
+voitures roulent jusqu'à la place : elles s'arrêtent toujours pour toi, aux passages piétons comme ailleurs.
 
 Juste à côté de l'appartement, chez Horizon Capital, trois investisseurs reçoivent : on leur défend son projet en trois réponses,
 ils apportent de l'argent contre une part des gains. Un objectif tenu dans les temps rend une partie de cette part, et le reste
@@ -35,8 +36,11 @@ se rachète depuis « Mon IA » sur le laptop.
 Chaque jour, une pièce d'occasion à −30 % l'attend sur le socle de l'entrée, et le comptoir reprend les pièces et les PC
 plus cher que le bac de recyclage.
 
-Au bout de la rue, à l'ouest, une grande place : la mairie et son horloge à l'heure du jeu, un jardin avec sa fontaine, des pigeons.
+Au bout de la rue, à l'ouest, une grande place : la mairie et son horloge à l'heure du jeu, un jardin avec sa fontaine, des pigeons,
+et le marché sous ses auvents. On y achète des fruits, des crêpes et des bouquets, et le brocanteur propose chaque jour trois décos d'occasion.
 À l'est, le métro passe sur son viaduc.
+
+Chaque commande arrive en 25 secondes : le fourgon se gare devant l'adresse, le livreur monte jusqu'à la porte, pose les cartons et sonne.
 
 En décembre, la ville se décore : guirlandes, grand sapin sur la place, et un paquet cadeau devant ta porte.
 

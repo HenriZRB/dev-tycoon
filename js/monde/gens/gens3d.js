@@ -9,13 +9,16 @@ import { corps, OPTIONS, OS, PARENTS, PIVOTS, TEINTES } from './corps.js';
  * la position de ses os, ses couleurs et ce qu'elle porte. Le reste se passe dans la carte graphique.
  */
 
-const PLACES = 26;
+const PLACES = 34;
 const COLONNES = 48;
 const COULEURS = OS.length * 3;
 const MASQUE = COLONNES - 1;
 /** Au-delà, on ne dessine plus personne ; plus on est loin, plus la forme est simple. */
 const LOIN = 70;
-const FINESSES = [[0.72, 6], [0.42, 17], [0.24, LOIN]];
+/** Finesse des formes, plus petit détail gardé, jusqu'à quelle distance, et pour combien de personnes au plus. */
+const FINESSES = [[0.72, 0, 5, 2], [0.42, 0.03, 11, 4], [0.1, 0.083, LOIN, PLACES]];
+/** On trie nous-mêmes ce qui se voit. Ce volume évite seulement que la passe des ombres dessine tout le monde une seconde fois. */
+const QUARTIER = new Sphere(new Vector3(-10, 0, 0), 220);
 
 const TRANSFORMER = /* glsl */`
 attribute float aOs; attribute float aTeinte; attribute float aOption; uniform highp sampler2D uPoses; uniform int uDepart;
@@ -43,7 +46,15 @@ const ATTITUDES = {
   parler: { buste: [0.05, 0, 0], brasG: [-0.42, 0, 0.2], brasD: [-0.55, 0, -0.2], avantG: [-1.15, 0, -0.42], avantD: [-1.25, 0, 0.18] },
   petrir: { buste: [0.22, 0, 0], brasG: [-0.62, 0, 0.12], brasD: [-0.62, 0, -0.12], avantG: [-0.6, 0, -0.32], avantD: [-0.6, 0, 0.32], tete: [0.3, 0, 0] },
   boire: { brasD: [-0.95, 0, -0.1], avantD: [-1.85, 0, 0.5], brasG: [0.04, 0, 0.07], avantG: [-0.16, 0, -0.04], tete: [-0.08, 0, 0] },
+  /** Penché pour poser un colis par terre. */
+  poser: { buste: [0.82, 0, 0], tete: [-0.35, 0, 0], brasG: [-1.25, 0, 0.1], brasD: [-1.25, 0, -0.1], avantG: [-0.35, 0, -0.16], avantD: [-0.35, 0, 0.16], cuisseG: [-1.0, 0.06, 0], cuisseD: [-0.86, -0.06, 0], jambeG: [1.36, 0, 0], jambeD: [1.3, 0, 0] },
+  sonner: { buste: [0.05, -0.1, 0], brasG: [-1.18, 0, -0.1], avantG: [-0.42, 0, -0.12], brasD: [0.04, 0, -0.07], avantD: [-0.2, 0, 0.04] },
   table: { buste: [0.08, 0, 0], brasG: [-0.6, 0, 0.18], brasD: [-0.6, 0, -0.18], avantG: [-0.95, 0, -0.55], avantD: [-0.95, 0, 0.55], cuisseG: [-1.52, 0.1, 0], cuisseD: [-1.52, -0.1, 0], jambeG: [1.42, 0, 0], jambeD: [1.42, 0, 0] },
+};
+/** Les bras de qui porte un colis, ou pousse un diable. */
+const PORTER = {
+  bras: { brasG: [-0.44, 0, 0.1], brasD: [-0.44, 0, -0.1], avantG: [-1.16, 0, -0.18], avantD: [-1.16, 0, 0.18] },
+  diable: { brasG: [-0.42, 0, 0.12], brasD: [-0.42, 0, -0.12], avantG: [-0.72, 0, -0.12], avantD: [-0.72, 0, 0.12] },
 };
 const rangOs = Object.fromEntries(OS.map((nom, i) => [nom, i]));
 const attitude = (nom) => {
@@ -52,8 +63,9 @@ const attitude = (nom) => {
   return a;
 };
 const POSES = Object.fromEntries(Object.keys(ATTITUDES).map((nom) => [nom, attitude(nom)]));
-/** De combien le bassin descend, assis. */
+/** De combien le bassin descend, assis ou accroupi. */
 const ASSISE = -0.4;
+const BAISSES = { assis: ASSISE, table: ASSISE, poser: -0.22 };
 
 /** Une personne. x, y, z : ses pieds (assise : le sol sous elle). cap : vers où elle regarde, 0 vers +z. */
 class Personne {
@@ -69,6 +81,11 @@ class Personne {
     this.allure = 0;
     this.pas = graine;
     this.temps = graine * 7;
+    /** Sur un escalier : 1 en montant, -1 en descendant. */
+    this.pente = 0;
+    /** Ce que font ses bras quand elle porte quelque chose : 'bras', 'diable' ou null. */
+    this.porte = null;
+    this.tenue = 0;
     /** Elle parle : ses mains et sa tête accompagnent. */
     this.parle = false;
     /** De 0 à 1 : éclairée par sa pièce, quand on la voit du dehors la nuit. */
@@ -101,10 +118,13 @@ class Personne {
     const s = Math.sin(f);
     const ampl = (0.3 + 0.16 * this.allure) * k;
     const genou = (p) => 0.05 + (0.62 + 0.2 * this.allure) * k * Math.max(0, Math.cos(p + 0.4)) ** 1.6;
-    poser('cuisseG', -ampl * s - 0.05 * k);
-    poser('cuisseD', ampl * s - 0.05 * k);
-    poser('jambeG', genou(f));
-    poser('jambeD', genou(f + Math.PI));
+    // En montant, le pied d'attaque se pose une marche plus haut ; en descendant, la jambe d'appui plie.
+    const [monte, descend] = [0.62 * Math.max(0, this.pente), 0.5 * Math.max(0, -this.pente)];
+    const [g, d] = [Math.max(0, s), Math.max(0, -s)];
+    poser('cuisseG', -ampl * s - 0.05 * k - monte * g - descend * d * 0.6);
+    poser('cuisseD', ampl * s - 0.05 * k - monte * d - descend * g * 0.6);
+    poser('jambeG', genou(f) + monte * g * 1.55 + descend * d * 1.5);
+    poser('jambeD', genou(f + Math.PI) + monte * d * 1.55 + descend * g * 1.5);
     const bras = (0.24 + 0.17 * this.allure) * k;
     poser('brasG', bras * s, 0, 0.07);
     poser('brasD', -bras * s, 0, -0.07);
@@ -121,8 +141,14 @@ class Personne {
       const vise = POSES[this.attitude];
       const suivi = 1 - Math.exp(-dt * 7);
       for (let i = 0; i < vise.length; i += 1) this.angles[i] += (vise[i] - this.angles[i]) * suivi;
-      this.saut = (this.saut ?? 0) * (1 - suivi) + (this.assis ? ASSISE * suivi : 0);
+      this.saut = (this.saut ?? 0) * (1 - suivi) + (BAISSES[this.attitude] ?? 0) * suivi;
     }
+    // Les mains prises, les bras ne se balancent plus.
+    this.tenue += ((this.porte && this.attitude !== 'poser' ? 1 : 0) - this.tenue) * (1 - Math.exp(-dt * 10));
+    if (this.tenue > 0.01) for (const [os, angles] of Object.entries(PORTER[this.porte ?? 'bras'])) angles.forEach((a, i) => {
+      const k = rangOs[os] * 3 + i;
+      this.angles[k] += (a - this.angles[k]) * this.tenue;
+    });
     // Le regard suit doucement, sans jamais se tordre le cou.
     let [cap, tangage] = [0.24 * Math.sin(this.temps * 0.31) * Math.sin(this.temps * 0.17), 0];
     if (this.regarde) {
@@ -210,17 +236,17 @@ export class Gens3D {
     this.texture.minFilter = NearestFilter;
     this.texture.magFilter = NearestFilter;
     this.texture.needsUpdate = true;
-    this.niveaux = FINESSES.map(([finesse, portee]) => {
+    this.niveaux = FINESSES.map(([finesse, detail, portee, places]) => {
       const depart = { value: 0 };
-      const maillage = new InstancedMesh(corps(finesse), this.#matiere(depart), PLACES);
-      maillage.frustumCulled = false;
+      const maillage = new InstancedMesh(corps(finesse, detail), this.#matiere(depart), PLACES);
+      maillage.boundingSphere = QUARTIER;
       maillage.receiveShadow = true;
       maillage.count = 0;
       scene.add(maillage);
-      return { portee, depart, maillage };
+      return { portee, places, depart, maillage };
     });
     this.ombres = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), matiereOmbre(), PLACES);
-    this.ombres.frustumCulled = false;
+    this.ombres.boundingSphere = QUARTIER;
     this.ombres.count = 0;
     scene.add(this.ombres);
     this.personnes = [];
@@ -275,9 +301,9 @@ export class Gens3D {
       this.ombres.setMatrixAt(i, m);
     }
     let debut = 0;
-    for (const { portee, depart, maillage } of this.niveaux) {
+    for (const { portee, places, depart, maillage } of this.niveaux) {
       let fin = debut;
-      while (fin < n && vus[fin][0] < portee) fin += 1;
+      while (fin < n && fin - debut < places && vus[fin][0] < portee) fin += 1;
       depart.value = debut;
       maillage.count = fin - debut;
       maillage.visible = fin > debut;

@@ -179,7 +179,12 @@ export const CONFIG = {
   // La reprise reste sous le prix de l'occasion : acheter pour revendre ne rapporte jamais rien.
   boutique: { remise: 0.3, reprise: 0.65 },
 
-  livraison: { delai: 6 },
+  /*
+   * Le livreur vient en fourgon et monte jusqu'à la porte. delai : secondes entre la commande et le coup de sonnette.
+   * ajout : tant qu'il reste plus que cela, il prend aussi la commande suivante. patience : s'il est bloqué en bas,
+   * on l'attend au plus ces secondes-là.
+   */
+  livraison: { delai: 25, ajout: 13, patience: 25 },
 
   /*
    * Déco de l'appartement. pose : 'mur', 'sol', ou 'objet' (petit, se pose aussi sur les meubles).
@@ -217,10 +222,18 @@ export const CONFIG = {
     canard: { nom: 'Canard', prix: 6, pose: 'objet', taille: [0.1, 0.1, 0.12], couine: true, texte: 'Explique-lui ton bug, il écoute.' },
     fusee: { nom: 'Fusée', prix: 35, pose: 'objet', taille: [0.16, 0.34, 0.16], rond: true, texte: 'Prête au décollage.' },
     lune: { nom: 'Lampe Lune', prix: 45, pose: 'objet', taille: [0.2, 0.24, 0.2], rond: true, lumiere: true, texte: 'La pleine lune, tous les soirs.' },
+    // etal : ça ne se vend que là, au marché de la place, et on repart avec.
+    tulipes: { nom: 'Bouquet de tulipes', court: 'Tulipes', prix: 14, pose: 'objet', taille: [0.34, 0.41, 0.34], rond: true, etal: 'fleuriste' },
+    tournesols: { nom: 'Bouquet de tournesols', court: 'Tournesols', prix: 18, pose: 'objet', taille: [0.32, 0.45, 0.32], rond: true, etal: 'fleuriste' },
+    roses: { nom: 'Bouquet de roses', court: 'Roses', prix: 24, pose: 'objet', taille: [0.28, 0.41, 0.28], rond: true, etal: 'fleuriste' },
+    lavande: { nom: 'Pot de lavande', court: 'Lavande', prix: 9, pose: 'objet', taille: [0.24, 0.39, 0.24], rond: true, etal: 'fleuriste' },
   },
 
+  /* Le brocanteur de la place : trois décos par jour du jeu, une pour le mur, une pour le sol, une petite. Une seule de chaque. */
+  brocante: { remise: 0.3 },
+
   /*
-   * À la boulangerie. gain : ce que l'IA gagne en plus pendant « duree » secondes. mou : ça ne croque pas.
+   * À manger. gain : ce que l'IA gagne en plus pendant « duree » secondes. mou : ça ne croque pas.
    */
   repas: {
     baguette: { nom: 'Baguette', article: 'une baguette', prix: 1.2, gain: 0.03, duree: 180 },
@@ -231,6 +244,13 @@ export const CONFIG = {
     cookie: { nom: 'Cookie', article: 'un cookie', prix: 2.4, gain: 0.06, duree: 150 },
     eclair: { nom: 'Éclair au chocolat', article: 'un éclair', prix: 3.2, gain: 0.1, duree: 180, mou: true },
     tartelette: { nom: 'Tartelette fraises', article: 'une tartelette', prix: 4.6, gain: 0.12, duree: 240, mou: true },
+    // Au marché de la place. etal : chez qui.
+    pomme: { nom: 'Pomme', article: 'une pomme', prix: 0.8, gain: 0.03, duree: 120, etal: 'primeur' },
+    banane: { nom: 'Banane', article: 'une banane', prix: 0.9, gain: 0.04, duree: 120, mou: true, etal: 'primeur' },
+    fraises: { nom: 'Barquette de fraises', article: 'une barquette de fraises', prix: 3.9, gain: 0.11, duree: 180, mou: true, etal: 'primeur' },
+    crepeSucre: { nom: 'Crêpe au sucre', article: 'une crêpe au sucre', prix: 2.5, gain: 0.07, duree: 150, mou: true, etal: 'crepier' },
+    crepeChocolat: { nom: 'Crêpe au chocolat', article: 'une crêpe au chocolat', prix: 3.5, gain: 0.11, duree: 180, mou: true, etal: 'crepier' },
+    crepeFraises: { nom: 'Crêpe aux fraises', article: 'une crêpe aux fraises', prix: 4.9, gain: 0.13, duree: 240, mou: true, etal: 'crepier' },
   },
 
   // Même en mangeant toute la vitrine, l'effet ne dure pas plus de tant de secondes.

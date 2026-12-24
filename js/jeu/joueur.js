@@ -29,7 +29,7 @@ export class Collisions {
     }
   }
 
-  /** Boîte dont « active » peut changer : porte, rideau de hangar. */
+  /** Boîte dont « active » peut changer : porte, rideau de hangar, passant, voiture. */
   mobile(boite) {
     this.mobiles.add(boite);
     return boite;
@@ -47,7 +47,8 @@ export class Collisions {
         }
       }
     }
-    for (const b of this.mobiles) if (b.active) yield b;
+    // Ce qui tourne sait dire lui-même s'il est touché.
+    for (const b of this.mobiles) if (b.active && (!b.touche || b.touche(x0, x1, z0, z1))) yield b;
   }
 
   /** Hauteur du sol sous un point, ou null. */
@@ -96,6 +97,7 @@ export class Joueur {
     this.lisseY = this.position.y;
     this.pas = 0;
     this.yeux = new Vector3();
+    this.vise = null;
     /** Ce que dit la limite du décor contre laquelle on pousse, null sinon. */
     this.limite = null;
   }
@@ -126,9 +128,9 @@ export class Joueur {
     }
   }
 
-  #touche(x, y, z) {
+  #touche(x, y, z, sauf = null) {
     for (const b of this.collisions.autour(x - RAYON, x + RAYON, z - RAYON, z + RAYON)) {
-      if (b.x1 > x - RAYON && b.x0 < x + RAYON && b.z1 > z - RAYON && b.z0 < z + RAYON && b.y1 > y + 0.001 && b.y0 < y + TAILLE) return b;
+      if (b !== sauf && b.x1 > x - RAYON && b.x0 < x + RAYON && b.z1 > z - RAYON && b.z0 < z + RAYON && b.y1 > y + 0.001 && b.y0 < y + TAILLE) return b;
     }
     return null;
   }
@@ -139,6 +141,12 @@ export class Joueur {
     essai[axe] += distance;
     const obstacle = this.#touche(essai.x, p.y, essai.z);
     if (!obstacle) {
+      p[axe] = essai[axe];
+      return;
+    }
+    // Tombé tout contre un bord, on peut y être entré de quelques centimètres : s'en éloigner reste toujours permis.
+    const milieu = (obstacle[`${axe}0`] + obstacle[`${axe}1`]) / 2;
+    if ((p[axe] - milieu) * distance > 0 && this.#touche(p.x, p.y, p.z) === obstacle && !this.#touche(essai.x, p.y, essai.z, obstacle)) {
       p[axe] = essai[axe];
       return;
     }
@@ -165,6 +173,8 @@ export class Joueur {
   avancer(dt, { avant = 0, cote = 0, saut = false, course = false, elan = 1 }) {
     this.limite = null;
     const force = Math.min(1, Math.hypot(avant, cote));
+    if (force > 0.1) this.vise = null;
+    if (this.vise) this.#suivre(dt);
     const allure = (course ? 5.4 : 3.5) * elan;
     const sin = Math.sin(this.cap);
     const cos = Math.cos(this.cap);
@@ -229,7 +239,23 @@ export class Joueur {
     return sol;
   }
 
+  /** Tourne doucement la vue vers un point, sauf si le joueur bouge entre-temps. */
+  viser({ x, y, z }) {
+    this.vise = { x, y, z };
+  }
+
+  #suivre(dt) {
+    const [dx, dy, dz] = [this.vise.x - this.yeux.x, this.vise.y - this.yeux.y, this.vise.z - this.yeux.z];
+    const dCap = MathUtils.euclideanModulo(Math.atan2(dx, dz) - this.cap + Math.PI, Math.PI * 2) - Math.PI;
+    const dTangage = Math.atan2(dy, Math.hypot(dx, dz)) - this.tangage;
+    const k = 1 - Math.exp(-dt * 10);
+    this.cap += dCap * k;
+    this.tangage += dTangage * k;
+    if (Math.hypot(dCap, dTangage) < 0.008) this.vise = null;
+  }
+
   tourner(dCap, dTangage) {
+    if (Math.abs(dCap) + Math.abs(dTangage) > 0.004) this.vise = null;
     this.cap = MathUtils.euclideanModulo(this.cap + dCap + Math.PI, Math.PI * 2) - Math.PI;
     this.tangage = MathUtils.clamp(this.tangage + dTangage, -1.45, 1.45);
   }

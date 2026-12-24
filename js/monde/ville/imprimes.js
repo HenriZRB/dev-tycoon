@@ -10,6 +10,8 @@ export const imprimesVille = () => planche;
 
 const CREME = '#fbf6ea';
 const NUIT = '#22313a';
+/** Ce que vend la boulangerie : le reste est au marché. */
+const EN_BOUTIQUE = Object.entries(CONFIG.repas).filter(([, r]) => !r.etal);
 
 /** Petite baguette dessinée au trait, pour les enseignes et les sachets. */
 function epi(x, cx, cy, l, teinte) {
@@ -90,7 +92,7 @@ function boulangerie(e) {
       x.stroke();
     }
     x.font = `500 41px ${police}`;
-    Object.values(CONFIG.repas).forEach(({ nom, prix }, i) => {
+    EN_BOUTIQUE.forEach(([, { nom, prix }], i) => {
       const [px, py] = [48 + (i % 2) * (l / 2 - 18), 142 + Math.floor(i / 2) * 62];
       x.fillStyle = '#f2eee2';
       x.textAlign = 'left';
@@ -103,7 +105,7 @@ function boulangerie(e) {
       for (let d = px + large + 16; d < px + l / 2 - 92 - x.measureText(prixTexte(prix)).width - 14; d += 13) x.fillRect(d, py - 5, 4, 4);
     });
   }, 0.86);
-  for (const [cle, { nom, prix }] of Object.entries(CONFIG.repas)) {
+  for (const [cle, { nom, prix }] of EN_BOUTIQUE) {
     e.dessin(`prix-${cle}`, 250, 128, (x, l, h, police) => {
       x.fillStyle = '#fffdf6';
       x.fillRect(0, 0, l, h);

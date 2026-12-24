@@ -3,6 +3,7 @@ import { CONFIG } from '../../config.js';
 import { fusionner, jeter } from '../fusion.js';
 import { apercu } from '../machines3d.js';
 import { atelier, finir } from '../pieces/atelier.js';
+import { FLEURIS } from './bouquets.js';
 import { MUR_CLAIR, MURAUX } from './murs.js';
 import { PETITS } from './objets.js';
 import { petitSapin } from './sapin.js';
@@ -10,7 +11,7 @@ import { AU_SOL } from './sol.js';
 
 /** Décorations posées dans l'appartement. Tout ce qui ne bouge pas est fondu en quelques maillages. */
 
-const FABRIQUES = { ...MURAUX, ...AU_SOL, ...PETITS, sapin: petitSapin };
+const FABRIQUES = { ...MURAUX, ...AU_SOL, ...PETITS, ...FLEURIS, sapin: petitSapin };
 /** Au-delà, les coutures, vis et cordes ne se voient plus. */
 const DE_PRES = 2.6;
 

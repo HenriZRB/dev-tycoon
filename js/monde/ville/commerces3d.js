@@ -6,6 +6,7 @@ import { EcranValeur } from './ecran-valeur.js';
 import { membre } from '../surfaces.js';
 import { DEMI, LAITON } from './commun.js';
 import { imprimesVille } from './imprimes.js';
+import { installerMarche } from './marche/marchands.js';
 
 /** Ce qui bouge dans les commerces : la porte qui s'ouvre devant le client, et ceux qui y travaillent. */
 
@@ -70,6 +71,9 @@ export class Commerces3D {
     this.#boulangerie(gens);
     this.#composants(gens);
     this.#horizon(gens);
+    const marche = installerMarche(gens);
+    Object.assign(this.vendeurs, marche.vendeurs);
+    this.equipe.push(...marche.equipe);
     this.ecran = new EcranValeur(COMMERCES.horizon.ecran, partie);
     scene.add(this.ecran.maille);
   }
@@ -142,7 +146,7 @@ export class Commerces3D {
     this.surParole?.(personne, phrase, duree);
   }
 
-  /** ici : commerce où se trouve le joueur, ou null. interlocuteur : l'investisseur à qui il parle, ou null. */
+  /** ici : commerce ou étal où se trouve le joueur, ou null. interlocuteur : l'investisseur à qui il parle, ou null. */
   avancer(dt, joueur, ici, interlocuteur = null) {
     this.temps += dt;
     const { position, yeux } = joueur;
@@ -169,6 +173,7 @@ export class Commerces3D {
       // Du trottoir, la nuit, on les voit dans la lumière de leur boutique.
       p.eclat = ici === p.lieu ? 0 : 0.42 * AMBIANCE.uNuit.value;
       if (p.silence !== undefined && this.temps > p.silence) p.parle = false;
+      p.vivre?.(this.temps);
     }
     for (const [id, v] of Object.entries(this.vendeurs)) if (v.personne.visible) this.#tenir(v, dt, position, yeux, ici === id);
     const bureaux = this.visibilite.montre('horizon');
@@ -207,7 +212,7 @@ export class Commerces3D {
       const vers = Math.atan2(position.x - p.x, position.z - p.z);
       const biais = MathUtils.euclideanModulo(vers - accueil.cap + Math.PI, Math.PI * 2) - Math.PI;
       tourner(accueil.cap + (dedans ? MathUtils.clamp(biais, -0.5, 0.5) : 0));
-      p.attitude = { attend: 'comptoir', salue: 'saluer', sert: 'tendre' }[v.etat];
+      p.attitude = { attend: v.repos ?? 'comptoir', salue: 'saluer', sert: 'tendre' }[v.etat];
     }
   }
 }

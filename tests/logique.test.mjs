@@ -807,6 +807,65 @@ test('l’occasion du jour se retrouve dans la sauvegarde, une ancienne partie s
   }
 });
 
+test('au marché, on repart avec son fruit ou son bouquet, et la brocante n’est jamais une combine', () => {
+  const p = nouvelle(100);
+  assert.equal(p.acheterRepas('pomme'), true);
+  assert.deepEqual(p.main, { repas: 'pomme' });
+  assert.equal(p.etat.argent, 100 - CONFIG.repas.pomme.prix);
+  assert.equal(p.acheterDeco('tulipes'), false, 'les mains sont prises');
+  p.manger();
+  assert.equal(p.etat.regal.nom, 'pomme');
+  assert.equal(p.acheterDeco('lune'), false, 'une lampe ne se vend pas chez la fleuriste');
+  const avant = p.etat.argent;
+  assert.equal(p.acheterDeco('tulipes'), true);
+  assert.deepEqual(p.main, { deco: 'tulipes' });
+  assert.equal(p.etat.argent, avant - CONFIG.deco.tulipes.prix);
+  assert.ok(p.poserDeco({ x: 0, y: 3.2, z: -9, cap: 0 }));
+  assert.equal(p.etat.deco[0].modele, 'tulipes');
+  // Même au meilleur prix de reprise, une trouvaille revendue ne rapporte rien.
+  for (const [modele, { prix }] of Object.entries(CONFIG.deco)) {
+    p.etat.brocante = { jour: 0, lots: [{ modele, vendu: false }] };
+    assert.ok(p.prixTrouvaille(0) < prix, modele);
+    assert.ok(p.valeurReprise({ deco: modele }, CONFIG.boutique.reprise) <= p.prixTrouvaille(0), modele);
+  }
+});
+
+test('le brocanteur a trois trouvailles par jour, une seule de chaque, et d’autres le lendemain', () => {
+  const p = nouvelle(1e6);
+  p.avancer(0.25);
+  const { brocante } = p.etat;
+  assert.deepEqual(brocante.lots.map((l) => CONFIG.deco[l.modele].pose), ['mur', 'sol', 'objet']);
+  const prix = p.prixTrouvaille(1);
+  assert.equal(p.chiner(1), true);
+  assert.deepEqual(p.main, { deco: brocante.lots[1].modele });
+  assert.ok(Math.abs(p.etat.argent - (1e6 - prix)) < 1);
+  tenir(p, null);
+  assert.equal(p.chiner(1), false, 'elle est vendue');
+  // Tout se retrouve dans la sauvegarde ; une ancienne partie, ou des trouvailles abîmées, attendent le prochain déballage.
+  const relire = (etat) => restaurerEtat(JSON.parse(JSON.stringify(etat)));
+  assert.deepEqual(relire(p.etat).brocante, brocante);
+  const ancienne = JSON.parse(JSON.stringify(p.etat));
+  delete ancienne.brocante;
+  assert.equal(restaurerEtat(ancienne).brocante, null);
+  assert.equal(relire({ ...p.etat, brocante: { jour: 0, lots: [{ modele: 'carrosse' }] } }).brocante, null);
+
+  let hier = brocante;
+  for (let jour = 1; jour <= 40; jour += 1) {
+    if (jour === 20) p.etat.argent = 0;
+    p.avancer(24 * CONFIG.temps.secondesParHeure);
+    const { lots } = p.etat.brocante;
+    assert.equal(p.etat.brocante.jour, jour);
+    assert.equal(new Set(lots.map((l) => l.modele)).size, 3);
+    for (const [rang, { modele, vendu }] of lots.entries()) {
+      const { etal, saison } = CONFIG.deco[modele];
+      assert.ok(!vendu && !etal && !saison, `${modele} n’a rien à faire à la brocante`);
+      assert.ok(!hier.lots.some((l) => l.modele === modele), `${modele} deux jours de suite`);
+      assert.ok(p.prixTrouvaille(rang) <= Math.max(70, p.etat.argent * 1.4 + 1), `${modele} hors de prix`);
+    }
+    hier = p.etat.brocante;
+  }
+});
+
 test('dans un hangar, la consigne n’envoie jamais poser à la maison ce qui n’y va pas', () => {
   const p = nouvelle(1e9);
   monterPack(p, CONFIG.packs[0].id, 0);

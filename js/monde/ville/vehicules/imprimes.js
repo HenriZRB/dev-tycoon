@@ -113,11 +113,11 @@ export function planche() {
   return texture;
 }
 
-/** Panneau montrant une case de la planche. taille : { l } ou { h } en mètres. */
-export function plan(cle, taille) {
+/** Panneau montrant une case de la planche. taille : { l } ou { h } en mètres. parts : en combien de morceaux le découper. */
+export function plan(cle, taille, parts = [1, 1]) {
   const [px, py, l, h] = CASES[cle];
   const large = taille.l ?? (taille.h * l) / h;
-  const g = new PlaneGeometry(large, taille.h ?? (large * h) / l);
+  const g = new PlaneGeometry(large, taille.h ?? (large * h) / l, ...parts);
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (px + uv.getX(i) * l) / L, 1 - (py + (1 - uv.getY(i)) * h) / H);
   return g;

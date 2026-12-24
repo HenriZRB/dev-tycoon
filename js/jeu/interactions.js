@@ -2,6 +2,7 @@ import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
 import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, lieuDe, LIT, OBJETS, PORTE } from '../monde/plan.js';
+import { ETALS, etalDe } from '../monde/ville/marche/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre, prixTexte } from '../ui/dom.js';
 import { pointsForts } from '../ui/fiches.js';
@@ -39,11 +40,11 @@ export class Interactions {
     this.tours = 0;
   }
 
-  /** Une dépense. Sans l'argent, on dit le prix et ce qui manque, sans proposer de bouton. */
+  /** Une dépense. Sans l'argent, on dit le prix et ce qui manque, sans proposer de bouton. montrer : touché du doigt, il vient au milieu. */
   #achat(prix, choix) {
     const manque = prix - this.partie.etat.argent;
-    if (manque > 0) return { texte: choix.texte, detail: `${euros(prix)}, il te manque ${euros(Math.ceil(manque))}`, ok: false };
-    return { detail: euros(prix), achat: true, ...choix };
+    if (manque > 0) return { texte: choix.texte, detail: `${euros(prix)}, il te manque ${euros(Math.ceil(manque))}`, ok: false, montrer: true };
+    return { detail: euros(prix), achat: true, montrer: true, ...choix };
   }
 
   #candidats(lieu) {
@@ -58,6 +59,9 @@ export class Interactions {
 
     if (commerce) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#siLibre(this.#parler(qui)), 0, 1.1);
     if (commerce) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#siLibre(this.#produit(p)), 0, 0.7);
+    // Au marché, le volume de l'étal va jusqu'au bord : il ne cache pas ce qui est posé dessus.
+    const etal = commerce || !appart ? null : etalDe(this.joueur.position, 8);
+    if (etal) for (const p of ETALS[etal].produits) ajouter(p.x, p.y, p.z, p.rayon, () => this.#siLibre(this.#auMarche(p, etal)), 0, 1.7);
     const { reprise } = COMMERCES[commerce] ?? {};
     if (reprise && (main?.type || main?.pc || main?.deco)) ajouter(reprise.x, reprise.y, reprise.z, 0.5, () => this.#reprise(), 0.2, 0.8);
     // Emplacements de machines
@@ -212,6 +216,22 @@ export class Interactions {
     const { nom, prix } = CONFIG.repas[repas];
     if (this.partie.etat.argent < prix) return { texte: nom, detail: `${prixTexte(prix)}, il te manque quelques pièces`, ok: false };
     return { texte: `${nom}, ${prixTexte(prix)}`, detail: effet(CONFIG.repas[repas]), court: 'Acheter', agir: () => actions.acheterRepas(repas) };
+  }
+
+  /** Sur un étal. Le toucher montre le produit et son prix ; c'est le bouton qui achète, et on repart avec. */
+  #auMarche({ repas, deco, lot }, etal) {
+    const { partie } = this;
+    const acheter = { court: 'Acheter', agir: () => this.actions.acheterAuMarche(etal, { repas, deco, lot }) };
+    if (repas) {
+      const choix = this.#produit({ repas });
+      return { ...choix, ...(choix.agir ? { ...acheter, achat: true } : {}), montrer: true };
+    }
+    if (deco) return this.#achat(CONFIG.deco[deco].prix, { ...acheter, texte: CONFIG.deco[deco].nom });
+    const { modele, vendu = true } = partie.etat.brocante?.lots[lot] ?? {};
+    if (vendu) return { texte: 'Vendu', detail: 'Il y aura autre chose demain.', ok: false, montrer: true };
+    const { nom, prix } = CONFIG.deco[modele];
+    const choix = this.#achat(partie.prixTrouvaille(lot), { ...acheter, texte: nom });
+    return choix.agir ? { ...choix, detail: `${choix.detail} au lieu de ${euros(prix)}` } : choix;
   }
 
   /** Une déco posée : on peut la reprendre, et éteindre celles qui brillent. */

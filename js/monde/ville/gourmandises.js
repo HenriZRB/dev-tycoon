@@ -1,5 +1,7 @@
-import { BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, RepeatWrapping, Vector3 } from '../../lib/three.js';
+import { CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, RepeatWrapping } from '../../lib/three.js';
 import { avecFinesse, boule, empiler, entre, lisse, membre, mixer, surface } from '../surfaces.js';
+import { bruit, Fournee, melange, mordre } from './fournee.js';
+import { GOUTERS } from './marche/gouters.js';
 
 /**
  * Pains et pâtisseries, à la vraie taille, posés à plat : y = 0 dessous, le côté qu'on mord vers -x.
@@ -9,46 +11,6 @@ import { avecFinesse, boule, empiler, entre, lisse, membre, mixer, surface } fro
 const CROUTE = { clair: '#eec27e', dore: '#c8803a', brun: '#8f4d20', mie: '#fbe9c4', farine: '#fbf3e2' };
 const c1 = new Color();
 const c2 = new Color();
-const melange = (a, b, t) => c1.set(a).lerp(c2.set(b), Math.min(1, Math.max(0, t)));
-
-/** Petit bruit doux et toujours pareil. */
-const bruit = (x, y, z) => 0.5 + 0.25 * Math.sin(x * 1.7 + y * 2.3 + Math.sin(z * 1.9)) + 0.25 * Math.sin(y * 3.1 - x * 1.3 + z * 2.7 + Math.sin(x * 2.1));
-
-/** Assemble plusieurs formes ; peindre(point, normale, uv) rend la couleur d'un sommet. */
-class Fournee {
-  constructor() {
-    Object.assign(this, { positions: [], normales: [], couleurs: [], uv: [], indices: [] });
-  }
-
-  ajouter(g, peindre) {
-    const base = this.positions.length / 3;
-    const { position, normal, uv } = g.attributes;
-    const p = new Vector3();
-    const n = new Vector3();
-    for (let i = 0; i < position.count; i += 1) {
-      p.fromBufferAttribute(position, i);
-      n.fromBufferAttribute(normal, i);
-      const c = typeof peindre === 'function' ? peindre(p, n, uv?.getX(i) ?? 0, uv?.getY(i) ?? 0) : c1.set(peindre);
-      this.positions.push(p.x, p.y, p.z);
-      this.normales.push(n.x, n.y, n.z);
-      this.couleurs.push(c.r, c.g, c.b);
-      // La texture de croûte se pose à plat sur l'objet, à l'échelle du monde.
-      this.uv.push((p.x + p.y * 0.7) * 14, (p.z + p.y * 0.7) * 14);
-    }
-    for (const i of g.index.array) this.indices.push(base + i);
-    return this;
-  }
-
-  finir() {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
-    g.setAttribute('normal', new Float32BufferAttribute(this.normales, 3));
-    g.setAttribute('color', new Float32BufferAttribute(this.couleurs, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
-    g.setIndex(this.indices);
-    return g;
-  }
-}
 
 const TAU = Math.PI * 2;
 
@@ -267,7 +229,7 @@ function cookie() {
   return f.finir();
 }
 
-/** Forme et réglages de chaque gourmandise. mie : la couleur dedans. */
+/** Forme et réglages de chaque gourmandise. mie : la couleur dedans. entamer(bouchees) : pour ce qui ne se mord pas comme un pain. */
 export const GOURMANDISES = {
   baguette: { faire: () => painLong({ long: 0.62, rayon: 0.034, coups: 5 }), mie: CROUTE.mie, dents: 0.031 },
   croissant: { faire: croissant, mie: '#fbe3ad', dents: 0.026 },
@@ -277,6 +239,7 @@ export const GOURMANDISES = {
   tartelette: { faire: tartelette, mie: '#fbe6bd', dents: 0.028 },
   macaron: { faire: () => macaron('#e58aa8', '#fbe6ee'), mie: '#f7c9d8', dents: 0.019 },
   cookie: { faire: cookie, mie: '#e3b272', dents: 0.028 },
+  ...GOUTERS,
 };
 export const PARFUMS = { rose: ['#e58aa8', '#fbe6ee'], pistache: ['#a9c178', '#eef3d8'], citron: ['#f0cf5c', '#fff5cf'], cafe: ['#a97a52', '#efe0cc'], violette: ['#a78cc8', '#efe6f8'] };
 
@@ -291,54 +254,15 @@ export function gourmandise(nom, finesse = 1) {
   return reserve.get(cle);
 }
 
-/**
- * La même, entamée : « bouchees » coups de dents du côté -x. Chaque sommet pris dans une bouchée est repoussé
- * au fond du creux, et prend la couleur de la mie.
- */
+/** La même, entamée de « bouchees » coups de dents, du côté -x. */
 export function entamee(nom, bouchees) {
   if (!bouchees) return gourmandise(nom);
   const cle = `${nom}/${bouchees}`;
-  if (reserve.has(cle)) return reserve.get(cle);
-  const g = gourmandise(nom).clone();
-  g.computeBoundingBox();
-  const { min, max } = g.boundingBox;
-  const { mie, dents } = GOURMANDISES[nom.split('-')[0]];
-  const { position, normal, color } = g.attributes;
-  const p = new Vector3();
-  const centre = new Vector3();
-  const dedans = new Color(mie);
-  const long = max.x - min.x;
-  for (let b = 0; b < bouchees; b += 1) {
-    // Trois arcs de dents côte à côte par bouchée
-    const x = min.x + long * [0.04, 0.27, 0.5, 0.74][b] * (long > 0.4 ? 0.55 : 1);
-    for (const dz of [-1, 0, 1]) {
-      const r = dents * (dz ? 0.82 : 1);
-      const large = Math.min(max.z, dents * 1.1);
-      centre.set(x - (dz ? dents * 0.3 : 0), (min.y + max.y) / 2, dz * large * 0.72);
-      for (let i = 0; i < position.count; i += 1) {
-        p.fromBufferAttribute(position, i);
-        const avant = p.x < centre.x + r && Math.abs(p.z - centre.z) < r && Math.abs(p.y - centre.y) < r * 1.6;
-        if (!avant) continue;
-        // Fond du creux : la surface de la sphère, côté gourmandise. Tout ce qui est plus loin devant y revient.
-        const h2 = (p.z - centre.z) ** 2 + ((p.y - centre.y) * 0.55) ** 2;
-        if (h2 >= r * r) continue;
-        const fond = centre.x + Math.sqrt(r * r - h2);
-        if (p.x >= fond) continue;
-        position.setX(i, fond);
-        normal.setXYZ(i, -0.86, 0.38, -(p.z - centre.z) / r * 0.4);
-        const k = 0.9 + 0.2 * bruit(p.y * 900, p.z * 900, i);
-        color.setXYZ(i, dedans.r * k, dedans.g * k, dedans.b * k);
-      }
-    }
-    // Ce qui restait devant les dents disparaît avec la bouchée.
-    for (let i = 0; i < position.count; i += 1) if (position.getX(i) < x) {
-      position.setX(i, x + dents * 0.55);
-      normal.setXYZ(i, -1, 0.2, 0);
-      color.setXYZ(i, dedans.r, dedans.g, dedans.b);
-    }
+  if (!reserve.has(cle)) {
+    const infos = GOURMANDISES[nom.split('-')[0]];
+    reserve.set(cle, infos.entamer ? infos.entamer(bouchees) : mordre(gourmandise(nom).clone(), bouchees, infos));
   }
-  reserve.set(cle, g);
-  return g;
+  return reserve.get(cle);
 }
 
 /** Longueur, hauteur et profondeur d'une gourmandise posée à plat. */

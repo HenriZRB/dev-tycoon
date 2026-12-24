@@ -1,4 +1,4 @@
-import { CylinderGeometry, LatheGeometry, TorusGeometry, Vector2 } from '../../../lib/three.js';
+import { CylinderGeometry, LatheGeometry, PlaneGeometry, TorusGeometry, Vector2 } from '../../../lib/three.js';
 import { Atelier, biseau } from '../../pieces/atelier.js';
 import { fondre } from './fondre.js';
 
@@ -24,26 +24,32 @@ export const JANTES = {
   retro: { r: 0.62, teinte: '#e8e4d8', plein: true },
 };
 
-/** n : finesse, de 0 à 2. */
+/** n : finesse, de 0 (loin, à fondre dans la caisse) à 2. */
 export function roue(style, n) {
   const j = JANTES[style];
   const c = new Atelier({});
   const poser = (matiere, g, teinte, o = {}) => c.forme(matiere, g, 0, 0, 0, { teinte, ...libre, ...o });
-  const cotes = [12, 20, 40][n];
+  const cotes = [10, 18, 36][n];
   const J = j.r;
-  // Pneu : flancs bombés, épaules arrondies, rainures
-  const sillons = n === 2 ? [[1, -0.3], [0.972, -0.29], [0.972, -0.24], [1, -0.23], [1, -0.03], [0.972, -0.02], [0.972, 0.02], [1, 0.03], [1, 0.23], [0.972, 0.24], [0.972, 0.29], [1, 0.3]] : [[1, -0.3], [1, 0.3]];
-  const pneu = [[J, -0.42], [J + (1 - J) * 0.35, -0.5], [J + (1 - J) * 0.75, -0.47], [0.985, -0.39], ...sillons, [0.985, 0.39], [J + (1 - J) * 0.75, 0.47], [J + (1 - J) * 0.35, 0.5], [J, 0.42]];
-  poser('caoutchouc', tour(n ? pneu : [[J, -0.45], [0.96, -0.46], [1, -0.3], [1, 0.3], [0.96, 0.46], [J, 0.45]], cotes), '#1b1c1e');
+  // Pneu : flancs bombés, épaules arrondies, rainures. De loin, le flanc visible et la bande de roulement suffisent.
+  const pneu = [
+    [[J, 0.45], [0.97, 0.46], [1, 0.3], [1, -0.42]],
+    [[J, 0.42], [J + (1 - J) * 0.5, 0.5], [0.985, 0.4], [1, 0.28], [1, -0.3], [0.96, -0.46]],
+    [[J, 0.42], [J + (1 - J) * 0.35, 0.5], [J + (1 - J) * 0.75, 0.47], [0.985, 0.39], [1, 0.3], [1, 0.13], [0.972, 0.12], [0.972, 0.06], [1, 0.05],
+      [1, -0.05], [0.972, -0.06], [0.972, -0.12], [1, -0.13], [1, -0.3], [0.97, -0.44], [J, -0.44]],
+  ][n];
+  poser('caoutchouc', tour(pneu.reverse(), cotes), '#1b1c1e');
+  const disque = (r, z, teinte, matiere = 'sombre') => poser(matiere, tour([[r, z], [0.001, z]], cotes), teinte);
   if (!n) {
-    poser('alu', new CylinderGeometry(J, J, 0.02, 12).rotateX(DEMI).translate(0, 0, 0.36), j.teinte);
+    disque(J, 0.36, j.teinte, 'alu');
     return fondre(c).corps;
   }
-  // Rebord de la jante, puis le fût sombre
-  poser('alu', tour([[J - 0.055, 0.1], [J - 0.05, 0.4], [J - 0.02, 0.44], [J + 0.005, 0.45], [J + 0.012, 0.42]].reverse(), cotes), j.teinte);
-  poser('sombre', new CylinderGeometry(J - 0.04, J - 0.04, 0.02, cotes).rotateX(DEMI).translate(0, 0, -0.1), '#0a0b0c');
+  // Rebord de la jante, puis le fond sombre
+  const rebord = [[J + 0.012, 0.42], [J + 0.005, 0.45], [J - 0.02, 0.44], [J - 0.05, 0.4], [J - 0.055, 0.1]];
+  poser('alu', tour(n === 2 ? rebord : [rebord[0], rebord[2], rebord[4]], cotes), j.teinte);
+  disque(J - 0.04, -0.1, '#0a0b0c');
   if (j.plein) {
-    poser('alu', tour([[J - 0.04, 0.36], [J * 0.8, 0.3], [J * 0.62, 0.36], [J * 0.5, 0.36]].reverse(), cotes), j.teinte);
+    poser('alu', tour([[J - 0.04, 0.36], [J * 0.8, 0.3], [J * 0.62, 0.36], [J * 0.5, 0.36]], cotes), j.teinte);
     poser('chrome', tour([[J * 0.52, 0.34], [J * 0.5, 0.42], [J * 0.34, 0.5], [0.001, 0.53]], cotes), '#dfe3e6');
     return fondre(c).corps;
   }
@@ -51,21 +57,18 @@ export function roue(style, n) {
     poser('plastique', tour([[J - 0.05, 0.42], [J * 0.86, 0.46], [J * 0.4, 0.42], [0.001, 0.44]], cotes), j.teinte);
     for (let i = 0; i < 9; i += 1) {
       const a = (i / 9) * TAU;
-      const g = biseau(0.17, 0.09, 0.02, 0.008).rotateZ(a).translate(Math.cos(a) * J * 0.66, Math.sin(a) * J * 0.66, 0.445);
-      poser('sombre', g, '#121315');
+      const fente = n === 2 ? biseau(0.17, 0.09, 0.02, 0.008) : new PlaneGeometry(0.17, 0.09).translate(0, 0, 0.012);
+      poser('sombre', fente.rotateZ(a).translate(Math.cos(a) * J * 0.66, Math.sin(a) * J * 0.66, 0.445), '#121315');
     }
     return fondre(c).corps;
   }
-  // Disque de frein
-  poser('metalBrut', tour([[0.17, 0.02], [0.46, 0.02], [0.47, 0], [0.47, -0.06]].reverse(), cotes), '#8f959b');
-  poser('sombre', tour([[0.001, 0.1], [0.17, 0.09], [0.18, 0]].reverse(), 16), '#2c2f33');
   // Branches
   const [w0, w1] = j.large;
   const [r0, r1] = [0.1, J - 0.045];
   for (let i = 0; i < j.branches; i += 1) {
     for (const s of j.ecart ? [-1, 1] : [0]) {
       const a = (i / j.branches) * TAU + DEMI + s * j.ecart;
-      const g = biseau(r1 - r0, 1, 0.16, 0.03);
+      const g = n === 2 ? biseau(r1 - r0, 1, 0.16, 0.03) : new PlaneGeometry(r1 - r0, 1).translate(0, 0, 0.08);
       const { position } = g.attributes;
       // La branche s'élargit ou s'affine vers le bord, et avance un peu.
       for (let k = 0; k < position.count; k += 1) {
@@ -77,15 +80,16 @@ export function roue(style, n) {
       poser('alu', g, j.teinte);
     }
   }
-  // Moyeu, écrous, cache
-  poser('alu', tour([[0.17, 0.2], [0.165, 0.38], [0.14, 0.41], [0.001, 0.41]], n === 2 ? 24 : 10), j.teinte);
-  if (n === 2) {
-    poser('noir', tour([[0.078, 0.41], [0.074, 0.435], [0.001, 0.44]], 18), '#15171a');
-    poser('chrome', new TorusGeometry(0.078, 0.007, 5, 20).translate(0, 0, 0.425), '#d5d9dc');
-    for (let i = 0; i < 5; i += 1) {
-      const a = ((i + 0.5) / 5) * TAU + DEMI;
-      poser('chrome', new CylinderGeometry(0.017, 0.019, 0.05, 6).rotateX(DEMI).translate(Math.cos(a) * 0.118, Math.sin(a) * 0.118, 0.42), '#aab0b5');
-    }
+  // Moyeu, puis disque de frein, écrous et cache
+  poser('alu', tour([[0.17, 0.2], [0.165, 0.38], [0.14, 0.41], [0.001, 0.41]], n === 2 ? 20 : 8), j.teinte);
+  if (n < 2) return fondre(c).corps;
+  poser('metalBrut', tour([[0.47, -0.06], [0.47, 0], [0.46, 0.02], [0.17, 0.02]], 26), '#8f959b');
+  poser('sombre', tour([[0.18, 0], [0.17, 0.09], [0.001, 0.1]], 14), '#2c2f33');
+  poser('noir', tour([[0.078, 0.41], [0.074, 0.435], [0.001, 0.44]], 14), '#15171a');
+  poser('chrome', new TorusGeometry(0.078, 0.007, 4, 16).translate(0, 0, 0.425), '#d5d9dc');
+  for (let i = 0; i < 5; i += 1) {
+    const a = ((i + 0.5) / 5) * TAU + DEMI;
+    poser('chrome', new CylinderGeometry(0.017, 0.019, 0.05, 5).rotateX(DEMI).translate(Math.cos(a) * 0.118, Math.sin(a) * 0.118, 0.42), '#aab0b5');
   }
   return fondre(c).corps;
 }

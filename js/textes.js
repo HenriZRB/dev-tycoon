@@ -47,7 +47,6 @@ export const CATEGORIES_TOUR = [
   ['carteGraphique', 'Cartes graphiques'],
 ];
 
-/** Ce que dit le boulanger en rendant la monnaie. */
 /** Ce que dit le vendeur de composants, selon ce qu'on emporte. */
 export const VENTES = {
   carteGraphique: ['Elle va te plaire. Pense à l’alim !', 'Bonne pioche. Tu vises le PC, et FIT.', 'Tu me diras combien elle gagne.'],
@@ -59,7 +58,33 @@ export const VENTES = {
   autre: ['Et voilà ! Bon montage.', 'Reviens me montrer le résultat.', 'Bon choix. À bientôt !'],
   reprise: ['Je te la reprends. Merci !', 'Elle aura une seconde vie.', 'Parfait, je cherchais justement ça.'],
 };
+/** Au marché : le bonjour de chacun, puis ce qu'il dit en rendant la monnaie. */
+export const MARCHE = {
+  primeur: { bonjour: 'Bonjour ! Touche ce qui te fait envie, tout est mûr.', mercis: ['Cueillie ce matin. Régale-toi !', 'Et voilà ! Ça change des pizzas.', 'Merci ! Reviens quand tu veux.'] },
+  fleuriste: { bonjour: 'Bonjour ! Un bouquet, et ta pièce change de tête.', mercis: ['Voilà ! Pose-le près de la fenêtre.', 'Très bon choix. Ça va sentir bon chez toi.', 'Merci ! Et bonne journée fleurie.'] },
+  crepier: { bonjour: 'Salut ! Sucre, chocolat ou fraises ? La plaque est chaude.', mercis: ['Attention, c’est chaud !', 'Et une crêpe, une ! Bon appétit.', 'Voilà ! La première était ratée, celle-ci est parfaite.'] },
+  brocante: { bonjour: 'Bonjour ! Trois trouvailles par jour, une seule de chaque.', mercis: ['Bien vu, c’était la seule !', 'Vendu ! Reviens demain, j’aurai autre chose.', 'Prends-en soin, ça a déjà vécu.'] },
+};
+/** Ce que dit le boulanger en rendant la monnaie. */
 export const MERCIS = ['Et voilà, tout frais ! Bonne journée.', 'Merci ! Il sort du four.', 'Bon appétit, et à demain !', 'Excellent choix. Merci bien !'];
+
+/** Ce que dit un conducteur quand le joueur bloque la route, selon ce qu'il fait ou la voiture. */
+export const AU_VOLANT = {
+  devant: ['Après toi, prends ton temps !', 'Tu cherches quelque chose ?', 'Belle journée pour discuter, mais sur le trottoir ?', 'Je te laisse passer, promis.', 'Attention à tes orteils !', 'Si tu veux un autographe, il suffit de demander.'],
+  contre: ['Un pas de côté, et je file !', 'Elle est belle, hein ? Je peux avancer ?', 'Recule un peu, je ne voudrais pas te frôler.'],
+  dessus: ['Euh… la vue est bonne, là-haut ?', 'Ce n’est pas un trampoline, tu sais !', 'Descends quand tu veux, je t’attends.'],
+  taxi: ['Je t’emmène ? Ah non, tu es déjà arrivé.', 'Le compteur tourne, l’ami !'],
+  fourgon: ['J’ai un colis qui s’impatiente !', 'Une livraison pour… toi ? Non, pas aujourd’hui.'],
+};
+
+/** Ce que dit le livreur, selon le moment. */
+export const DU_LIVREUR = {
+  descend: ['Colis pour l’IA Factory !', 'J’en ai pour deux secondes, je suis bien garé… enfin, garé.', 'Encore toi ? Mon meilleur client !'],
+  porte: ['Et voilà, livré !', 'Tiens, c’est pour toi. Attention, c’est lourd.', 'Tu montes une usine ou quoi ?', 'Vingt-cinq secondes. Je commence à vieillir.', 'Signe ici… non, laisse, je te connais.', 'Le prochain, prends-le plus léger, il y a seize marches.'],
+  hangar: ['Je te pose ça là ?', 'Ici au moins, il n’y a pas d’escalier.', 'Ça chauffe, chez toi !', 'Livré, et sans une bosse.'],
+  pardon: ['Pardon, chaud devant !', 'Je peux passer ? Merci !', 'Attention, ça pèse !'],
+  part: ['Bonne journée !', 'À tout à l’heure, je te connais !', 'Allez, je file.'],
+};
 
 /** Ce que tient le joueur, en deux mots. */
 export const CABLES = { courant: 'Câble de courant', reseau: 'Câble Ethernet' };

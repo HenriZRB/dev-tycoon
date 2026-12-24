@@ -257,7 +257,7 @@ export class Carrosserie {
     const [f, r] = roues.x;
     const R = roues.arche;
     const phi = (p, bas = sol) => liste.push({ phi: p, bas });
-    const [face, arche, porte, dos] = [[5, 6, 2, 4], [9, 9, 4, 7], [17, 16, 8, 13]][n];
+    const [face, arche, porte, dos] = [[5, 6, 2, 4], [9, 9, 4, 7], [15, 14, 6, 11]][n];
     const debut = plan.phiDeX(f + R);
     suite(0, debut, face).forEach((p) => phi(p));
     const roue = (xr) => suite(0, Math.PI, arche).forEach((t) => phi(plan.phiDeX(xr + R * Math.cos(t)), roues.r + R * Math.sin(t)));
@@ -309,8 +309,8 @@ export class Carrosserie {
     const g = new Maille();
     const cols = this.colonnes(n);
     const rang = cols.map((_, i) => i);
-    const rangsBas = [[0, 0.5, 1], [0, 0.12, 0.45, 0.8, 1], [0, 0.05, 0.14, 0.3, 0.5, 0.7, 0.87, 1]][n];
-    const rangsHaut = [[0, 1], [0, 0.4, 1], [0, 0.12, 0.45, 0.8, 1]][n];
+    const rangsBas = [[0, 0.5, 1], [0, 0.12, 0.45, 0.8, 1], [0, 0.06, 0.18, 0.4, 0.64, 0.86, 1]][n];
+    const rangsHaut = [[0, 1], [0, 0.4, 1], [0, 0.14, 0.55, 1]][n];
     g.nappe((i, t, p, q) => {
       const { phi, bas } = cols[i];
       const y = mixer(bas, Math.max(bas, this.pli(this.plan.lire(phi, cp).x)), t);
@@ -420,6 +420,17 @@ export class Carrosserie {
     return g.geometrie();
   }
 
+  /** Du bas de caisse au milieu du toit, en quatre bandes : de quoi projeter une ombre. */
+  silhouette() {
+    const { sol } = this.m;
+    return new Maille().nappe((phi, rang, p, q) => {
+      if (rang < 2) this.point(phi, rang ? this.haut(this.plan.lire(phi, cp).x) : sol, p, Boolean(rang));
+      else this.vitrage(phi, Math.min(1, rang - 2), p);
+      if (rang === 4) p.z = 0;
+      q.set(0, 1, 0);
+    }, suite(0, Math.PI, 14), [0, 1, 2, 3, 4]).geometrie();
+  }
+
   /**
    * La serre, triée par matière. decoupe : [{ de, a, quoi }] le long de phi ; une case « vitre » n'est du verre
    * qu'entre les hauteurs t données, avec un joint noir autour. Renvoie { verre, joint, tole }.
@@ -500,6 +511,8 @@ export class Carrosserie {
     const us = suite(0, 1, nu).map((u) => (coins > 0 ? 0.5 - Math.cos(u * Math.PI) / 2 : u));
     g.nappe((u, v, p, q) => {
       normaleDe(lire, u, v, [0, 1], [0, 1], q, 0.02, 0.05);
+      // Là où la bande se pince en pointe, elle prend la normale de la caisse. Sans normale, tous les reflets du jeu noircissent.
+      if (q.lengthSq() < 0.5) this.normale(mixer(phi0, phi1, u), (bas(u) + haut(u)) / 2, q);
       lire(u, v, p);
       // Sens de la caisse : la bande regarde dehors.
       const b = this.plan.lire(mixer(phi0, phi1, u), {});
@@ -509,7 +522,7 @@ export class Carrosserie {
   }
 
   /** Trait fin le long de points [x, y] du flanc : joints de portes, moulures. tour : les points sont [phi, y]. */
-  trait(points, large, { pas = 0.05, pose = 0.0012, miroir = true, tour = false } = {}) {
+  trait(points, large, { pas = 0.05, pose = 0.0034, miroir = true, tour = false } = {}) {
     const g = new Maille();
     const suivi = [];
     points.forEach(([x, y], i) => {

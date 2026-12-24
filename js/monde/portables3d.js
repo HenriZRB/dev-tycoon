@@ -6,7 +6,7 @@ import { boisson, FORMES } from './maison/boissons.js';
 import { modeleDeco } from './maison/deco3d.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
-import { BOUCHEES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
+import { BOUCHEES, GOURMANDISES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
 
 /**
  * Colis et pièces posés dans le monde, et ce que le joueur tient en main.
@@ -40,6 +40,10 @@ const TENUES = {
   'repas-baguette': [0.13, -0.17, -0.42, 0.25, 0.85, 0.5, 0.9],
   'repas-campagne': [0.13, -0.2, -0.46, 0.5, 0.5, 0.1, 0.95],
   'repas-macaron': [0.1, -0.12, -0.3, 0.5, 0.5, 0.12, 1.6],
+  'repas-pomme': [0.11, -0.165, -0.36, 0.3, 0.55, 0.08, 1.2],
+  'repas-banane': [0.11, -0.17, -0.38, 0.35, 0.6, 0.12, 1.05],
+  'repas-fraises': [0.1, -0.18, -0.38, 0.55, 0.4, 0.04, 1],
+  ...Object.fromEntries(['crepeSucre', 'crepeChocolat', 'crepeFraises'].map((nom) => [`repas-${nom}`, [0.1, -0.15, -0.38, -0.12, 0.35 - Math.PI / 2, 0.1 - Math.PI / 2, 0.95]])),
 };
 
 /** Orientation d'une pièce posée, pour bien la montrer. */
@@ -69,7 +73,7 @@ export const tailleColis = (articles, nu = false) => {
   return articles.length > 2 ? [0.46, 0.34, 0.36] : [0.36, 0.22, 0.28];
 };
 /** Le colis lui-même : un carton, ou un paquet cadeau. */
-const carton = (articles) => modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison));
+export const carton = (articles) => modeleColis(...tailleColis(articles), Boolean(CONFIG.deco[articles[0]?.deco]?.saison));
 
 /** Une pièce, ou une petite pile si elle vient par lot. */
 function pile(type, niveau, qte = 1) {
@@ -329,7 +333,8 @@ export class Portables3D {
     const { geste, poseMain: p, objetMain } = this;
     geste.t += dt;
     const { t, repas } = geste;
-    const [long, haut] = tailleGourmandise(repas);
+    const [long, h] = tailleGourmandise(repas);
+    const { part = long > 0.4 ? 0.5 : 0.92, haut = h, bouche = [0, Math.PI / 2, 0] } = GOURMANDISES[repas];
     // Un temps par bouchée : on approche, on croque, on éloigne en mâchant.
     const [depart, cadence] = [0.34, 0.62];
     const k = Math.floor((t - depart) / cadence + 0.5);
@@ -346,13 +351,13 @@ export class Portables3D {
     }
     const venir = lisse(Math.min(1, t / depart));
     // Le côté entamé reste devant la bouche : l'objet avance d'autant qu'il raccourcit.
-    const mange = (geste.bouchees / BOUCHEES) * long * (long > 0.4 ? 0.5 : 0.92);
+    const mange = (geste.bouchees / BOUCHEES) * long * part;
     const croque = Math.cos(((t - depart) / cadence) * Math.PI * 2) * 0.5 + 0.5;
     const e = p.e;
     const z = -0.15 - (long / 2 - mange) * e - (1 - croque) * 0.05;
     const y = -0.056 - (haut * e) / 2 - (1 - croque) * 0.02;
     this.support.position.set(p.x * (1 - venir), p.y + (y - p.y) * venir, p.z + (z - p.z) * venir);
-    objetMain.rotation.set(p.rx * (1 - venir), p.ry + (Math.PI / 2 - p.ry) * venir, p.rz * (1 - venir));
+    objetMain.rotation.set(...[p.rx, p.ry, p.rz].map((a, i) => a + (bouche[i] - a) * venir));
   }
 
   /** De combien la tête se penche en arrière pour boire. */

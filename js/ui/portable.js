@@ -207,8 +207,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     contenu.append(onglets(CATEGORIES_DECO, categorieDeco, (id) => { categorieDeco = id; }));
     if (lieu() !== 'appart') contenu.append(creer('div', { classe: 'livrer' }, creer('span', { texte: 'Livré à : Appartement' })));
     const liste = creer('ul', { classe: 'produits' });
-    for (const [id, { nom, prix, pose, saison, texte: description }] of Object.entries(CONFIG.deco)) {
-      if (pose !== categorieDeco || (saison && !cestNoel())) continue;
+    for (const [id, { nom, prix, pose, saison, etal, texte: description }] of Object.entries(CONFIG.deco)) {
+      // Les bouquets ne se vendent qu'au marché.
+      if (pose !== categorieDeco || etal || (saison && !cestNoel())) continue;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-deco': id, texte: 'Acheter', clic: () => {
         if (!partie.commanderDeco(id)) return;
         texte(acheter, 'En route');
