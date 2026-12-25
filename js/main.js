@@ -2,7 +2,7 @@ import { BoxGeometry, Euler, Group, MathUtils, Mesh, MeshBasicMaterial, MeshStan
 import { fondDe } from './bureau.js';
 import { CONFIG } from './config.js';
 import { Partie } from './logique/partie.js';
-import { manquantes } from './logique/machines.js';
+import { manquantes, nomPiece } from './logique/machines.js';
 import { charger, chargerReglages, depassee, depuisAdresse, enregistrer, enregistrerReglages, versAdresse } from './sauvegarde.js';
 import { alleger } from './monde/allegement.js';
 import { Moteur } from './monde/moteur.js';
@@ -22,13 +22,16 @@ import { Fontaine3D } from './monde/ville/fontaine3d.js';
 import { Horloge } from './monde/ville/horloge.js';
 import { Metro } from './monde/ville/metro.js';
 import { Noel3D } from './monde/ville/noel.js';
+import { Largage } from './monde/ville/largage.js';
 import { Pigeons } from './monde/ville/pigeons.js';
+import { Pluie } from './monde/ville/pluie.js';
 import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
 import { Robots3D } from './monde/robots/robots3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Chats3D } from './monde/chat/chat3d.js';
 import { Deco3D, preparerDeco } from './monde/maison/deco3d.js';
+import { Etoiles3D } from './monde/maison/etoiles3d.js';
 import { Frigo } from './monde/maison/frigo.js';
 import { preparerMaison } from './monde/maison/planche.js';
 import * as mobilier from './monde/mobilier.js';
@@ -59,7 +62,8 @@ import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
 import { anneeNoel, cestNoel } from './saison.js';
 import { client, MARCHE, MERCIS, VENTES } from './textes.js';
-import { activite, auLieu, blocage, nomRobot } from './textes-robots.js';
+import { activite, annonceAchat, auLieu, blocage, nomRobot } from './textes-robots.js';
+import { DEFIS, EVENEMENTS } from './textes-mecaniques.js';
 import { Sons } from './son.js';
 
 // Les étiquettes des objets sont peintes avec la police du jeu : on l'attend, trois secondes au plus.
@@ -133,6 +137,7 @@ const porte = {
 const invisible = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const machines = new Machines3D(scene, partie, matieres, { ...box.userData, cube: new BoxGeometry(1, 1, 1), ombre: invisible }, decorAppart);
 const deco3d = new Deco3D({ parent: decorAppart, scene, partie, matieres, collisions });
+const etoiles3d = new Etoiles3D({ parent: decorAppart, partie });
 const chats = new Chats3D({ parent: decorAppart, partie, matieres, collisions, dire: (nom) => { if (mode !== 'accueil') sons.jouer(nom); } });
 const tours = new Tours3D(scene, partie, matieres, collisions);
 const hangars = new Hangars3D(scene, partie, zones, tours, collisions);
@@ -148,7 +153,23 @@ const trouvailles = new Trouvailles(scene, partie);
 const fontaine = new Fontaine3D(scene);
 const horloge = new Horloge(scene);
 const noel = cestNoel() ? new Noel3D(scene, collisions) : null;
-const pigeons = new Pigeons(scene, collisions, { surEnvol: () => sons.jouer('envol') });
+const pigeons = new Pigeons(scene, collisions, {
+  surEnvol: (_, nombre) => {
+    sons.jouer('envol');
+    partie.compter('pigeon', nombre);
+  },
+});
+const pluie = new Pluie(scene, {
+  surAttrape: () => {
+    if (partie.evenements.attraper()) sons.jouer('billet');
+  },
+});
+const largage = new Largage(scene, collisions, {
+  surPose: (point) => {
+    sons.jouer('caisse');
+    particules.cartons(point);
+  },
+});
 const metro = new Metro({ scene, sons });
 // Une fois tout le décor en place : les passants en font le tour.
 const rue = new Rue({ scene, gens, collisions, sons, partie, surParole: (...parole) => dire(...parole), surSonnette: (l) => annoncer(l) });
@@ -492,10 +513,28 @@ const actions = {
       else if (temps === 'gorgee') sons.jouer(incline ? 'gorgee' : 'paille');
       else {
         partie.viderMain();
+        partie.compter('boisson');
         forme = CONFIG.boissons.duree;
         hud.message('Ça fait du bien ! Tu marches plus vite pendant une minute.', 'bonne');
       }
     });
+  },
+  /** La caisse tombée du ciel : elle éclate, et son contenu est à lui. */
+  ouvrirCaisse: () => {
+    const { x, y, z } = largage.cible ?? {};
+    const contenu = partie.evenements.ouvrir();
+    if (!contenu) return;
+    const point = new Vector3(x, y + 0.2, z);
+    particules.cartons(point);
+    sons.jouer('carton');
+    if (contenu.euros) {
+      pluie.jaillir(point);
+      sons.jouer('argent');
+      hud.message(`La caisse était pleine de billets : +${euros(contenu.euros)}`, 'bonne');
+    } else if (contenu.neurones) {
+      sons.jouer('neurone');
+      hud.message('Un neurone tout neuf ! Place-le sur le laptop : Mon IA, Cerveau.', 'bonne');
+    } else hud.message(`Une ${nomPiece('carteGraphique', contenu.carte)}, comme neuve. Cadeau !`, 'bonne');
   },
   parler: (qui) => {
     if (mode !== 'jeu' || partie.main) return;
@@ -643,7 +682,10 @@ function frapper(membre, quoi) {
     if (!vise) return;
     const { x, z } = joueur.regard(new Vector3()).setY(0).normalize();
     // La claque part de la droite : il s'écroule vers la gauche.
-    robots3d.frapper(vise.id, quoi, quoi === 'claque' ? { x: x * 0.45 + z * 0.9, z: z * 0.45 - x * 0.9 } : { x, z });
+    const suite = robots3d.frapper(vise.id, quoi, quoi === 'claque' ? { x: x * 0.45 + z * 0.9, z: z * 0.45 - x * 0.9 } : { x, z });
+    if (!suite) return;
+    partie.compter(quoi);
+    partie.compter('jongle', Math.max(0, suite - (partie.etat.compteurs.jongle ?? 0)));
   });
   if (parti) sons.jouer('coup');
 }
@@ -733,6 +775,17 @@ function ecarter(l, r) {
 const consigne = { phrase: '', cible: null, attente: 0 };
 partie.sur('main', () => { consigne.attente = 0; });
 
+/** Quelque chose tombe du ciel dans la rue : tant que ça dure, c'est la consigne. */
+function aSaisir() {
+  const { actif } = partie.evenements;
+  if (!partie.evenements.rue || !actif) return null;
+  if (actif.nom === 'pluie') {
+    const but = pluie.but(joueur.position);
+    return { phrase: EVENEMENTS.pluie[1], cible: but && new Vector3().copy(but) };
+  }
+  return actif.nom === 'largage' ? { phrase: EVENEMENTS.largage[1], cible: new Vector3().copy(largage.but) } : null;
+}
+
 const placement = new Placement({ partie, collisions, joueur });
 const penche = new Penche({
   moteur, partie, machines, portables, joueur, surface: $('jeu'), actions, sons,
@@ -765,7 +818,7 @@ const calin = new Calin({
     mode = 'jeu';
   },
 });
-const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, robots: robots3d, placement, dedans, actions });
+const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, robots: robots3d, largage, placement, dedans, actions });
 
 /* Laptop et bornes */
 
@@ -775,6 +828,16 @@ const portable = creerPortable(partie, {
   surPartir: (l) => {
     quitterOrdi();
     voyager(l);
+  },
+  // Tout s'en va pendant que l'écran est noir : on rouvre les yeux dans l'appartement vide.
+  surRevendre: () => {
+    quitterOrdi();
+    $('voile').classList.add('ferme');
+    setTimeout(() => {
+      partie.etoiles.renaitre();
+      joueur.degager();
+      setTimeout(() => $('voile').classList.remove('ferme'), 700);
+    }, 240);
   },
 });
 
@@ -918,8 +981,26 @@ partie.sur('refus', ({ raison }) => {
 /** « au petit hangar », « au data center », « à ta porte ». */
 const adresse = (l) => (l === 'appart' ? 'à la porte de l’appartement' : `au ${CONFIG.lieux[l].nom.toLowerCase()}`);
 partie.sur('commande', ({ lieu: l, par }) => {
-  hud.message(par ? `${nomRobot(par)} a commandé ${l === 'appart' ? 'un PC' : 'une tour'} : livraison ${auLieu(l)}.` : `Commande passée. Le livreur arrive ${adresse(l)}.`);
+  if (par) return;
+  hud.message(`Commande passée. Le livreur arrive ${adresse(l)}.`);
   sons.jouer('argent');
+});
+/** Ce que les robots disent de leur travail : une phrase toutes les vingt secondes au plus. Un nouveau lieu mérite qu'on patiente pour le dire. */
+let dernierMot = -Infinity;
+function rapporter(phrase, genre, { son = null, important = false } = {}) {
+  const attente = dernierMot + 20 - partie.etat.temps;
+  if (attente > 0) {
+    if (important) setTimeout(() => rapporter(phrase, genre, { son, important }), attente * 1000);
+    return;
+  }
+  dernierMot = partie.etat.temps;
+  hud.message(phrase, genre);
+  if (son) sons.jouer(son);
+}
+partie.sur('nouvelle-partie', () => { dernierMot = -Infinity; });
+partie.sur('robot-achat', ({ id, achat }) => {
+  const important = achat.but === 'lieu';
+  rapporter(annonceAchat(id, achat), important ? 'bonne' : undefined, { son: important ? 'rideau' : 'argent', important });
 });
 /** Pose un colis là où ce lieu les reçoit, sur la pile la plus basse : ils ne se recouvrent jamais. */
 function deposerColis(l, articles) {
@@ -950,7 +1031,7 @@ partie.sur('robot', ({ id }) => hud.message(`${nomRobot(id)} est prêt. Il sait 
 partie.sur('robot-bloque', (detail) => hud.message(blocage(partie, detail)));
 partie.sur('allumage', ({ lieu: l, rang, par }) => {
   if (par) {
-    hud.message(`${nomRobot(par)} a allumé ${l === 'appart' ? 'un PC' : 'une tour'} ${auLieu(l)}.`, 'bonne');
+    rapporter(`${nomRobot(par)} a allumé ${l === 'appart' ? 'un PC' : 'une tour'} ${auLieu(l)}.`, 'bonne');
     return;
   }
   sons.jouer('allumer');
@@ -963,14 +1044,16 @@ partie.sur('disjoncte', () => {
   sons.jouer('disjoncte');
   coupure = 1.6;
 });
-partie.sur('electricite', ({ watts }) => hud.message(`Installation électrique : ${watts.toLocaleString('fr-FR')} W.`, 'bonne'));
-partie.sur('emplacement', () => hud.message('Nouvel emplacement débloqué !', 'bonne'));
+partie.sur('electricite', ({ watts, par }) => { if (!par) hud.message(`Installation électrique : ${watts.toLocaleString('fr-FR')} W.`, 'bonne'); });
+partie.sur('emplacement', ({ par }) => { if (!par) hud.message('Nouvel emplacement débloqué !', 'bonne'); });
 partie.sur('installation', () => sons.jouer('argent'));
-partie.sur('lieu-achete', ({ lieu: l }) => {
+partie.sur('lieu-achete', ({ lieu: l, par }) => {
+  if (par) return;
   sons.jouer('rideau');
   hud.message(`${CONFIG.lieux[l].nom} : c’est à toi. Tes autres machines continuent de tourner.`, 'bonne');
 });
-partie.sur('recyclage', ({ valeur }) => {
+partie.sur('recyclage', ({ valeur, par }) => {
+  if (par) return;
   sons.jouer(valeur ? 'argent' : 'poser');
   if (valeur) hud.message(`+${euros(valeur)}`, 'bonne');
 });
@@ -1010,6 +1093,39 @@ partie.sur('objectif-atteint', ({ qui, rendu }) => {
   hud.message(`Objectif atteint ! ${prenom(qui)} te rend ${nombre(rendu)} % de tes gains.`, 'bonne');
 });
 partie.sur('objectif-manque', ({ qui, part }) => hud.message(`Objectif manqué : ${prenom(qui)} garde ses ${nombre(part)} %. Sans rancune.`));
+partie.sur('defi', ({ ids, euros: montant, neurones }) => {
+  sons.jouer('victoire');
+  const quoi = ids.length > 1 ? `${ids.length} défis déjà réussis` : `Défi réussi, ${DEFIS[ids[0]][0].toLowerCase()}`;
+  const lot = [montant && `+${euros(montant)}`, neurones && `${neurones > 1 ? `${neurones} neurones` : 'un neurone'} pour ton IA`].filter(Boolean).join(' et ');
+  hud.message(`${quoi} : ${lot}`, 'bonne');
+});
+partie.sur('etoile', ({ nombre: n, gain, argent }) => {
+  sons.jouer('etoile');
+  hud.message(`${n > 1 ? `Étoile numéro ${n}` : 'Ta première étoile'} ! Tous tes gains sont multipliés par ${nombre(gain)}, pour toujours.`, 'bonne');
+  hud.message(`Tu repars de l’appartement avec ${euros(argent)}.`);
+  consigne.attente = 0;
+  sauverEnJeu();
+});
+partie.sur('cerveau', () => sons.jouer('neurone'));
+partie.sur('evenement', ({ nom }) => {
+  hud.message(EVENEMENTS[nom][0], 'bonne');
+  sons.jouer({ buzz: 'victoire', pluie: 'pluie', largage: 'avion' }[nom]);
+  if (nom === 'pluie') pluie.tomber();
+  if (nom === 'largage') largage.lancer();
+  consigne.attente = 0;
+});
+partie.sur('evenement-fini', ({ nom, attrapes, valeur, contenu }) => {
+  if (nom === 'buzz') hud.message('Le buzz retombe : tes gains reprennent leur rythme.');
+  if (nom === 'pluie') {
+    pluie.finir();
+    if (attrapes) hud.message(`${attrapes} billets attrapés : +${euros((valeur / CONFIG.evenements.pluie.billets) * attrapes)}`, 'bonne');
+  }
+  if (nom === 'largage') {
+    largage.finir();
+    if (!contenu) hud.message('Quelqu’un est revenu chercher sa caisse. Tant pis !');
+  }
+  consigne.attente = 0;
+});
 partie.sur('regal-fini', () => hud.message('Ton petit creux revient : ton IA reprend son rythme normal.'));
 partie.sur('nouvelle-partie', () => {
   joueur.placer(DEPART);
@@ -1136,7 +1252,7 @@ const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 // Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
 setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
 setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin', 'robot', 'robot-voyage', 'robot-regle']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin', 'robot', 'robot-voyage', 'robot-regle', 'robot-achat']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sauverEnJeu();
   else if (depassee()) {
@@ -1235,13 +1351,20 @@ function animer(maintenant) {
   sons.fontaine(mode === 'accueil' || abri !== 'rue' ? 0 : Math.max(0, 1 - eau / 24) ** 2);
   noel?.avancer(visibilite.dehors);
   pigeons.avancer(dt, joueur, visibilite.dehors, Boolean(partie.main?.repas));
+  partie.evenements.rue = Math.hypot(position.x, position.z) < 90;
+  pluie.avancer(mode === 'menu' ? 0 : dt, joueur, visibilite.dehors);
+  largage.avancer(mode === 'menu' ? 0 : dt, joueur);
+  compter(mode === 'menu' ? 0 : dt, abri);
 
   // Objets, cible et invite
   const { heure, argent, contrats } = partie.etat;
   const textesEcran = { heure: heureTexte(heure), argent: euros(argent), mails: contrats.offres.length, fond: fondDe(heure) };
   const etiquette = [...Object.values(textesEcran), imagesArrivees].join('|');
   machines.avancer(dt, camera);
-  if (abri === 'appart') deco3d.avancer(dt, camera);
+  if (abri === 'appart') {
+    deco3d.avancer(dt, camera);
+    etoiles3d.avancer(dt);
+  }
   chats.avancer(mode === 'menu' ? 0 : dt * vitesse, { joueur, camera, chezSoi: abri === 'appart', visible: decorAppart.visible && !portable.ouvert, allonge: mode === 'lit' && lit.sens > 0, repas: Boolean(partie.main?.repas) });
   sons.ronronner(calin.actif ? Math.min(1, calin.duree * 0.8) : mode === 'accueil' ? 0 : chats.ronron(camera.position));
   tours.avancer(dt, camera);
@@ -1260,7 +1383,7 @@ function animer(maintenant) {
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
     hud.coups({ la: robots3d.pres(joueur, 4.5), proche: robots3d.aPortee(joueur) !== null, mains: main !== null });
     consigne.attente -= dt;
-    if (consigne.attente <= 0) Object.assign(consigne, guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }), { attente: 0.2 });
+    if (consigne.attente <= 0) Object.assign(consigne, aSaisir() ?? guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }), { attente: 0.2 });
     hud.objectif(consigne.phrase);
     hud.repere(consigne.cible, camera, position);
   } else if (mode === 'penche') {
@@ -1318,6 +1441,26 @@ function animer(maintenant) {
   if (mode !== 'accueil') moteur.surveiller(brut);
 }
 
+/** Ce que le joueur fait de ses jambes et de ses nuits, pour les défis. */
+const chemin = { x: 0, z: 0, reste: 0, sieste: 0 };
+function compter(dt, abri) {
+  const { x, z } = joueur.position;
+  const d = Math.hypot(x - chemin.x, z - chemin.z);
+  Object.assign(chemin, { x, z });
+  // Un voyage n'est pas une promenade.
+  if (d < 1.5) chemin.reste += d;
+  if (chemin.reste >= 1) {
+    partie.compter('pas', Math.floor(chemin.reste));
+    chemin.reste %= 1;
+  }
+  if (mode === 'lit' && lit.sens > 0) chemin.sieste += dt;
+  if (chemin.sieste >= 1) {
+    partie.compter('sieste');
+    chemin.sieste -= 1;
+  }
+  if (abri === 'rue' && mode === 'jeu' && !partie.etat.compteurs.nuit && Math.floor(partie.etat.heure % 24) === 3) partie.compter('nuit');
+}
+
 function bouger(dt) {
   const commandes = controles.lire(dt, manette, choix?.ok ? 0.68 : 1);
   if (mode === 'lit') {
@@ -1341,7 +1484,10 @@ function bouger(dt) {
   forme = Math.max(0, forme - dt);
   joueur.avancer(dt, { ...commandes, elan: forme > 0 ? CONFIG.boissons.elan : 1 });
   if (Math.floor(joueur.pas * 2) !== avant && joueur.auSol) sons.jouer('pas');
-  if (joueur.aSaute) sons.jouer('saut');
+  if (joueur.aSaute) {
+    sons.jouer('saut');
+    partie.compter('saut');
+  }
   joueur.aSaute = false;
   // Au bout du décor, on dit pourquoi on ne passe pas, sans insister.
   if (joueur.limite && AMBIANCE.uTemps.value > rappel) {

@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { ROLES } from '../logique/etat.js';
-import { activite, auLieu, bilan, BONUS, nomRobot, TACHES } from '../textes-robots.js';
-import { classe, creer, euros, nombre, typo } from './dom.js';
+import { activite, auLieu, bilan, BONUS, delai, GARDER, nomAchat, nomRobot, TACHES } from '../textes-robots.js';
+import { cache, classe, creer, euros, nombre, typo } from './dom.js';
 
 /**
  * La page « Robots » du laptop : en acheter un, et régler chacun. On touche un robot pour lui choisir une tâche et un lieu.
@@ -24,7 +24,7 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
     type: 'button', classe: valeur === pris ? 'actif' : '', 'aria-pressed': valeur === pris, 'data-choix': valeur ?? 'partout', texte, clic: () => { faire(valeur); ouvrir('robots'); },
   })));
 
-  const interrupteur = (allume, attributs, clic, contenu = null) => creer('button', { type: 'button', role: 'switch', 'aria-checked': allume, ...attributs, clic: () => { clic(); ouvrir('robots'); } }, contenu, creer('i'));
+  const interrupteur = (allume, attributs, clic) => creer('button', { type: 'button', role: 'switch', 'aria-checked': allume, ...attributs, clic: () => { clic(); ouvrir('robots'); } }, creer('i'));
 
   /** Le premier se présente en grand ; ensuite, une ligne suffit : la place est pour ceux qu'on a. */
   function achat(prochain) {
@@ -84,10 +84,28 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
       creer('button', { type: 'button', classe: 'lien', 'data-tous': '', texte: allumes ? 'Tout éteindre' : 'Tout allumer', clic: () => { for (const r of robots.liste) robots.basculer(r.id, !allumes); ouvrir('robots'); } }));
   }
 
+  /** Ceux qui agrandissent l'affaire : leur prochain achat, ce qu'ils laissent au joueur, et leurs trois derniers achats. */
+  function projets() {
+    const prochain = () => (robots.plan ? typo(`Prochain achat : ${nomAchat(robots.plan)}`) : 'Tout est plein : plus rien à acheter pour l’instant.');
+    const quand = suivre(creer('span', { classe: 'quand' }), () => (robots.plan ? `${euros(robots.plan.cout)}, ${delai(partie)}` : ''));
+    const cote = suivre(creer('p'), () => (partie.etat.equipe.garder ? `${euros(partie.etat.equipe.cote)} de côté pour toi. Ils n’y touchent pas.` : 'Ils dépensent tout ce qui rentre.'));
+    const derniers = [0, 1, 2].map((i) => {
+      const achat = () => partie.etat.equipe.achats[i];
+      const li = creer('li', {}, suivre(creer('span'), () => (achat() ? nomAchat(achat()) : '')), suivre(creer('span'), () => (achat() ? euros(achat().cout) : '')));
+      veiller(li, () => cache(li, !achat()));
+      return li;
+    });
+    const titre = creer('h3', { texte: 'Derniers achats' });
+    veiller(titre, () => cache(titre, !partie.etat.equipe.achats.length));
+    return creer('section', { classe: 'robot-projets' },
+      creer('p', { classe: 'prochain' }, suivre(creer('b'), prochain), quand),
+      choisir('Garder de côté', CONFIG.robots.garder.map((part, i) => [part, GARDER[i]]), partie.etat.equipe.garder, (part) => robots.garder(part)), cote,
+      titre, creer('ul', {}, ...derniers));
+  }
+
   /** neuve : la page vient de s'ouvrir. */
   return (neuve) => {
-    const { automatique } = partie.etat;
-    automatique.vu = true;
+    partie.etat.equipe.vu = true;
     const connus = () => ids.filter((id) => robots.robot(id) || robots.caisse(id));
     // Un seul robot : ses réglages sont déjà dépliés.
     if (neuve) ouvert = robots.liste.length === 1 ? robots.liste[0].id : null;
@@ -96,8 +114,7 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
       prochain && chezSoi().length > 1 ? livrer(chezSoi(), vers ?? ici(), (id) => { vers = id; ouvrir('robots'); }) : null,
       robots.liste.length ? ensemble() : null,
       creer('ul', {}, ...connus().map(ligne)),
-      robots.liste.length ? interrupteur(automatique.achats, { classe: 'interrupteur', 'data-achats': '' }, () => { automatique.achats = !automatique.achats; }, creer('span', {}, creer('b', { texte: 'Achats automatiques' }),
-        creer('span', { texte: 'Ils commandent de quoi remplir tes emplacements vides, sans jamais dépenser plus de la moitié de ton argent d’un coup.' }))) : null);
+      robots.equipe().length ? projets() : null);
     // Une caisse s'ouvre ou un robot est commandé pendant qu'on regarde : la liste change.
     const etat = () => `${robots.liste.length}/${connus().length}`;
     const avant = etat();

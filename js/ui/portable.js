@@ -7,6 +7,7 @@ import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } fro
 import { pointsForts } from './fiches.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
+import { creerPageProgres } from './page-progres.js';
 import { creerPageRobots } from './page-robots.js';
 
 /**
@@ -27,7 +28,7 @@ const secondes = (s) => (s >= 90 ? `${Math.ceil(s / 60)} min` : `${Math.max(1, M
 
 const vignette = (nom, alt) => creer('img', { src: `assets/vignettes/${nom}.webp`, alt, width: 320, height: 240, decoding: 'async' });
 
-export function creerPortable(partie, { lieu, surFermer, surPartir }) {
+export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre }) {
   const racine = $('portable');
   const corps = $('portable-corps');
   const fenetre = $('portable-fenetre');
@@ -40,6 +41,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   let categorie = 'packs';
   // Site ouvert dans le Navigateur
   let rayon = 'pc';
+  // Onglet ouvert dans « Mon IA »
+  let voletIA = 'direct';
   let categorieTour = 'packsTour';
   let categorieDeco = 'mur';
   let quantite = 4;
@@ -386,9 +389,16 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     corps.replaceChildren(boite);
   }
 
-  /* Mon IA : revenus, version, machines */
+  /* Mon IA : revenus, version, machines ; le cerveau, les défis et les étoiles ont leur onglet */
 
   function monIA() {
+    const { neurones, defis, etoiles } = partie.etat;
+    const volets = [['direct', 'En direct'], ['cerveau', neurones ? `Cerveau (${neurones})` : 'Cerveau'], ['defis', `Défis ${defis.length}/${Object.keys(CONFIG.defis).length}`], ['etoiles', etoiles.nombre ? `Étoiles (${etoiles.nombre})` : 'Étoiles']];
+    pages.replaceChildren(...volets.map(([id, nom]) => creer('button', { type: 'button', classe: id === voletIA ? 'actif' : '', 'data-volet': id, clic: () => { voletIA = id; ouvrir('ia'); }, texte: nom })));
+    if (voletIA !== 'direct') {
+      corps.replaceChildren(pageProgres[voletIA]());
+      return;
+    }
     const suivante = partie.versionSuivante();
     const boite = page('ia');
     const zone = boite.firstElementChild;
@@ -495,6 +505,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
 
   const pageRobots = creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ici: lieu, chezSoi: () => ['appart', ...hangars()], ouvrir: (nom, seule) => (seule ? rafraichir(nom) : ouvrir(nom)) });
 
+  const pageProgres = creerPageProgres(partie, { page, suivre, veiller, ouvrir, surRevendre });
+
   const ECRANS = { navigateur: boutique, mail, ia: monIA, robots: (neuve) => corps.replaceChildren(pageRobots(neuve)), lieux };
 
   /** Les icônes glissent entre le milieu du bureau et le dock. */
@@ -527,9 +539,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     classe(racine, 'ouvre', nom !== 'accueil');
     for (const b of applis.children) b.toggleAttribute('data-ouverte', b.classList.contains(`appli-${nom}`));
     cache(fenetre, nom === 'accueil');
-    cache(pages, nom !== 'navigateur');
+    cache(pages, nom !== 'navigateur' && nom !== 'ia');
     cache($('portable-adresse'), nom !== 'navigateur');
-    texte($('portable-titre'), nom === 'navigateur' ? '' : APPLIS.find(([id]) => id === nom)?.[1] ?? '');
+    texte($('portable-titre'), nom === 'navigateur' || nom === 'ia' ? '' : APPLIS.find(([id]) => id === nom)?.[1] ?? '');
     pages.replaceChildren();
     if (nom === 'accueil') corps.replaceChildren();
     else ECRANS[nom](autre);
@@ -547,7 +559,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
   }
 
   for (const [signal, ecran] of [
-    ['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia'], ['objectif-atteint', 'ia'], ['objectif-manque', 'ia'],
+    ['mail', 'mail'], ['mail-expire', 'mail'], ['contrat-fini', 'mail'], ['ia-amelioree', 'ia'], ['machine', 'ia'], ['objectif-atteint', 'ia'], ['objectif-manque', 'ia'], ['defi', 'ia'], ['neurones', 'ia'],
   ]) partie.sur(signal, () => rafraichir(ecran));
 
   return {
@@ -555,6 +567,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
       // Sur la borne d'un hangar, la boutique s'ouvre au bon rayon.
       rayon = lieu() === 'appart' ? 'pc' : 'tour';
       precedente = null;
+      voletIA = 'direct';
       appli = 'accueil';
       destination = {};
       rendreFond(true);
@@ -570,7 +583,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir }) {
     },
     /** Ce qui est affiché : change quand le contenu de la page change. */
     get page() {
-      return [appli, rayon, categorie, categorieTour].join('/');
+      return [appli, rayon, categorie, categorieTour, voletIA].join('/');
     },
     /** Premier bouton à proposer sur cette page, à la manette. */
     depart: () => (appli === 'accueil' ? applis.querySelector(`.appli-${precedente ?? 'navigateur'}`) : corps.querySelector('.achat, [data-regler]') ?? corps.querySelector('.lien, .onglets .actif') ?? $('portable-retour')),

@@ -44,10 +44,17 @@ Chaque commande arrive en 25 secondes : le fourgon se gare devant l'adresse, le 
 
 Cinq robots s'achètent une fois pour toutes. Ils vont chercher les colis, montent les PC et les tours, branchent, allument et prennent
 les contrats. Sur le laptop, chacun a son interrupteur, sa tâche et son lieu ; à la maintenance, un robot par lieu fait gagner 1,5 % de plus
-sans jamais rien arrêter. Et comme ce sont des robots, on peut leur mettre un kick ou une claque : ils s'écroulent, se relèvent et râlent.
+sans jamais rien arrêter. Avec le rôle « Agrandir », ils achètent aussi : machines, emplacements, courant, nouveaux lieux, et ils se partagent
+le montage. Et comme ce sont des robots, on peut leur mettre un kick ou une claque : ils s'écroulent, se relèvent et râlent.
 
 Sur le laptop, le refuge du quartier cherche des maisons pour six chats. Ils arrivent en caisse, puis ils vivent leur vie : ils dorment sur
 le PC le plus chaud, grimpent partout, inspectent les cartons, accourent quand le frigo s'ouvre. Une caresse, et l'IA tourne un peu mieux.
+
+Dans « Mon IA », quarante-quatre défis paient dès qu'ils sont réussis, et certains donnent un neurone. Les neurones se placent dans le cerveau
+de l'IA, une branche après l'autre : elle gagne plus, négocie mieux ses contrats, obtient des remises. De temps en temps, quelque chose arrive
+sans prévenir : un buzz qui double les gains, une pluie de billets à attraper dans la rue, ou une caisse perdue par un avion. Et quand
+l'entreprise vaut assez cher, on peut tout revendre contre une étoile : on repart de l'appartement avec ses robots, ses chats, sa déco et son
+cerveau, et tous les gains sont multipliés pour toujours. Les étoiles pendent aux poutres.
 
 En décembre, la ville se décore : guirlandes, grand sapin sur la place, et un paquet cadeau devant ta porte.
 
@@ -65,7 +72,7 @@ puis ouvrir http://localhost:8000
 
 Règles du jeu et rythme d'une partie complète :
 
-    node --test tests/logique.test.mjs tests/rythme.test.mjs
+    node --test tests/logique.test.mjs tests/robots.test.mjs tests/rythme.test.mjs
 
 Le vrai jeu dans un navigateur (demande Playwright, voir le début du fichier) :
 

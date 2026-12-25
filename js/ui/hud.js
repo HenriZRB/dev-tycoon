@@ -13,7 +13,7 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
     chiffres: $('chiffres'), argent: $('argent'), revenu: $('revenu'), puissance: $('puissance'), courant: $('courant'),
     objectif: $('objectif'), objectifTexte: $('objectif-texte'), invite: $('invite'), inviteTexte: $('invite-texte'), inviteDetail: $('invite-detail'),
     action: $('bouton-action'), actionTexte: $('bouton-action-texte'), poser: $('bouton-poser'), poserTexte: $('bouton-poser').querySelector('span'), viseur: $('viseur'), repere: $('repere'), repereTexte: $('repere-distance'),
-    regal: $('regal'), calin: $('calin'), parole: $('parole'), paroleTexte: $('parole-texte'),
+    regal: $('regal'), evenement: $('evenement'), calin: $('calin'), parole: $('parole'), paroleTexte: $('parole-texte'),
     messages: $('messages'), touche: $('invite-touche'), poserTouche: $('bouton-poser-touche'), tourner: $('bouton-tourner'), tournerTouche: $('bouton-tourner-touche'), touches: $('touches'),
     kick: $('bouton-kick'), kickTouche: $('bouton-kick-touche'), slap: $('bouton-slap'), slapTouche: $('bouton-slap-touche'),
   };
@@ -90,7 +90,14 @@ export function creerHud({ taille, surSaut, surAction, surPoser, surTourner, sur
       };
       bonus(elements.regal, CONFIG.repas[regal?.nom]?.nom, regal?.gain, regal?.reste ?? 0);
       bonus(elements.calin, 'Ronron', CONFIG.chats.calin.gain, calin);
-      const lignes = Number(Boolean(regal)) + Number(calin > 0);
+      // Et ce qui se passe en ville.
+      const { actif } = partie.evenements;
+      cache(elements.evenement, !actif);
+      if (actif) {
+        const debut = { buzz: `Buzz : gains ×${CONFIG.evenements.buzz.gain},`, pluie: `Billets : ${actif.attrapes},`, largage: 'Caisse :' }[actif.nom];
+        texte(elements.evenement, `${debut} encore ${dureeTexte(actif.reste)}`);
+      }
+      const lignes = Number(Boolean(regal)) + Number(calin > 0) + Number(Boolean(actif));
       if (lignes !== lignesBonus) {
         lignesBonus = lignes;
         $('hud').style.setProperty('--bonus', lignes);

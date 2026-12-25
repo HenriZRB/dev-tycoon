@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { after, before, test } from 'node:test';
+import { after, afterEach, before, test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
 import { tourPleine } from '../js/logique/machines.js';
@@ -42,6 +42,11 @@ before(async () => {
   adresse = `http://127.0.0.1:${serveur.address().port}/jeu/`;
   navigateur = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 });
+// Un test raté laisserait sa page ouverte, et la mémoire se remplirait.
+afterEach(async () => {
+  for (const ctx of navigateur?.contexts() ?? []) await ctx.close().catch(() => {});
+});
+
 after(async () => {
   await navigateur?.close();
   serveur?.close();
@@ -61,6 +66,8 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
     };
   }, date);
   const page = await ctx.newPage();
+  // Une machine chargée met parfois plus de trente secondes à tout préparer.
+  page.setDefaultTimeout(120000);
   const journal = [];
   // « GL Driver Message » vient de la carte graphique simulée, pas du jeu.
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GL Driver Message/.test(m.text())) journal.push(`${m.type()} : ${m.text().slice(0, 300)}`); });
@@ -68,7 +75,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, robots3d, coups, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, robots3d, coups, pluie, largage, etoiles3d, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -1362,9 +1369,49 @@ test('régler ses robots au laptop : tâche, lieu, maintenance à un seul par li
   assert.equal(await j.page.textContent('[data-tous]'), 'Tout allumer');
   assert.equal(await gain(), 1);
   assert.equal(await j.lire(() => jeu.partie.machines().every((m) => m.marche)), true, 'les machines, elles, tournent toujours');
-  await toucher('[data-achats]');
-  const sauvees = await j.lire(() => { jeu.sauver(); const { robots, automatique } = JSON.parse(localStorage.getItem('ia-factory:partie')); return [robots.map((r) => [r.id, r.actif, r.role, r.poste]), automatique]; });
-  assert.deepEqual(sauvees, [[['boulon', false, 'tout', null], ['rivet', false, 'maintenance', 'appart']], { achats: true, vu: true }]);
+  const sauvees = await j.lire(() => { jeu.sauver(); const { robots, equipe } = JSON.parse(localStorage.getItem('ia-factory:partie')); return [robots.map((r) => [r.id, r.actif, r.role, r.poste]), equipe]; });
+  assert.deepEqual(sauvees, [[['boulon', false, 'tout', null], ['rivet', false, 'maintenance', 'appart']], { garder: 0, cote: 0, achats: [], vu: true }]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('confier « Agrandir » à deux robots : prochain achat en direct, part gardée de côté, et ils achètent et montent tout seuls', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 700, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 }, robots: [robot('boulon'), robot('rivet')] });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-robots');
+  const toucher = async (quoi) => {
+    await j.page.waitForTimeout(350);
+    await j.page.tap(quoi);
+    await j.avancer(0.1);
+  };
+  assert.equal(await j.page.locator('.robot-projets').count(), 0, 'rien tant que personne n’a ce rôle');
+  for (const id of ['boulon', 'rivet']) {
+    await toucher(`[data-regler="${id}"]`);
+    await toucher('[data-choix="agrandir"]');
+  }
+  assert.match(await j.page.textContent('.prochain'), /^Prochain achat\s: .+€, (encore \d+\s(s|min)|l’un d’eux passe la commande)$/);
+  await toucher('[data-choix="0.5"]');
+  assert.match(await j.page.textContent('.robot-projets'), /\d{3}\s€ de côté pour toi/);
+  assert.equal(await j.lire(() => jeu.partie.etat.equipe.garder), 0.5);
+  await toucher('[data-choix="0"]');
+  assert.equal(await j.page.isVisible('.robot-projets h3'), false, 'pas encore d’achat');
+  // De l'argent rentre : ils commandent, montent et allument, sans que le joueur bouge.
+  await j.lire(() => { jeu.partie.etat.argent = 6000; });
+  for (let i = 0; i < 150 && await j.lire(() => jeu.partie.machines('appart').filter((m) => m.marche).length < 2); i += 1) await j.avancer(1);
+  assert.equal(await j.lire(() => jeu.partie.machines('appart').filter((m) => m.marche).length >= 2), true, 'un deuxième PC tourne');
+  assert.ok(await j.page.locator('.robot-projets li:visible').count() >= 2);
+  assert.match(await j.page.textContent('.robot-projets ul'), /à l’appartement\d/);
+  const { achats, notes } = await j.lire(() => ({ achats: jeu.partie.etat.equipe.achats, notes: document.querySelector('#messages').textContent }));
+  assert.ok(achats.length >= 2 && achats.length <= 3);
+  assert.ok(!/undefined|NaN/.test(notes + await j.page.textContent('.robot-projets')));
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });
@@ -1418,6 +1465,144 @@ test('Kick et Slap au doigt : le robot s’écroule, lâche ce qu’il tient, se
   await j.lire(() => { jeu.partie.prendrePiece(jeu.partie.etat.pieces[0].id); });
   await placer();
   assert.deepEqual(await visibles(), [66, 0]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('il pleut des billets, puis une caisse tombe du ciel : on les attrape en courant, on l’ouvre au doigt', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 500, defis: Object.keys(CONFIG.defis), joueur: { x: 4, y: 0, z: 5.2, cap: Math.PI, tangage: 0 } });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 900;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 844, h: 390, tactile: true, sauvegarde: etat });
+  const vu = () => j.lire(() => ({ billets: jeu.partie.etat.compteurs.billet ?? 0, argent: jeu.partie.etat.argent, ligne: document.getElementById('evenement').hidden ? null : document.getElementById('evenement').textContent, consigne: document.getElementById('objectif-texte').textContent }));
+  // Dehors, tout peut arriver : au bout d'un moment, quelque chose arrive.
+  assert.equal(await j.lire(() => jeu.partie.evenements.rue), true);
+  await j.avancer(CONFIG.evenements.premier + 2);
+  assert.notEqual(await j.lire(() => jeu.partie.evenements.actif), null);
+
+  await j.lire(() => { const { evenements } = jeu.partie; evenements.finir(); evenements.lancer('pluie'); });
+  await j.avancer(9);
+  const { argent } = await vu();
+  // On court d'un billet à l'autre ; celui qui résiste plus d'une seconde et demie est derrière un arbre, on passe au suivant.
+  await j.page.keyboard.down('KeyW');
+  await j.lire(() => {
+    const ignores = new Set();
+    let [vise, depuis] = [null, 0];
+    for (let i = 0; i < 900 && (jeu.partie.etat.compteurs.billet ?? 0) < 12; i += 1) {
+      const { x, z } = jeu.joueur.position;
+      const [b] = jeu.pluie.billets.filter((o) => ['vole', 'pose'].includes(o.etat) && o.y < 1.9 && !ignores.has(o)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+      depuis = b === vise ? depuis + 1 : 0;
+      vise = b;
+      if (depuis > 45) ignores.add(b);
+      if (b) jeu.joueur.cap = Math.atan2(b.x - x, b.z - z);
+      window.avancer(0.03);
+    }
+  });
+  await j.page.keyboard.up('KeyW');
+  const apres = await vu();
+  assert.ok(apres.billets >= 7, `${apres.billets} billets attrapés`);
+  assert.ok(apres.argent >= argent + apres.billets * 8, 'chacun vaut quelque chose');
+  assert.match(apres.ligne, new RegExp(`^Billets : ${apres.billets}, encore \\d+\\ss$`));
+  assert.match(apres.consigne, /billets/);
+  await j.avancer(CONFIG.evenements.pluie.duree);
+  assert.equal(await j.lire(() => jeu.partie.evenements.actif), null);
+  assert.equal((await vu()).ligne, null);
+
+  // Une caisse pleine d'argent : elle descend, se pose sur un trottoir, on la touche.
+  await j.lire(() => {
+    const { evenements } = jeu.partie;
+    evenements.lancer('largage');
+    evenements.hasard = () => 0.9;
+  });
+  await j.avancer(3);
+  assert.equal(await j.lire(() => jeu.largage.cible), null, 'encore en l’air');
+  await j.avancer(CONFIG.evenements.largage.descente);
+  const caisse = await j.lire(() => { const { x, y, z } = jeu.largage.cible; return { x, y, z }; });
+  assert.ok(Math.abs(caisse.z) > 4.6, 'sur un trottoir, pas au milieu des voitures');
+  await j.aller(caisse.x, caisse.z - Math.sign(caisse.z) * 0.4, 1.5);
+  assert.equal((await j.viser(caisse)).texte, 'Ouvrir la caisse');
+  const avant = (await vu()).argent;
+  await j.page.touchscreen.tap(...await j.ecran(caisse));
+  await j.avancer(0.3);
+  assert.ok((await vu()).argent > avant + 600, 'pleine de billets');
+  assert.equal((await vu()).ligne, null);
+  await j.avancer(5);
+  assert.equal(await j.lire(() => jeu.largage.cible), null, 'la caisse a disparu');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('un défi réussi paie tout de suite, et son neurone se place dans le cerveau', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 5000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 900;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  await j.avancer(2);
+  const faits = await j.lire(() => jeu.partie.etat.defis.length);
+  assert.ok(faits > 0, 'ce qui était déjà fait compte');
+  await j.lire(() => { jeu.partie.compter('claque', 50); });
+  await j.avancer(1.6);
+  assert.match(await j.lire(() => document.getElementById('messages').textContent), /Défi réussi/);
+  const [neurones, revenu] = await j.lire(() => [jeu.partie.etat.neurones, jeu.partie.revenu()]);
+  assert.ok(neurones >= 1);
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-ia');
+  const toucher = async (quoi) => {
+    await j.page.waitForTimeout(350);
+    await j.page.tap(quoi);
+    await j.avancer(0.1);
+  };
+  await toucher('.onglets button:nth-child(2)');
+  assert.match(await j.page.textContent('.reserve strong'), new RegExp(`^${neurones} neurone`));
+  await toucher('[data-branche="flair"]');
+  assert.deepEqual(await j.lire(() => [jeu.partie.etat.neurones, jeu.partie.etat.cerveau.flair]), [neurones - 1, 1]);
+  assert.ok(await j.lire(() => jeu.partie.revenu()) > revenu, 'l’IA gagne plus');
+  assert.equal(await j.page.locator('[data-branche="flair"] ~ *, .branche:first-child .fil .pris').count() > 0, true);
+  await toucher('.onglets button:nth-child(3)');
+  assert.match(await j.page.textContent('.reserve strong'), new RegExp(`^\\d+ défis réussis sur ${Object.keys(CONFIG.defis).length}$`));
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('tout revendre contre une étoile, au doigt : l’appartement se vide, le robot reste, et l’étoile pend au plafond', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 70000, defis: Object.keys(CONFIG.defis), joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 }, robots: [robot('boulon', { lieu: 'petitHangar', role: 'maintenance', poste: 'petitHangar' })] });
+  Object.assign(etat.stats, { machines: 4, contrats: 3, gagne: CONFIG.etoiles.seuil + 10 });
+  etat.contrats.prochain = 900;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  Object.assign(etat.lieux.petitHangar, { achete: true });
+  const j = await ouvrir({ l: 390, h: 844, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-ia');
+  const toucher = async (quoi) => {
+    await j.page.waitForTimeout(350);
+    await j.page.tap(quoi);
+    await j.avancer(0.1);
+  };
+  await toucher('[data-volet="etoiles"]');
+  assert.match(await j.page.textContent('.jauge'), /2\sM€ sur 2\sM€/);
+  await toucher('[data-revendre]');
+  assert.equal(await j.lire(() => jeu.partie.etoiles.nombre), 0, 'une seule touche ne suffit pas');
+  assert.match(await j.page.textContent('[data-revendre]'), /Sûr/);
+  await toucher('[data-revendre]');
+  await j.page.waitForTimeout(1300);
+  await j.avancer(3);
+  const vu = await j.lire(() => ({ mode: jeu.mode, etoiles: jeu.partie.etat.etoiles.nombre, machines: jeu.partie.machines().length, hangar: jeu.partie.etat.lieux.petitHangar.achete, argent: Math.floor(jeu.partie.etat.argent), pendues: jeu.etoiles3d.liste.filter((e) => e.visible).length, robot: jeu.partie.etat.robots[0], voile: document.getElementById('voile').className, message: document.getElementById('messages').textContent }));
+  assert.deepEqual([vu.mode, vu.etoiles, vu.machines, vu.hangar, vu.pendues], ['jeu', 1, 0, false, 1]);
+  assert.ok(vu.argent >= CONFIG.etoiles.pactole[0]);
+  assert.deepEqual([vu.robot.lieu, vu.robot.role], ['appart', 'tout']);
+  assert.doesNotMatch(vu.voile, /ferme/);
+  assert.match(vu.message, /multipliés par 1,5/);
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });

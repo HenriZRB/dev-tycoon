@@ -1,8 +1,8 @@
 import { CONFIG } from '../config.js';
 import { placesGpu } from './machines.js';
 
-/** Ce qu'on peut confier à un robot : tout ; colis et montage ; contrats seulement ; la maintenance d'un lieu. */
-export const ROLES = ['tout', 'montage', 'contrats', 'maintenance'];
+/** Ce qu'on peut confier à un robot : tout ; faire grandir l'affaire en achetant lui-même ; colis et montage ; contrats seulement ; la maintenance d'un lieu. */
+export const ROLES = ['tout', 'agrandir', 'montage', 'contrats', 'maintenance'];
 
 /** Une partie neuve : uniquement des données simples, prêtes pour JSON. */
 export function nouvelEtat() {
@@ -39,12 +39,21 @@ export function nouvelEtat() {
     contrats: { offres: [], actifs: [], prochain: CONFIG.contrats.premier, numero: 1 },
     // Investisseurs : parts vendues [{ qui, part, montant, objectif: { revenu, reste } | null }], meilleurs gains atteints, rendez-vous.
     capital: { parts: [], sommet: 0, attentes: {}, vu: false },
-    // Robots au travail (voir robots.js), et ce qu'ils achètent sans demander. vu : le joueur connaît leur page.
+    // Robots au travail (voir robots.js).
     robots: [],
-    automatique: { achats: false, vu: false },
+    // Ceux qui agrandissent l'affaire : la part de l'argent qu'ils laissent au joueur, combien ça fait, et leurs derniers achats. vu : le joueur connaît leur page.
+    equipe: { garder: 0, cote: 0, achats: [], vu: false },
     joueur: null,
     numero: 1,
     stats: { gagne: 0, contrats: 0, machines: 0, pieces: 0 },
+    // Tout ce qu'on compte pour les défis : { kick: 12, pas: 840, 'plat croissant': 3… }, et ceux déjà réussis.
+    compteurs: {},
+    defis: [],
+    // Neurones pas encore placés, et le niveau de chaque branche du cerveau.
+    neurones: 0,
+    cerveau: Object.fromEntries(Object.keys(CONFIG.cerveau.branches).map((id) => [id, 0])),
+    // Étoiles : combien de fois il a tout revendu, et ce qu'il avait gagné en tout à ce moment-là.
+    etoiles: { nombre: 0, depuis: 0 },
   };
 }
 
@@ -57,9 +66,15 @@ function exiger(condition) {
   if (!condition) throw new Error('sauvegarde invalide');
 }
 
+/** « petitHangar/2 » : un emplacement qui existe. */
+function estPlace(v) {
+  const [lieu, rang] = typeof v === 'string' ? v.split('/') : [];
+  return Object.hasOwn(CONFIG.lieux, lieu ?? '') && entier(Number(rang), 0, CONFIG.lieux[lieu].emplacements.length - 1);
+}
+
 function lirePiece(p) {
   exiger(estObjet(p) && Object.hasOwn(CONFIG.pieces, p.type) && niveau(p.type, p.niveau) && entier(p.qte, 1, 999));
-  return { type: p.type, niveau: p.niveau, qte: p.qte };
+  return { type: p.type, niveau: p.niveau, qte: p.qte, ...(estPlace(p.pour) ? { pour: p.pour } : {}) };
 }
 
 const estDeco = (v) => typeof v === 'string' && Object.hasOwn(CONFIG.deco, v);
@@ -169,6 +184,42 @@ function lireRobots(liste, e) {
   }
 }
 
+/** Défis et cerveau sont arrivés plus tard : une ancienne partie reçoit les neurones des versions déjà entraînées. */
+function lireProgres(brut, e) {
+  const { branches, cout, versions } = CONFIG.cerveau;
+  if (estObjet(brut.compteurs)) for (const [cle, v] of Object.entries(brut.compteurs).slice(0, 200)) if (cle.length < 40 && nombre(v)) e.compteurs[cle] = v;
+  e.defis = [...new Set((Array.isArray(brut.defis) ? brut.defis : []).filter((id) => Object.hasOwn(CONFIG.defis, id)))];
+  if (estObjet(brut.etoiles) && entier(brut.etoiles.nombre, 0, CONFIG.etoiles.gains.length) && nombre(brut.etoiles.depuis, 0, e.stats.gagne)) {
+    e.etoiles = { nombre: brut.etoiles.nombre, depuis: brut.etoiles.depuis };
+  }
+  if (!estObjet(brut.cerveau)) {
+    e.neurones = versions.slice(0, e.ia.version + 1).reduce((s, n) => s + n, 0);
+    return;
+  }
+  for (const id of Object.keys(branches)) if (entier(brut.cerveau[id], 0, cout.length)) e.cerveau[id] = brut.cerveau[id];
+  if (entier(brut.neurones, 0, 999)) e.neurones = brut.neurones;
+}
+
+/**
+ * Le réglage de l'équipe et ses trois derniers achats. Avant elle, un interrupteur « Achats automatiques » (automatique) valait pour tous :
+ * allumé, les robots qui faisaient tout passent au rôle qui le remplace.
+ */
+function lireEquipe(brut, ancien, e) {
+  e.equipe.vu = (brut ?? ancien)?.vu === true;
+  if (ancien?.achats === true) for (const r of e.robots) if (r.role === 'tout') r.role = 'agrandir';
+  if (!estObjet(brut)) return;
+  if (CONFIG.robots.garder.includes(brut.garder)) e.equipe.garder = brut.garder;
+  if (nombre(brut.cote, 0, e.argent)) e.equipe.cote = brut.cote;
+  for (const a of Array.isArray(brut.achats) ? brut.achats.slice(0, 3) : []) {
+    try {
+      exiger(estObjet(a) && typeof a.but === 'string' && Object.hasOwn(CONFIG.lieux, a.lieu) && nombre(a.cout) && nombre(a.temps));
+      e.equipe.achats.push({ but: a.but, lieu: a.lieu, rang: entier(a.rang, 0, 999) ? a.rang : null, articles: a.articles.map(lirePiece), cout: a.cout, temps: a.temps });
+    } catch {
+      // Un achat illisible manque au journal, rien de plus.
+    }
+  }
+}
+
 /** Relit une sauvegarde champ par champ. Renvoie null si elle est abîmée ou d'une autre version. */
 export function restaurerEtat(brut) {
   try {
@@ -252,7 +303,7 @@ export function restaurerEtat(brut) {
 
     if (estObjet(brut.capital)) lireCapital(brut.capital, e.capital);
     lireRobots(brut.robots, e);
-    if (estObjet(brut.automatique)) e.automatique = { achats: brut.automatique.achats === true, vu: brut.automatique.vu === true };
+    lireEquipe(brut.equipe, brut.automatique, e);
 
     if (estObjet(brut.joueur)) {
       try {
@@ -262,6 +313,7 @@ export function restaurerEtat(brut) {
       }
     }
     for (const cle of Object.keys(e.stats)) if (nombre(brut.stats?.[cle])) e.stats[cle] = brut.stats[cle];
+    lireProgres(brut, e);
     return e;
   } catch {
     return null;

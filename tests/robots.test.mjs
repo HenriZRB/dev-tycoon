@@ -6,16 +6,17 @@ import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
 import { nouveauPC, tourPleine } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
 import { ecart, hauteur } from '../js/logique/trajets.js';
-import { APPART, dansAppart, ETABLI, HANGARS, LIVRAISONS, OBJETS, PASSAGE } from '../js/monde/plan.js';
+import { APPART, dansAppart, ETABLI, HANGARS, lieuDe, LIVRAISONS, OBJETS, PASSAGE } from '../js/monde/plan.js';
 
 const NOMS = Object.keys(CONFIG.robots.noms);
 const PAS = 1 / 30;
 
-/** Une partie où les colis s'empilent comme dans le jeu, avec un journal des signaux. robots : combien sont déjà au travail, et où. */
-function monde({ robots = 0, lieu = 'appart', lieux = [], argent = 1e6, etat = null, graine = 5 } = {}) {
+/** Une partie où les colis s'empilent comme dans le jeu, avec un journal des signaux. robots : combien sont déjà au travail, et où. ouvert : combien d'emplacements par lieu. */
+function monde({ robots = 0, role = 'tout', lieu = 'appart', lieux = [], argent = 1e6, etat = null, graine = 5, ouvert = Infinity, courant = 2 } = {}) {
   let g = graine;
   const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
   const e = etat ?? nouvelEtat();
+  e.defis = Object.keys(CONFIG.defis);
   const p = new Partie({ etat: e, alea });
   p.hasard = alea;
   if (!etat) {
@@ -24,10 +25,10 @@ function monde({ robots = 0, lieu = 'appart', lieux = [], argent = 1e6, etat = n
     e.contrats.prochain = 600;
     for (const id of lieux) p.acheterLieu(id);
     for (const l of Object.values(e.lieux)) {
-      l.electricite = 2;
-      for (const x of l.emplacements) x.ouvert = true;
+      l.electricite = courant;
+      l.emplacements.forEach((x, i) => { x.ouvert = i < ouvert; });
     }
-    for (const id of NOMS.slice(0, robots)) e.robots.push({ id, lieu, actif: true, role: 'tout', poste: null, main: null, chantier: null, bilan: { montes: 0, contrats: 0 } });
+    for (const id of NOMS.slice(0, robots)) e.robots.push({ id, lieu, actif: true, role, poste: null, main: null, chantier: null, bilan: { montes: 0, contrats: 0 } });
     e.argent = argent;
   }
   const empiler = (l) => LIVRAISONS[l].piles.map(([dx, dz]) => {
@@ -44,7 +45,7 @@ function monde({ robots = 0, lieu = 'appart', lieux = [], argent = 1e6, etat = n
   });
   p.sur('colis-pris', ({ colis }) => { for (const l of Object.keys(LIVRAISONS)) if (ecart(LIVRAISONS[l], colis) < 3) empiler(l); });
   p.journal = [];
-  for (const nom of ['colis', 'colis-pris', 'piece-posee', 'piece-prise', 'robot', 'robot-geste', 'robot-ko', 'robot-voyage', 'robot-bloque', 'monte', 'cable', 'allumage', 'contrat-accepte', 'commande', 'electricite', 'refus', 'disjoncte']) p.sur(nom, (detail) => p.journal.push({ signal: nom, temps: p.etat.temps, ...detail }));
+  for (const nom of ['colis', 'colis-pris', 'piece-posee', 'piece-prise', 'robot', 'robot-geste', 'robot-ko', 'robot-voyage', 'robot-bloque', 'monte', 'cable', 'allumage', 'contrat-accepte', 'commande', 'electricite', 'emplacement', 'lieu-achete', 'recyclage', 'robot-achat', 'refus', 'disjoncte']) p.sur(nom, (detail) => p.journal.push({ signal: nom, temps: p.etat.temps, ...detail }));
   p.combien = (signal) => p.journal.filter((s) => s.signal === signal).length;
   return p;
 }
@@ -330,7 +331,7 @@ test('un PC livré déjà monté se pose, se branche et s’allume', () => {
   assert.equal(enMarche(p, 'appart'), 1);
 });
 
-test('trois robots, trois chantiers : un par machine, sans se voler une pièce', () => {
+test('trois robots, trois machines : ils se partagent les chantiers sans se voler ni mélanger une pièce', () => {
   for (const lieu of ['appart', 'moyenHangar']) {
     const p = monde({ robots: 3, lieu, lieux: lieu === 'appart' ? [] : [lieu] });
     for (const i of [0, 1, 2]) if (lieu === 'appart') p.commanderPack(lieu, CONFIG.packs[i + 1], false); else p.commanderTour(lieu, CONFIG.packsTour[i]);
@@ -338,14 +339,13 @@ test('trois robots, trois chantiers : un par machine, sans se voler une pièce',
     vivre(p, 120, {
       fini: () => enMarche(p, lieu) === 3,
       chaque: () => {
-        const chantiers = p.etat.robots.map((r) => r.chantier).filter((c) => c !== null);
-        assert.equal(new Set(chantiers).size, chantiers.length, 'un robot par chantier');
+        for (const rang of [0, 1, 2]) assert.ok(p.etat.robots.filter((r) => r.chantier === rang).length <= (lieu === 'appart' ? 2 : 3), 'on ne se marche pas dessus');
       },
     });
     assert.equal(enMarche(p, lieu), 3, lieu);
     assert.ok(p.etat.temps < 80, `${lieu} : ${p.etat.temps.toFixed(0)} s`);
     assert.equal(inventaire(p), avant);
-    assert.deepEqual(p.etat.robots.map((r) => r.bilan.montes), [1, 1, 1], 'chacun la sienne');
+    assert.equal(p.etat.robots.reduce((s, r) => s + r.bilan.montes, 0), 3);
     // Les pièces de chaque pack sont restées ensemble : rien n'a été mélangé.
     if (lieu === 'appart') for (const m of p.machines(lieu)) assert.ok(CONFIG.packs.some(({ pieces: { carteGraphique, ...pieces } }) => m.gpu[0] === carteGraphique && Object.entries(pieces).every(([t, n]) => m.pieces[t] === n)));
   }
@@ -479,32 +479,246 @@ test('il manque du courant, une place ou une pièce : il le dit une fois, et la 
   assert.deepEqual(bloques.map((s) => [s.lieu, s.raison, s.rang]), [['petitHangar', 'courant', 1]]);
   assert.equal(p.robots.confie('petitHangar'), false);
   assert.equal(p.combien('disjoncte'), 0, 'il n’essaie pas pour voir');
+  // Une pièce qui manque : on ne crie pas si elle est par terre, en route ou dans les mains du joueur.
+  const q = monde({ robots: 1 });
+  q.etat.lieux.appart.emplacements[0].machine = Object.assign(nouveauPC(0), { pieces: { ...pcPlein().pieces } });
+  q.etat.main = { type: 'carteGraphique', niveau: 0, qte: 1 };
+  vivre(q, 5);
+  q.poserPiece(q.viderMain(), { x: 0, y: 3.2, z: -10.2, cap: 0 });
+  vivre(q, 2);
+  assert.equal(q.combien('robot-bloque'), 0);
+  q.etat.pieces = [];
+  vivre(q, 5);
+  assert.deepEqual(q.journal.filter((s) => s.signal === 'robot-bloque').map((s) => [s.raison, s.type]), [['pieces', 'carteGraphique']]);
   p.etat.lieux.petitHangar.electricite = 1;
   vivre(p, 10, { fini: () => enMarche(p, 'petitHangar') === 2 });
   assert.equal(enMarche(p, 'petitHangar'), 2, 'dès que le courant suffit, il l’allume');
 });
 
-test('achats automatiques : éteints au départ, puis jamais plus de la moitié de l’argent, jamais deux fois la même place', () => {
-  const p = monde({ robots: 2, argent: 3000 });
-  p.etat.lieux.appart.electricite = 0;
-  vivre(p, 5);
-  assert.equal(p.combien('commande'), 0, 'éteints au départ');
-  p.etat.automatique.achats = true;
-  let avant = p.etat.argent;
-  const prix = [];
-  p.sur('commande', (c) => { assert.ok(c.prix <= avant * CONFIG.robots.budget + 1e-6, `${c.prix} sur ${avant}`); assert.ok(NOMS.includes(c.par)); prix.push(c.prix); });
-  p.sur('electricite', () => assert.ok(avant - p.etat.argent <= avant * CONFIG.robots.budget + 1e-6));
-  const places = p.etat.lieux.appart.emplacements.length;
-  vivre(p, 400, {
-    chaque: () => {
-      avant = p.etat.argent;
-      const attendus = [...p.etat.enRoute, ...p.etat.colis].flatMap((c) => c.articles).filter((a) => a.type === 'boitier').length + p.etat.pieces.filter((x) => x.type === 'boitier').length;
-      assert.ok(attendus + p.machines('appart').length <= places, 'une commande par place');
-    },
-    fini: () => enMarche(p, 'appart') === places,
-  });
-  assert.equal(enMarche(p, 'appart'), places);
-  assert.equal(prix.length, places);
+/* Le rôle « Agrandir » */
+
+/** Les achats de l'équipe, dans l'ordre. */
+const achats = (p) => p.journal.filter((s) => s.signal === 'robot-achat').map((s) => s.achat);
+
+test('agrandir : un seul plan pour toute l’équipe, une commande à la fois, dès que l’argent suffit', () => {
+  const p = monde({ robots: 3, role: 'agrandir', argent: 600, ouvert: 1, courant: 0 });
+  p.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein());
+  vivre(p, 3);
+  const { plan } = p.robots;
+  assert.deepEqual(Object.keys(plan).sort(), ['articles', 'but', 'cout', 'etape', 'lieu', 'rang']);
+  assert.ok(plan.etape === 'economiser' ? plan.cout > p.etat.argent : achats(p).length || plan.cout <= p.etat.argent);
+  // Il ne dépense que pour des machines, des emplacements, du courant ou un lieu.
+  const avant = p.etat.robots.length;
+  p.etat.argent = 60000;
+  let seuls = 0;
+  vivre(p, 240, { chaque: () => { seuls = Math.max(seuls, vies(p).filter((v) => v.tache?.faire === 'commander').length); } });
+  assert.equal(seuls, 1, 'un seul passe la commande');
+  assert.ok(achats(p).length > 4);
+  for (const { but, articles } of achats(p)) {
+    assert.ok(['machine', 'finir', 'ameliorer', 'emplacement', 'electricite', 'lieu'].includes(but));
+    assert.ok(articles.every((a) => a.type && a.qte > 0 && a.pour));
+  }
+  assert.deepEqual([p.etat.robots.length, p.etat.deco.length, p.etat.chats.length], [avant, 0, 0]);
+  assert.equal(p.etat.equipe.achats.length, 3, 'la page garde les trois derniers');
+  assert.equal(p.combien('refus') + p.combien('disjoncte'), 0);
+  assert.equal(p.combien('robot-bloque'), 0, 'ce qui manque, ils l’achètent');
+  // Sans personne à ce poste, plus de plan ni d'achat.
+  for (const { id } of p.etat.robots) p.robots.regler(id, { role: 'montage' });
+  assert.equal(p.robots.plan, null);
+  const n = achats(p).length;
+  p.etat.argent = 1e6;
+  vivre(p, 60);
+  assert.equal(achats(p).length, n);
+});
+
+test('agrandir : partis de rien, ils ouvrent les emplacements, suivent pour le courant, puis achètent un hangar', () => {
+  const p = new Map([1, 2].map((n) => {
+    const m = monde({ robots: n, role: 'agrandir', argent: 900, ouvert: 1, courant: 0 });
+    m.etat.contrats.prochain = 6;
+    vivre(m, 1500, { fini: () => enMarche(m, 'petitHangar') > 0 });
+    return [n, m];
+  })).get(2);
+  const buts = new Set(achats(p).map((a) => a.but));
+  for (const but of ['machine', 'emplacement', 'electricite', 'lieu']) assert.ok(buts.has(but), but);
+  assert.equal(p.combien('lieu-achete'), 1);
+  assert.equal(enMarche(p, 'appart'), CONFIG.lieux.appart.emplacements.length, 'l’appartement est plein avant de déménager');
+  assert.ok(enMarche(p, 'petitHangar') > 0, `une première tour en ${(p.etat.temps / 60).toFixed(0)} min`);
+  const voyages = p.journal.filter((s) => s.signal === 'robot-voyage' && s.vers === 'petitHangar');
+  assert.deepEqual(new Set(voyages.map((v) => v.id)).size, 2, 'ils y vont tous les deux');
+  assert.ok(Math.abs(voyages[1].temps - voyages[0].temps) < 12, 'ensemble');
+  assert.equal(p.combien('refus') + p.combien('disjoncte'), 0);
+});
+
+test('agrandir à deux ou trois : on se partage les cartons et les gestes, et ça va plus vite', () => {
+  /** Une tour commandée par l'équipe, et une seule. Renvoie la durée du colis livré à la tour allumée. */
+  const monterTour = (n) => {
+    const p = monde({ robots: n, role: 'agrandir', lieu: 'moyenHangar', lieux: ['moyenHangar'], ouvert: 1 });
+    for (const { id } of p.etat.robots) p.robots.regler(id, { poste: 'moyenHangar' });
+    p.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein(3));
+    p.etat.argent = 350000;
+    vivre(p, 60, { fini: () => p.etat.enRoute.length > 0 });
+    const [achat] = achats(p);
+    assert.equal(achat.but, 'machine');
+    assert.equal(p.etat.enRoute.length, Math.min(3, n), 'autant de cartons que de bras');
+    p.etat.argent = 0;
+    const avant = inventaire(p);
+    vivre(p, 80, { fini: () => p.etat.colis.length > 0 });
+    const debut = p.etat.temps;
+    vivre(p, 60, { fini: () => enMarche(p, 'moyenHangar') === 1 });
+    assert.equal(enMarche(p, 'moyenHangar'), 1);
+    assert.equal(inventaire(p), avant, 'rien ne manque');
+    const qui = (signal) => p.journal.filter((s) => s.signal === signal && s.par).map((s) => s.par);
+    return { duree: p.etat.temps - debut, monte: new Set(qui('monte')).size, branche: qui('cable')[0], allume: qui('allumage')[0] };
+  };
+  const [un, deux, trois] = [1, 2, 3].map(monterTour);
+  assert.ok(deux.duree < un.duree * 0.82, `à deux : ${deux.duree.toFixed(1)} s, seul : ${un.duree.toFixed(1)} s`);
+  assert.ok(trois.duree < un.duree * 0.82, `à trois : ${trois.duree.toFixed(1)} s`);
+  assert.deepEqual([un.monte, deux.monte, trois.monte], [1, 2, 3], 'chacun a apporté sa part');
+  for (const e of [deux, trois]) assert.notEqual(e.branche, e.allume, 'l’un branche, l’autre allume');
+});
+
+test('« tout » et « montage » aident l’équipe à monter, sans rien acheter', () => {
+  const p = monde({ robots: 3, role: 'agrandir', lieu: 'moyenHangar', lieux: ['moyenHangar'], ouvert: 2, argent: 700000 });
+  p.robots.regler('rivet', { role: 'tout' });
+  p.robots.regler('ressort', { role: 'montage' });
+  p.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein(3));
+  vivre(p, 150);
+  assert.ok(achats(p).length > 1);
+  assert.deepEqual([...new Set(p.journal.filter((s) => s.signal === 'robot-achat').map((s) => s.id))], ['boulon']);
+  const monteurs = new Set(p.journal.filter((s) => s.signal === 'monte').map((s) => s.par));
+  assert.ok(monteurs.size === 3, `ont monté : ${[...monteurs]}`);
+});
+
+test('« Garder de côté » : jamais un euro sous la part du joueur, et elle grossit avec ce qui rentre', () => {
+  for (const part of [0.25, 0.5]) {
+    const p = monde({ robots: 2, role: 'agrandir', argent: 20000, ouvert: 1, courant: 0 });
+    p.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein(3));
+    p.etat.contrats.prochain = 6;
+    p.robots.garder(part);
+    assert.equal(p.etat.equipe.cote, 20000 * part);
+    let avant = p.etat.argent;
+    p.sur('robot-achat', () => assert.ok(p.etat.argent >= avant * part - 1e-6, `il restait ${p.etat.argent} sur ${avant}`));
+    let gagne = p.etat.stats.gagne;
+    vivre(p, 400, {
+      chaque: () => {
+        const { argent, equipe, stats } = p.etat;
+        assert.ok(argent >= equipe.cote - 1e-6, 'l’argent mis de côté est là');
+        assert.ok(equipe.cote >= 20000 * part - 1e-6 && stats.gagne >= gagne);
+        [avant, gagne] = [argent, stats.gagne];
+      },
+    });
+    assert.ok(achats(p).length > 3);
+    assert.ok(Math.abs(p.etat.equipe.cote - (20000 + p.etat.stats.gagne) * part) < 1, 'une part de chaque euro gagné');
+    // Le joueur se sert d'abord dans ce qu'il a mis de côté.
+    const { cote } = p.etat.equipe;
+    p.payer(1000);
+    assert.equal(p.etat.equipe.cote, cote - 1000);
+    p.payer(p.etat.argent);
+    assert.equal(p.etat.equipe.cote, 0);
+  }
+});
+
+test('de bien meilleures cartes remplacent les plus faibles, et les anciennes sont revendues au prix de reprise', () => {
+  // Une tour allumée : les cartes changent sans l'éteindre.
+  const p = monde({ robots: 2, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], ouvert: 1, argent: 0 });
+  for (const { id } of p.etat.robots) p.robots.regler(id, { poste: 'petitHangar' });
+  const { emplacements } = p.etat.lieux.petitHangar;
+  for (const e of emplacements) Object.assign(e, { ouvert: true, machine: tourne(tourPleine({ tour: 3, palette: 3, carte: 0 })) });
+  p.etat.argent = 40000;
+  let eteintes = 0;
+  vivre(p, 90, { fini: () => p.combien('recyclage') > 0, chaque: () => { eteintes += emplacements.filter((e) => !e.machine.marche).length; } });
+  const [{ but, rang, articles: [{ type, niveau, qte }] }] = achats(p);
+  assert.equal(but, 'ameliorer');
+  const cartes = () => emplacements[rang].machine.palettes.flatMap((q) => q.gpu);
+  assert.equal(type, 'carteGraphique');
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  assert.ok(modeles[niveau].tf >= modeles[0].tf * CONFIG.robots.mieux, 'nettement plus puissante');
+  assert.equal(cartes().filter((n) => n === niveau).length, qte);
+  assert.equal(p.journal.find((s) => s.signal === 'recyclage').valeur, Math.floor(qte * modeles[0].prix * CONFIG.reprise));
+  assert.equal(eteintes, 0, 'elle n’a jamais cessé de tourner');
+  // Un PC : l'ancienne carte passe par ses mains, puis au bac.
+  const q = monde({ robots: 1, role: 'agrandir', ouvert: 1, courant: 0, argent: 1300 });
+  q.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein());
+  q.robots.regler('boulon', { poste: 'appart' });
+  vivre(q, 90, { fini: () => q.combien('recyclage') > 0 });
+  const [m] = q.machines('appart');
+  assert.ok(modeles[m.gpu[0]].tf >= modeles[0].tf * CONFIG.robots.mieux);
+  assert.equal(q.journal.find((s) => s.signal === 'recyclage').valeur, Math.floor(modeles[0].prix * CONFIG.reprise));
+  assert.ok(m.marche && !q.etat.pieces.length);
+});
+
+test('rien ne les bloque : sans argent à mi-chemin, colis pris de vitesse, rôle changé en route', () => {
+  // Plus un sou, et la moitié des pièces ont disparu : dès que l'argent revient, ils rachètent juste ce qui manque.
+  const p = monde({ robots: 2, role: 'agrandir', ouvert: 1, courant: 0, argent: 900 });
+  vivre(p, 60, { fini: () => p.machines('appart').length > 0 });
+  p.etat.argent = 0;
+  p.etat.pieces = p.etat.pieces.filter((x) => !['processeur', 'carteGraphique'].includes(x.type));
+  for (const r of p.etat.robots) if (['processeur', 'carteGraphique'].includes(r.main?.type)) r.main = null;
+  vivre(p, 150, { fini: () => enMarche(p, 'appart') === 1 });
+  assert.equal(enMarche(p, 'appart'), 1, 'un virement suffit pour repartir');
+  const finir = achats(p).find((a) => a.but === 'finir');
+  assert.deepEqual(finir.articles.map((a) => a.type).sort(), ['carteGraphique', 'processeur']);
+  // Le joueur remplit la place avant eux : le carton sert ailleurs ou repart au bac, et personne ne reste planté.
+  const q = monde({ robots: 2, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], ouvert: 1, argent: 60000 });
+  for (const { id } of q.etat.robots) q.robots.regler(id, { poste: 'petitHangar' });
+  q.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein(3));
+  vivre(q, 40, { fini: () => q.etat.enRoute.length > 0 });
+  q.etat.lieux.petitHangar.emplacements.forEach((x, i) => { x.ouvert = true; if (i !== 5) x.machine = tourne(tourPleine({ tour: 3, palette: 3, carte: 13 })); });
+  q.etat.lieux.petitHangar.emplacements[5].machine = tourne(tourPleine({ tour: 3, palette: 3, carte: 13 }));
+  q.etat.argent = 0;
+  vivre(q, 90);
+  assert.deepEqual([q.etat.colis.length, q.etat.pieces.length, q.etat.robots.filter((r) => r.main).length], [0, 0, 0], 'tout est reparti au bac');
+  assert.ok(q.combien('recyclage') > 0);
+  // Ils passent à « montage » alors que la commande arrive : ils la montent quand même.
+  const r = monde({ robots: 2, role: 'agrandir', ouvert: 1, courant: 0, argent: 900 });
+  vivre(r, 30, { fini: () => r.etat.enRoute.length > 0 });
+  for (const { id } of r.etat.robots) r.robots.regler(id, { role: 'montage' });
+  vivre(r, 70, { fini: () => enMarche(r, 'appart') === 1 });
+  assert.equal(enMarche(r, 'appart'), 1);
+});
+
+test('le catalogue peut grandir dans n’importe quel ordre : le plan compare les cartes, pas leur rang', () => {
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  const n = modeles.length;
+  // Une affaire en or tout au bout, et une ruine juste après.
+  modeles.push({ nom: 'Perle', prix: 900, tf: 60, watts: 200 }, { nom: 'Ruine', prix: 90000, tf: 61, watts: 200 });
+  try {
+    const p = monde({ robots: 1, role: 'agrandir', ouvert: 1, argent: 950 });
+    p.etat.lieux.appart.emplacements[0].machine = tourne({ ...pcPlein(2), gpu: [8] });
+    p.robots.prevoir();
+    assert.deepEqual([p.robots.plan.but, p.robots.plan.articles.map((a) => a.niveau)], ['ameliorer', [n]]);
+  } finally {
+    modeles.length = n;
+  }
+});
+
+test('le courant en plus que donne le cerveau compte dans leurs plans', () => {
+  const { jus } = CONFIG.cerveau.branches;
+  // Trois tours prennent presque tout : sans lui, il faut d'abord un palier électrique.
+  const but = (niveau) => {
+    const p = monde({ robots: 1, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], courant: 0 });
+    p.etat.cerveau.jus = niveau;
+    p.robots.regler('boulon', { poste: 'petitHangar' });
+    p.etat.lieux.petitHangar.emplacements.forEach((e, i) => { if (i < 3) e.machine = tourne(tourPleine({ tour: 0, palette: 0, carte: 0 })); });
+    p.robots.prevoir();
+    assert.equal(p.capacite('petitHangar', 1), Math.round(CONFIG.lieux.petitHangar.electricite[1].watts * (1 + (jus.effets[niveau - 1] ?? 0))));
+    return p.robots.plan.but;
+  };
+  assert.equal(but(0), 'electricite');
+  assert.notEqual(but(jus.effets.length), 'electricite');
+});
+
+test('entrain : ils marchent et travaillent tant de fois plus vite', () => {
+  const duree = (entrain) => {
+    const p = monde({ robots: 1 });
+    p.robots.entrain = entrain;
+    p.commanderPack('appart', CONFIG.packs[0], false);
+    vivre(p, 90, { fini: () => enMarche(p, 'appart') === 1 });
+    return p.etat.temps - CONFIG.livraison.delai;
+  };
+  assert.equal(monde().robots.entrain, 1);
+  const [normal, vite] = [duree(1), duree(1.5)];
+  assert.ok(vite < normal / 1.25, `${vite.toFixed(1)} s contre ${normal.toFixed(1)} s`);
 });
 
 test('une partie relue à n’importe quel moment reprend où elle en était', () => {
@@ -530,9 +744,9 @@ test('une partie relue à n’importe quel moment reprend où elle en était', (
 test('une ancienne partie, ou des robots abîmés, ne bloquent rien', () => {
   const ancienne = JSON.parse(JSON.stringify(nouvelEtat()));
   delete ancienne.robots;
-  delete ancienne.automatique;
+  delete ancienne.equipe;
   const e = restaurerEtat(ancienne);
-  assert.deepEqual([e.robots, e.automatique], [[], { achats: false, vu: false }]);
+  assert.deepEqual([e.robots, e.equipe], [[], { garder: 0, cote: 0, achats: [], vu: false }]);
   const abimee = JSON.parse(JSON.stringify(nouvelEtat()));
   abimee.robots = [{ id: 'boulon', lieu: 'lune', poste: 'petitHangar', main: { type: 'inconnu' }, chantier: 99, bilan: null }, { id: 'boulon' }, { id: 'robocop' }, null, 7, { id: 'rivet', lieu: 'appart', main: { cable: 'courant' }, chantier: 2, bilan: { montes: 3, contrats: -1 } }];
   assert.deepEqual(restaurerEtat(abimee).robots, [
@@ -545,6 +759,30 @@ test('une ancienne partie, ou des robots abîmés, ne bloquent rien', () => {
   assert.deepEqual(restaurerEtat(abimee).robots.map((x) => [x.role, x.poste, x.actif]), [['maintenance', 'appart', false], ['tout', 'appart', true], ['tout', null, true], ['tout', null, true], ['contrats', null, true]]);
   abimee.colis = [{ id: 3, articles: [{ robot: 'robocop' }], x: 0, y: 0, z: 0, cap: 0 }];
   assert.equal(restaurerEtat(abimee), null, 'une caisse inconnue : partie abîmée, comme les autres colis');
+});
+
+test('l’ancien interrupteur « Achats automatiques » : allumé, ceux qui faisaient tout agrandissent l’affaire', () => {
+  const avec = (automatique, equipe) => {
+    const brut = JSON.parse(JSON.stringify(nouvelEtat()));
+    const r = (id, role) => ({ id, lieu: 'appart', actif: true, role, poste: null, main: null, chantier: null, bilan: {} });
+    Object.assign(brut, { argent: 5000, automatique, robots: [r('boulon', 'tout'), r('rivet', 'montage'), r('ressort', 'tout')] });
+    if (equipe === undefined) delete brut.equipe;
+    else brut.equipe = equipe;
+    return restaurerEtat(brut);
+  };
+  const oui = avec({ achats: true, vu: true });
+  assert.deepEqual(oui.robots.map((r) => r.role), ['agrandir', 'montage', 'agrandir']);
+  assert.equal(oui.equipe.vu, true, 'sa page est déjà connue');
+  assert.ok(!('automatique' in oui), 'le réglage a disparu');
+  // Relue une seconde fois, elle ne change plus : on peut remettre un robot à « tout ».
+  oui.robots[0].role = 'tout';
+  assert.deepEqual(restaurerEtat(JSON.parse(JSON.stringify(oui))).robots.map((r) => r.role), ['tout', 'montage', 'agrandir']);
+  assert.deepEqual(avec({ achats: false, vu: false }).robots.map((r) => r.role), ['tout', 'montage', 'tout']);
+  // Un réglage ou un journal abîmés ne gênent pas la partie.
+  const achat = { but: 'machine', lieu: 'appart', rang: 1, articles: [{ type: 'boitier', niveau: 0, qte: 1, pour: 'appart/1' }], cout: 788, temps: 12 };
+  const lu = avec(undefined, { garder: 0.5, cote: 2500, vu: true, achats: [achat, { but: 'lieu', lieu: 'lune' }, null, achat, achat] });
+  assert.deepEqual(lu.equipe, { garder: 0.5, cote: 2500, vu: true, achats: [achat] });
+  assert.deepEqual(avec(undefined, { garder: 0.9, cote: 1e9, achats: 'rien' }).equipe, { garder: 0, cote: 0, vu: false, achats: [] });
 });
 
 test('un appartement plein de décos : rien n’est posé dessus, et l’on contourne', () => {
@@ -560,6 +798,46 @@ test('un appartement plein de décos : rien n’est posé dessus, et l’on cont
   });
   vivre(p, 140, { fini: () => enMarche(p, 'appart') === 3 });
   assert.equal(enMarche(p, 'appart'), 3);
+});
+
+test('le joueur se promène au milieu d’eux : ils s’écartent, et finissent quand même', () => {
+  const p = monde({ robots: 3 });
+  for (const i of [0, 1, 2]) p.commanderPack('appart', CONFIG.packs[i], false);
+  let colles = 0;
+  // Il tourne en rond devant l'établi, à son pas de marche.
+  const tour = [{ x: -1.2, z: -11.9 }, { x: 2.0, z: -12.1 }, { x: 1.8, z: -10.6 }, { x: -1.0, z: -10.4 }];
+  const joueur = { x: 0, y: APPART.y, z: -10, lieu: 'appart' };
+  p.robots.joueur = joueur;
+  let vers = 0;
+  vivre(p, 170, {
+    fini: () => enMarche(p, 'appart') === 3,
+    chaque: () => {
+      const but = tour[vers];
+      const d = ecart(joueur, but);
+      if (d < 0.15) vers = (vers + 1) % tour.length;
+      else Object.assign(joueur, { x: joueur.x + ((but.x - joueur.x) / d) * 3.5 * PAS, z: joueur.z + ((but.z - joueur.z) / d) * 3.5 * PAS });
+      for (const v of vies(p)) if (ecart(v, joueur) < 0.25) colles += PAS;
+    },
+  });
+  assert.equal(enMarche(p, 'appart'), 3);
+  assert.ok(colles < 6, `collés au joueur pendant ${colles.toFixed(1)} s`);
+  // Sous le palier, dans la rue, il ne gêne personne.
+  Object.assign(joueur, { x: 4.4, y: 0, z: -12.4 });
+  assert.deepEqual(p.robots.passants('appart'), []);
+});
+
+test('un établi entouré de meubles : il attend sans s’acharner', () => {
+  const p = monde({ robots: 1 });
+  p.robots.vie('boulon');
+  p.etat.deco = [-0.9, -0.1, 0.7, 1.5, 2.3].map((x, i) => ({ id: 800 + i, modele: 'aquarium', x, y: 3.2, z: -12.1, cap: 0, mur: null, sur: null, eteint: false }));
+  p.poserPiece({ type: 'boitier', niveau: 0, qte: 1 }, { x: 0, y: 3.2, z: -10, cap: 0 });
+  const debut = performance.now();
+  vivre(p, 60);
+  assert.ok(performance.now() - debut < 4000, 'pas de chemin cherché à chaque pas');
+  assert.equal(p.combien('monte'), 0);
+  p.etat.deco = [];
+  vivre(p, 30, { fini: () => p.combien('monte') === 1 });
+  assert.equal(p.combien('monte'), 1);
 });
 
 test('une porte bouchée par des meubles : il patiente, et repart dès que c’est libre', () => {
@@ -578,7 +856,7 @@ test('une heure avec cinq robots, des coups au hasard et un joueur qui se mêle 
   const p = monde({ robots: 5, lieux: ['petitHangar', 'moyenHangar'], argent: 5000 });
   const { hasard, etat } = p;
   etat.contrats.prochain = 5;
-  etat.automatique.achats = true;
+  for (const id of NOMS.slice(0, 3)) p.robots.regler(id, { role: 'agrandir' });
   etat.lieux.appart.emplacements[0].machine = tourne(pcPlein(2));
   for (const l of Object.values(etat.lieux)) l.emplacements.forEach((e, i) => { e.ouvert = i < 3; });
   const dernier = new Map(NOMS.map((id) => [id, { temps: 0, cle: '' }]));
@@ -620,8 +898,9 @@ test('une heure avec cinq robots, des coups au hasard et un joueur qui se mêle 
       }
     },
   });
-  // On les laisse finir : tout ce qui peut tourner tourne, et plus rien d'utile ne traîne.
-  etat.automatique.achats = false;
+  assert.ok(achats(p).length > 20, `${achats(p).length} achats`);
+  // On les laisse finir, sans plus rien acheter : tout ce qui peut tourner tourne, et plus rien d'utile ne traîne.
+  for (const { id } of etat.robots) p.robots.regler(id, { role: 'tout' });
   etat.argent = 1e9;
   for (const [id, l] of Object.entries(etat.lieux)) {
     if (!l.achete) continue;
@@ -632,7 +911,8 @@ test('une heure avec cinq robots, des coups au hasard et un joueur qui se mêle 
   assert.ok(etat.robots.reduce((s, r) => s + r.bilan.montes, 0) > 12, 'ils ont monté des machines tout du long');
   assert.ok(etat.stats.contrats > 40, `${etat.stats.contrats} contrats`);
   for (const m of p.machines()) assert.ok(m.marche || m.repos, 'aucune machine finie ne reste éteinte');
-  assert.ok(!etat.pieces.some((q) => q.type === 'tour' || q.type === 'boitier'), 'aucune base ne traîne');
+  const places = (lieu) => etat.lieux[lieu].emplacements.some((e) => e.ouvert && !e.machine);
+  for (const q of etat.pieces) if (q.type === 'tour' || q.type === 'boitier') assert.ok(!q.pour && !places(lieuDe(q)), 'une base ne traîne que si le joueur l’a commandée en trop');
   assert.ok(etat.robots.every((r) => !r.main), 'les mains vides');
   assert.ok(HANGARS && etat.argent > 0);
 });

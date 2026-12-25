@@ -20,7 +20,7 @@ const ENTREE = { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 };
 const TOUR = CONFIG.packsTour[0];
 const WATTS_TOUR = watts(tourPleine(TOUR));
 /** L'installation de ce lieu, poussée au maximum, porterait-elle ces watts en plus ? */
-const tient = (partie, id, plus) => partie.charge(id) + plus <= CONFIG.lieux[id].electricite.at(-1).watts;
+const tient = (partie, id, plus) => partie.charge(id) + plus <= partie.capacite(id, CONFIG.lieux[id].electricite.length - 1);
 
 /** Le lieu où l'on se trouve d'abord, puis les autres lieux achetés. */
 const lieuxDepuis = (partie, lieu) => [lieu, ...Object.keys(partie.etat.lieux).filter((id) => id !== lieu)].filter((id) => partie.etat.lieux[id].achete);
@@ -200,16 +200,16 @@ function ramasser(partie, id, sonne) {
 function prochainAchat(partie, lieu, lieux, dehors) {
   const { etat } = partie;
   // Le premier robot. Le joueur regarde la page « Robots », ou pas : on n'insiste plus.
-  if (!etat.automatique.vu && etat.argent >= CONFIG.robots.conseil && partie.robots.prochain() === Object.keys(CONFIG.robots.noms)[0]) {
+  if (!etat.equipe.vu && etat.argent >= CONFIG.robots.conseil && partie.robots.prochain() === Object.keys(CONFIG.robots.noms)[0]) {
     return { phrase: 'Achète un robot : il montera tes PC à ta place', cible: ordi(lieu) };
   }
   const idees = [];
-  // Avec les achats automatiques, ils remplissent les places libres et suivent pour le courant.
-  const servi = etat.automatique.achats && partie.robots.debout() > 0;
-  for (const id of lieux) {
+  // Des robots agrandissent l'affaire : lieux, emplacements, machines et courant, c'est leur travail. Au joueur, il reste son IA.
+  const servi = partie.robots.equipe().length > 0;
+  for (const id of servi ? [] : lieux) {
     const { emplacements } = etat.lieux[id];
     const { nom } = CONFIG.lieux[id];
-    const libre = servi ? -1 : emplacements.findIndex((e) => e.ouvert && !e.machine);
+    const libre = emplacements.findIndex((e) => e.ouvert && !e.machine);
     const ferme = emplacements.findIndex((e) => !e.ouvert);
     if (id === 'appart' && libre >= 0) {
       const pack = CONFIG.packs[Math.min(CONFIG.packs.length - 1, libre)];
@@ -222,16 +222,18 @@ function prochainAchat(partie, lieu, lieux, dehors) {
       idees.push({ prix: CONFIG.lieux[id].emplacements[ferme], avant: `Prochain but : un emplacement (${nom})`, pret: `Débloque un emplacement (${nom})`, cible: emplacement(id, ferme) });
     }
     const courant = partie.electriciteSuivante(id);
-    if (courant && !servi && partie.charge(id) > partie.capacite(id) * 0.6) idees.push({ prix: courant.prix, avant: `Prochain but : ${entier(courant.watts)} W (${nom})`, pret: `Améliore le tableau électrique (${nom})`, cible: tableau(id) });
+    if (courant && partie.charge(id) > partie.capacite(id) * 0.6) idees.push({ prix: courant.prix, avant: `Prochain but : ${entier(courant.watts)} W (${nom})`, pret: `Améliore le tableau électrique (${nom})`, cible: tableau(id) });
   }
   const version = partie.versionSuivante();
-  if (version && etat.ia.travail === null) idees.push({ prix: version.prix, avant: `Prochain but : ton IA ${version.nom}`, pret: `Entraîne ton IA ${version.nom}`, cible: ordi(lieu) });
+  // Sans réserve, ils dépenseraient l'argent avant lui.
+  const garde = !servi || etat.equipe.garder > 0;
+  if (version && etat.ia.travail === null) idees.push({ prix: version.prix, avant: `${garde ? 'Prochain but :' : 'Demande à tes robots de garder de l’argent de côté pour'} ton IA ${version.nom}`, pret: `Entraîne ton IA ${version.nom}`, cible: ordi(lieu) });
   const prochain = Object.keys(HANGARS).find((id) => !etat.lieux[id].achete);
-  if (prochain) {
+  if (prochain && !servi) {
     const { nom, prix } = CONFIG.lieux[prochain];
     idees.push({ prix, avant: `Prochain but : ${nom.toLowerCase()}`, pret: `Tu peux déménager : ${nom.toLowerCase()}`, cible: lieu === 'appart' && dehors ? portail(prochain) : ordi(lieu) });
   }
-  if (!idees.length) return { phrase: '', cible: null };
+  if (!idees.length) return { phrase: servi ? 'Tes robots s’occupent de tout…' : '', cible: null };
   const but = idees.sort((a, b) => a.prix - b.prix)[0];
   // En attendant l'argent du prochain achat : des investisseurs écoutent déjà.
   if (etat.argent < but.prix && !etat.capital.vu && etat.capital.sommet >= CONFIG.investisseurs.liste.claire.seuil) {

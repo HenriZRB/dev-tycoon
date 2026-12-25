@@ -21,6 +21,8 @@ const alea = (graine) => () => {
 function nouvelle(argent = CONFIG.depart.argent) {
   const partie = new Partie({ alea: alea(7) });
   partie.etat.argent = argent;
+  // Leurs récompenses fausseraient les comptes : les défis ont leurs propres tests.
+  partie.etat.defis = Object.keys(CONFIG.defis);
   partie.livrees = [];
   partie.refus = [];
   partie.sur('livraison', ({ articles }) => partie.livrees.push(...articles));

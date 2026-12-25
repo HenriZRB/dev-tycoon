@@ -16,6 +16,10 @@ export const POSES = {
   appuyer: pose({ buste: [0.06, 0.24, 0], tete: [0.04, -0.12, 0], brasD: [-1.32, -0.02, 0, -0.16, 0], brasG: [0.1, 0.12, 0, -0.3, 0] }),
   /** Les mains sur un clavier. */
   taper: pose({ buste: [0.1, 0, 0], tete: [0.12, 0, 0], bras: [-0.62, 0.04, 0, -1.0, 0] }),
+  /** Les deux bras tendus, il tient la machine pendant que les autres la remplissent. */
+  tenir: pose({ buste: [0.07, 0, 0], tete: [-0.04, 0, 0], brasG: [-1.34, 0.26, 0, -0.24, 0], brasD: [-1.34, -0.26, 0, -0.24, 0], piedG: [0.03, 0, 0.07, 0], piedD: [-0.03, 0, -0.07, 0] }),
+  /** Commande passée : le poing serré, ramené vers lui. */
+  victoire: pose({ buste: [-0.07, -0.16, 0], tete: [-0.1, 0.12, 0.08], brasD: [-0.42, -0.12, 0, -2.05, 0], brasG: [0.12, 0.16, 0, -0.45, 0] }),
   /** Un chiffon à la main. */
   nettoyer: pose({ buste: [0.06, 0.12, 0], tete: [0.04, 0, 0], brasD: [-1.2, -0.05, 0, -0.5, 0], brasG: [0.2, 0.3, 0, -1.1, 0] }),
   /** Les poings sur les hanches. */

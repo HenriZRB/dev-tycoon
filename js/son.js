@@ -372,6 +372,61 @@ export class Sons {
     this.#coup('paf');
   }
 
+  /** Un billet attrapé : une petite note, plus haute à chaque fois tant que ça s'enchaîne. */
+  _billet() {
+    const t = this.contexte.currentTime;
+    this.suite = t - (this.dernierBillet ?? -9) < 1.6 ? Math.min(14, this.suite + 1) : 0;
+    this.dernierBillet = t;
+    const f = 880 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33][this.suite] / 12);
+    this.#souffle(0, 0.05, { volume: 0.12, frequence: 5200, q: 0.8 });
+    this.#note(f, 0, 0.09, { volume: 0.07, forme: 'triangle' });
+    this.#note(f * 2, 0.03, 0.16, { volume: 0.035, forme: 'triangle' });
+  }
+
+  /** Il pleut des billets : une cascade de petites notes. */
+  _pluie() {
+    for (let i = 0; i < 16; i += 1) this.#note([1568, 1319, 1175, 988, 1047, 784][i % 6] * (i < 8 ? 1 : 0.5), i * 0.07, 0.16, { volume: 0.045, forme: 'triangle' });
+  }
+
+  /** Un neurone de plus : trois notes qui s'allument l'une après l'autre. */
+  _neurone() {
+    [659, 988, 1319, 1976].forEach((f, i) => this.#note(f, i * 0.08, 0.3, { volume: 0.06, forme: 'triangle' }));
+  }
+
+  /** Un petit avion à hélice passe au-dessus : son moteur baisse d'un ton en s'éloignant. */
+  _avion() {
+    const c = this.contexte;
+    const t = c.currentTime;
+    const g = c.createGain();
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(320, t);
+    f.frequency.linearRampToValueAtTime(1500, t + 2.1);
+    f.frequency.linearRampToValueAtTime(240, t + 5);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 2.1);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 5);
+    f.connect(g).connect(this.sortie);
+    for (const ecart of [1, 1.013, 2.02]) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(104 * ecart, t);
+      o.frequency.setValueAtTime(104 * ecart, t + 1.7);
+      o.frequency.linearRampToValueAtTime(84 * ecart, t + 2.7);
+      o.connect(f);
+      o.start(t);
+      o.stop(t + 5.1);
+    }
+  }
+
+  /** Une lourde caisse en bois touche le trottoir. */
+  _caisse() {
+    this.#note(120, 0, 0.22, { volume: 0.5, vers: 46 });
+    this.#souffle(0, 0.09, { volume: 0.5, frequence: 520, q: 0.8 });
+    this.#souffle(0.07, 0.06, { volume: 0.25, frequence: 900, q: 1.4 });
+    this.#souffle(0.02, 0.6, { volume: 0.1, frequence: 1900, vers: 700, q: 0.5 });
+  }
+
   /** Le rayon d'inspection : deux bips qui montent, et un souffle clair. */
   _scan() {
     this.#note(620, 0, 0.09, { volume: 0.05, forme: 'square', vers: 640 });
@@ -727,6 +782,13 @@ export class Sons {
 
   _clavier() {
     this.#souffle(0, 0.03, { volume: 0.1, frequence: 2300, q: 1.6 });
+  }
+
+  /** Une étoile de plus : un accord qui s'ouvre lentement, puis scintille. */
+  _etoile() {
+    [262, 392, 523, 659, 988].forEach((f, i) => this.#note(f, i * 0.09, 2.6, { volume: 0.07, forme: 'triangle' }));
+    [1568, 1976, 2349, 2637, 3136, 2637, 3520].forEach((f, i) => this.#note(f, 0.6 + i * 0.13, 0.7, { volume: 0.028 }));
+    this.#souffle(0, 1.2, { volume: 0.05, frequence: 2600, vers: 7000, q: 0.6 });
   }
 
   _victoire() {

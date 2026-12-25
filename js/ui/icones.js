@@ -6,6 +6,7 @@ const TRACES = {
   fermer: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   saut: '<path d="M12 18.5v-13M7 10.5l5-5 5 5"/>',
   menu: '<path d="M4.5 8h15M4.5 16h15"/>',
+  etoile: '<path d="M12.0 3.2 L14.4 9.4 L21.1 9.8 L15.9 14.1 L17.6 20.6 L12.0 17.0 L6.4 20.6 L8.1 14.1 L2.9 9.8 L9.6 9.4z"/>',
   // Boutons de manette : une forme simple dans un cercle
   croix: '<circle cx="12" cy="12" r="10.2"/><path d="m8.3 8.3 7.4 7.4M15.7 8.3l-7.4 7.4"/>',
   rond: '<circle cx="12" cy="12" r="10.2"/><circle cx="12" cy="12" r="4.5"/>',

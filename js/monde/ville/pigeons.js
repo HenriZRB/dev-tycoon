@@ -109,7 +109,7 @@ const ROBES = ['#ffffff', '#e6e9ee', '#cfd4dc', '#f6efe6', '#b7bcc6', '#d9c9b8']
 const versCap = (o, cap, pas) => o.cap + (MathUtils.euclideanModulo(cap - o.cap + Math.PI, Math.PI * 2) - Math.PI) * Math.min(1, pas);
 
 export class Pigeons {
-  /** surEnvol(point) : une bande décolle. */
+  /** surEnvol(point, nombre) : une bande décolle. */
   constructor(scene, collisions, { surEnvol } = {}) {
     Object.assign(this, { collisions, surEnvol });
     const matiere = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
@@ -162,7 +162,7 @@ export class Pigeons {
       o.vol = { de: { x: o.x, y: o.y, z: o.z }, vers, t: -i * 0.07 - Math.random() * 0.12, duree: 0.8 + long / 7.5, haut: 1.6 + long * 0.16 + Math.random() * 1.4 };
       i += 1;
     }
-    if (i) this.surEnvol?.(danger);
+    if (i) this.surEnvol?.(danger, i);
   }
 
   #voler(o, dt) {

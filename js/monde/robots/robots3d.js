@@ -1,4 +1,5 @@
 import { Box3, Euler, Group, Quaternion, Vector3 } from '../../lib/three.js';
+import { CONFIG } from '../../config.js';
 import { APPART, EMPLACEMENTS, PORTE } from '../plan.js';
 import { PAROLES } from '../../textes-robots3d.js';
 import { ECHELLE_PC, pcEntier } from '../machines3d.js';
@@ -40,13 +41,14 @@ const point = new Vector3();
 const GESTES = {
   chercher: ['ramasser', 'porter'], prendre: ['ramasser', 'porter'], poser: ['ramasser', 'debout'], apporter: ['ramasser', 'debout'], ouvrir: ['ramasser', 'ramasser'],
   monter: ['monter', 'monter'], cable: ['appuyer', 'appuyer'], brancher: ['brancher', 'brancher'], allumer: ['appuyer', 'hanches'], contrat: ['taper', 'hanches'],
+  commander: ['taper', 'victoire'], tenir: ['tenir', 'tenir'],
   controler: ['hanches', 'hanches'], nettoyer: ['nettoyer', 'nettoyer'], attendre: ['debout', 'debout'], eteint: ['eteint', 'eteint'],
   // La ronde de maintenance
   verifier: ['inspecter', 'inspecter'], visser: ['visser', 'visser'], depoussierer: ['depoussierer', 'depoussierer'], valider: ['valider', 'valider'],
 };
 /** Le visage qui va avec, une fois à l'œuvre. Sans rien de précis, il regarde le joueur qui s'approche. */
 const VISAGES = {
-  chercher: 'concentre', prendre: 'concentre', monter: 'concentre', cable: 'concentre', brancher: 'concentre', ouvrir: 'concentre', contrat: 'concentre', nettoyer: 'concentre',
+  chercher: 'concentre', prendre: 'concentre', monter: 'concentre', cable: 'concentre', brancher: 'concentre', ouvrir: 'concentre', contrat: 'concentre', commander: 'concentre', nettoyer: 'concentre',
   verifier: 'scan', visser: 'concentre', depoussierer: 'content', valider: 'valide', eteint: 'eteint',
 };
 const OUTILS = { visser: 'cle', depoussierer: 'plumeau' };
@@ -66,6 +68,23 @@ const MAINS = {
     p[N.brasGC] += 0.1 * Math.sin(t * 21);
     p[N.brasDC] += 0.1 * Math.sin(t * 23 + 1);
     p[N.teteX] += 0.05 * Math.sin(t * 3);
+  },
+  // Il remplit le panier, puis serre le poing.
+  commander: (p, t, fait) => {
+    if (!fait) {
+      MAINS.contrat(p, t);
+      return;
+    }
+    const k = Math.exp(-((t - CONFIG.robots.gestes.commander[1] - 0.12) ** 2) * 90);
+    p[N.brasDC] -= 0.35 * k;
+    p[N.brasDX] += 0.3 * k;
+    p[N.y] -= 0.02 * k;
+  },
+  // Des yeux, il suit ce que font les autres.
+  tenir: (p, t) => {
+    p[N.teteY] += 0.42 * Math.sin(t * 1.3);
+    p[N.teteX] += 0.1 * Math.sin(t * 0.8 + 1);
+    p[N.busteZ] += 0.02 * Math.sin(t * 1.9);
   },
   nettoyer: (p, t) => {
     p[N.brasDX] += 0.2 * Math.sin(t * 7);
@@ -133,7 +152,7 @@ export class Robots3D {
       const charge = new Group();
       charge.visible = false;
       this.scene.add(charge);
-      this.vues.set(id, { id, corps, charge, main: null, qte: 0, objets: [], taille: [0, 0, 0], sens: 0, vol: null, enfile: null, dernierCoup: -9, silence: 0, bruit: 0, fait: null, tic: 0, eteint: null });
+      this.vues.set(id, { id, corps, charge, main: null, qte: 0, objets: [], taille: [0, 0, 0], sens: 0, vol: null, enfile: null, dernierCoup: -9, suite: 0, silence: 0, bruit: 0, fait: null, tic: 0, eteint: null });
     }
     return this.vues.get(id);
   }
@@ -205,6 +224,11 @@ export class Robots3D {
       v.corps.montrer('content', 2);
       if (this.#proche(v, 7)) this.#dire(v, auHasard(PAROLES.contrat), 2.4);
     });
+    partie.sur('robot-achat', ({ id, achat }) => {
+      const v = vue(id);
+      v.corps.montrer('content', 2.4);
+      if (this.#proche(v, 7)) this.#dire(v, auHasard(PAROLES[achat.but === 'lieu' ? 'achatLieu' : 'achat']), 2.6);
+    });
     partie.sur('nouvelle-partie', () => { for (const v of this.vues.values()) this.#cacher(v); });
   }
 
@@ -252,15 +276,16 @@ export class Robots3D {
     return choisi;
   }
 
-  /** Le coup touche, et il s'écroule. quoi : 'kick' le soulève par le ventre, 'claque' lui fait tourner la tête et le couche sur le côté. dir : vers où, à plat. */
+  /** Renvoie combien de coups il a pris de suite sans avoir le temps de se poser. Le coup touche, et il s'écroule. quoi : 'kick' le soulève par le ventre, 'claque' lui fait tourner la tête et le couche sur le côté. dir : vers où, à plat. */
   frapper(id, quoi, dir) {
     const v = this.#vue(id);
     const { corps } = v;
-    if (!corps.visible) return;
+    if (!corps.visible) return 0;
     const vie = this.robots.vie(id);
     const sol = this.#sol(vie.lieu);
     const kick = quoi === 'kick';
     const parTerre = corps.etat === 'pantin';
+    v.suite = parTerre && this.temps - v.dernierCoup < 1.8 ? v.suite + 1 : 1;
     v.dernierCoup = this.temps;
     const impact = parTerre ? corps.pantin.milieu.clone() : corps.tete.clone().setY(kick ? sol + 0.78 : corps.tete.y + 0.08);
     this.arret = ARRET[quoi];
@@ -280,6 +305,7 @@ export class Robots3D {
     } else corps.t = Math.min(corps.t, 0.55);
     if (kick) corps.pantin.frapper(dir, { force: 4.7, haut: parTerre ? 2.7 : 3, y: parTerre ? impact.y : sol + 0.72 });
     else corps.pantin.frapper(dir, { force: parTerre ? 3.4 : 4.4, haut: parTerre ? 1.9 : 1.5, y: parTerre ? impact.y : sol + 1.42, large: 0.24, vrille: parTerre ? 0 : -6.5 });
+    return v.suite;
   }
 
   #sol(lieu) {
@@ -479,7 +505,7 @@ export class Robots3D {
       corps.pantin.bousculer(joueur.position.x, joueur.position.y, joueur.position.z, 0.24, vj.x, vj.z);
       if ((corps.t > AU_SOL && calme > REPOS) || corps.t > TROP_LONG) this.#relever(v, vie);
     }
-    const fini = corps.avancer(dt, { x: vie.x, y: sol, z: vie.z, cap: vie.cap, allure: vie.ko ? 0 : vie.allure }, { pose, charge, yeux, mine, boites, parle: v.silence > 0, fige: eteint, animer: arrive && corps.etat === 'debout' && MAINS[faire] ? (p) => MAINS[faire](p, vie.t) : null }, camera);
+    const fini = corps.avancer(dt, { x: vie.x, y: sol, z: vie.z, cap: vie.cap, allure: vie.ko ? 0 : vie.allure }, { pose, charge, yeux, mine, boites, parle: v.silence > 0, fige: eteint, animer: arrive && corps.etat === 'debout' && MAINS[faire] ? (p) => MAINS[faire](p, vie.t, vie.agi) : null }, camera);
     if (corps.etat === 'pantin' && corps.pantin.choc > 1.3) {
       this.#bruit(v, 'ferraille', Math.min(1, corps.pantin.choc / 5));
       if (corps.pantin.choc > 3) this.particules.etincelles(point.copy(corps.pantin.milieu), 4);

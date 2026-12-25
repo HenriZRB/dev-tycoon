@@ -320,6 +320,60 @@ export const CONFIG = {
   },
 
   /*
+   * Le cerveau de l'IA : six branches où ranger ses neurones. Un neurone par version entraînée (deux à partir de la v5), d'autres avec les défis.
+   * effets : ce que vaut chaque niveau, en tout. cout : neurones pour y passer.
+   */
+  cerveau: {
+    versions: [0, 1, 1, 1, 2, 2, 2, 3],
+    cout: [1, 1, 2, 2, 3],
+    branches: {
+      flair: { effets: [0.05, 0.1, 0.16, 0.23, 0.32] },
+      bagou: { effets: [0.1, 0.2, 0.32, 0.46, 0.65] },
+      jus: { effets: [0.1, 0.2, 0.32, 0.46, 0.65] },
+      carnet: { effets: [1, 2, 3, 4, 6] },
+      fidelite: { effets: [0.03, 0.05, 0.08, 0.11, 0.15] },
+      entrain: { effets: [0.08, 0.16, 0.25, 0.36, 0.5] },
+    },
+  },
+
+  /* Défis : ce qu'il faut atteindre, la récompense en euros, et en neurones. Ce qu'on mesure est dans logique/defis.js. */
+  defis: {
+    demarrage: [1, 100, 0], quatuor: [4, 1500, 1], hangar: [1, 4000, 1], dixTours: [10, 60000, 1], foret: [40, 2000000, 2],
+    cent: [100, 400, 0], mille: [1000, 8000, 1], dixMille: [10000, 150000, 1], centMille: [100000, 2000000, 2], million: [1000000, 30000000, 2],
+    mainsNoires: [60, 2500, 0],
+    tirelire: [10000, 500, 0], coffre: [1000000, 30000, 1], empire: [100000000, 2000000, 1], planete: [10000000000, 200000000, 2],
+    contrat: [1, 100, 0], commercial: [10, 2000, 0], requin: [50, 50000, 1], legendeMails: [250, 1000000, 1],
+    associe: [1, 5000, 0], maitre: [1, 50000, 1],
+    collegue: [1, 500, 0], equipe: [5, 10000, 1], entretien: [3, 200000, 1],
+    kick: [1, 100, 0], kicks: [50, 5000, 0], claque: [1, 100, 0], claques: [50, 5000, 1], jongleur: [3, 3000, 1],
+    ronron: [10, 800, 0], moustaches: [2, 500, 0], gourmand: [8, 1500, 1], soif: [10, 300, 0], sieste: [180, 1000, 0],
+    deco: [10, 2500, 0], musee: [25, 10000, 1], pigeons: [30, 600, 0], marcheur: [5000, 2000, 0], ressort: [200, 500, 0], hibou: [1, 300, 0],
+    pluie: [250, 5000, 0], parachute: [3, 5000, 1],
+    etoile: [1, 0, 2], constellation: [3, 0, 3],
+  },
+
+  /*
+   * Les étoiles : revendre toute l'entreprise et repartir de l'appartement. La première demande d'avoir gagné « seuil » euros,
+   * chaque suivante « pas » fois plus. gains : tous les gains multipliés par tant, une valeur par étoile. pactole : l'argent pour repartir.
+   */
+  etoiles: {
+    seuil: 2000000, pas: 4,
+    gains: [1.5, 2.2, 3, 4, 5.5, 7.5, 10, 14, 19, 26],
+    pactole: [5000, 20000, 60000, 150000, 400000, 1000000, 2500000, 6000000, 15000000, 40000000],
+  },
+
+  /*
+   * Ce qui arrive tout seul, de temps en temps. Secondes avant le premier, puis entre deux. secondes de gains : ce que ça rapporte.
+   * buzz : l'IA gagne tant de fois plus. pluie : des billets tombent dans la rue. largage : une caisse descend en parachute.
+   */
+  evenements: {
+    premier: 150, delaiMin: 170, delaiMax: 300,
+    buzz: { duree: 45, gain: 2 },
+    pluie: { duree: 50, billets: 130, gains: 200, min: 1300 },
+    largage: { duree: 100, descente: 9, gains: 120, min: 700, carte: 0.25, neurone: 0.15 },
+  },
+
+  /*
    * Contrats : courts, et toujours en proportion de ce que l'IA gagne au moment où on lit l'annonce.
    * Une heure du jeu dure vingt secondes (voir temps.secondesParHeure).
    */
@@ -379,17 +433,19 @@ export const CONFIG = {
     respect: 4,
     politesse: 8,
     // Il manque du courant ou une pièce : on ne le redit pas avant tant de secondes.
-    rappel: 180,
+    rappel: 400,
     // Absence entre deux lieux, au moins et au plus.
     voyage: [6, 10],
     // Ils se placent près de la porte quand le livreur arrive dans moins de tant de secondes.
     guet: 8,
-    // Achats automatiques : jamais plus que cette part de l'argent en une fois.
-    budget: 0.5,
+    // Rôle « Agrandir » : la part de l'argent que le joueur peut leur demander de garder de côté.
+    garder: [0, 0.25, 0.5],
+    // Une carte graphique n'en remplace une autre que si elle est au moins tant de fois plus puissante.
+    mieux: 1.5,
     // Gestes, en secondes : ce qu'ils durent, et le moment où la chose se fait vraiment.
     gestes: {
       colis: [0.4, 0.2], piece: [0.3, 0.15], poser: [0.35, 0.18], ouvrir: [0.8, 0.45], monter: [0.4, 0.2], tour: [0.8, 0.3], lot: [0.9, 0.2],
-      cable: [0.3, 0.15], brancher: [0.45, 0.22], cables: [0.8, 0.4], allumer: [0.4, 0.2], contrat: [1, 0.7], voyager: [0.3, 0.2],
+      cable: [0.3, 0.15], brancher: [0.45, 0.22], cables: [0.8, 0.4], allumer: [0.4, 0.2], contrat: [1, 0.7], commander: [1.4, 1], voyager: [0.3, 0.2],
     },
     // La ronde de maintenance : ces gestes à la suite devant chaque machine allumée, en secondes.
     ronde: { verifier: 1.6, visser: 2.6, depoussierer: 2.4, valider: 0.9 },

@@ -681,11 +681,21 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .robot-reglages p { padding: 0 0 4px; }
 
-.interrupteur { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 60px; padding: 12px 0; border-bottom: 1px solid var(--trait); text-align: left; }
+.robot-projets { padding: 16px 0 8px; }
 
-.interrupteur b { display: block; font-size: 16px; font-weight: 600; }
+.robot-projets b { display: block; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--noir); }
 
-.interrupteur span span { font-size: 14.5px; font-weight: 400; color: var(--gris); }
+.robot-projets p { font-size: 14.5px; }
+
+.robot-projets .quand { font-size: 15px; font-variant-numeric: tabular-nums; }
+
+.robot-projets h3 { padding-top: 14px; font-size: 16px; }
+
+.robot-projets li { display: flex; justify-content: space-between; gap: 18px; padding: 7px 0; font-size: 15px; }
+
+.robot-projets li[hidden] { display: none; }
+
+.robot-projets li span:last-child { flex: none; color: var(--gris); font-variant-numeric: tabular-nums; }
 
 [role="switch"] i { position: relative; flex: none; width: 46px; height: 26px; border-radius: 13px; background: #c9cdd2; transition: background 0.18s; }
 
@@ -738,6 +748,69 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 .barre i { display: block; width: 0; height: 100%; background: var(--noir); }
 
 .vide { padding: 10px 0; }
+
+/* Cerveau et défis */
+
+.reserve { display: grid; gap: 4px; padding: 18px 0 16px; border-bottom: 1px solid var(--trait); }
+
+.reserve strong { font-size: 21px; font-weight: 600; }
+
+.reserve p { font-size: 15px; max-width: 58ch; }
+
+.branche { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 22px; padding: 14px 0; border-bottom: 1px solid var(--trait); }
+
+.branche h4 { font-size: 17px; font-weight: 600; }
+
+.branche p { font-size: 14.5px; }
+
+.branche .effet { color: var(--noir); font-variant-numeric: tabular-nums; }
+
+.branche .achat { min-width: 128px; }
+
+/* Un fil et ses cinq nœuds, comme dans un vrai cerveau */
+.fil { position: relative; display: flex; justify-content: space-between; width: min(210px, 100%); margin: 11px 0 9px; }
+
+.fil::before { content: ""; position: absolute; top: 50%; left: 4px; right: 4px; height: 1px; background: #c9cdd2; }
+
+.fil i { position: relative; width: 13px; height: 13px; border: 1.5px solid #9aa1a8; border-radius: 50%; background: #fff; }
+
+.fil .pris { border-color: var(--noir); background: var(--noir); }
+
+.plein-niveau { font-size: 14.5px; color: var(--gris); }
+
+.defi { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 20px; padding: 12px 0; border-bottom: 1px solid var(--trait); }
+
+.defi b { font-size: 16px; font-weight: 600; }
+
+.defi strong { font-size: 14.5px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+.defi span { font-size: 14.5px; font-weight: 400; color: var(--gris); }
+
+.defi .compte, .defi .fait { text-align: right; font-variant-numeric: tabular-nums; }
+
+.defi .barre { grid-column: 1 / -1; }
+
+.defi.reussi b { font-weight: 500; color: var(--gris); }
+
+.page-defis h3 { padding: 20px 0 2px; font-size: 18px; }
+
+/* Étoiles */
+
+.ciel { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0 0 8px -3px; color: #c3c8cd; }
+
+.ciel .prise { color: #c98a12; fill: #f0b429; }
+
+.jauge { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; padding: 16px 0 18px; border-bottom: 1px solid var(--trait); }
+
+.jauge b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.echange { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 28px; padding: 16px 0; }
+
+.echange h4 { font-size: 16px; font-weight: 600; }
+
+.echange li { padding-top: 5px; font-size: 15px; color: var(--gris); }
+
+.page-etoiles .achat { width: 100%; max-width: 440px; min-height: 52px; margin: 16px 0 24px; justify-content: space-between; }
 
 /* Mon IA */
 

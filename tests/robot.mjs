@@ -1,7 +1,7 @@
 /**
  * Un joueur automatique joue la partie entière : il achète toujours ce qui rapporte le plus vite,
  * en comptant le temps des gestes. Sert à vérifier le rythme du jeu.
- * node tests/robot.mjs affiche les étapes ; « seul » : sans robots ; « auto » : avec leurs achats automatiques.
+ * node tests/robot.mjs affiche les étapes ; « seul » : sans robots ; « auto » : ses robots agrandissent l'affaire, lui entraîne l'IA.
  */
 import { pathToFileURL } from 'node:url';
 import { CONFIG } from '../js/config.js';
@@ -12,12 +12,11 @@ import { LIVRAISONS } from '../js/monde/plan.js';
 const GESTE = 3.2; // secondes par action du joueur
 const HANGARS = ['petitHangar', 'moyenHangar', 'grandHangar'];
 
-/** robots : en achète-t-il ? Il passe alors de vraies commandes, et ce sont eux qui montent. auto : ils commandent aussi eux-mêmes. */
+/** robots : en achète-t-il ? Il passe alors de vraies commandes, et ce sont eux qui montent. auto : ils agrandissent l'affaire, et lui garde un quart de côté pour son IA. */
 export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false } = {}) {
   let g = graine;
   const p = new Partie({ alea: () => { g = (g * 1664525 + 1013904223) >>> 0; return g / 4294967296; } });
   const { lieux: L } = p.etat;
-  p.etat.automatique.achats = auto;
   p.sur('livraison', ({ lieu, articles }) => {
     const { x, y, z, piles } = LIVRAISONS[lieu];
     const [dx, dz] = piles[p.etat.numero % piles.length];
@@ -58,6 +57,9 @@ export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false
     const mains = liste.slice(liste.length > 3 ? 2 : 1);
     const libres = mains.filter((r) => !lieux.slice(0, mains.length).includes(r.poste));
     for (const id of lieux.slice(0, mains.length)) if (!p.robots.mainteneur(id)) p.robots.regler(libres.shift().id, { role: 'maintenance', poste: id });
+    if (!auto) return;
+    if (liste.length && !p.etat.equipe.garder) p.robots.garder(0.25);
+    for (const r of liste) if (r.role === 'tout') p.robots.regler(r.id, { role: 'agrandir' });
   };
   /** Machines commandées que les robots n'ont pas encore allumées, dans ce lieu ou partout. */
   const enCours = Object.fromEntries(Object.keys(L).map((id) => [id, []]));
@@ -68,20 +70,25 @@ export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false
   /** Les premières places libres attendent déjà leur machine. */
   const place = (id) => L[id].emplacements.flatMap((e, i) => (e.machine && !(e.machine.genre && enCours[id].length && !e.machine.marche) ? [] : [i]))[enCours[id].length] ?? -1;
 
+  const equipe = () => p.robots.equipe().length > 0;
   function idees() {
     const liste = [];
     const ajouter = (prix, rapport, duree, faire, nom) => { if (rapport > 0) liste.push({ prix, rapport, duree, faire, nom }); };
+    if (robots && p.puissance() > 0 && p.robots.prochain() && !p.etat.enRoute.some((c) => c.articles[0].robot)) {
+      // Le premier fait surtout gagner du temps ; les autres, la maintenance d'un lieu de plus.
+      const id = p.robots.prochain();
+      ajouter(CONFIG.robots.prix, p.etat.robots.length ? p.revenuPlein() * CONFIG.robots.maintenance : CONFIG.robots.prix / 240, 3 * GESTE, () => p.acheterRobot('appart'), CONFIG.robots.noms[id]);
+    }
+    const v = p.versionSuivante();
+    if (v && p.etat.ia.travail === null && p.puissance() > 0 && v.travail / p.puissance() < 900) ajouter(v.prix, p.revenuPlein() * (v.bonus / p.bonusIA() - 1), 5, () => p.entrainerIA(), `IA ${v.nom}`);
+    // Le reste, c'est l'affaire de ses robots.
+    if (equipe()) return liste;
     const appart = L.appart.emplacements;
     /** Une machine de plus dans ce lieu : commandée pour les robots, sinon montée de ses mains. */
     const machine = (id, m, prix, gestes, commander, nom) => {
       const rang = place(id);
       if (rang < 0 || watts(m) > marge(id)) return;
       const acces = L[id].emplacements[rang].ouvert ? 0 : CONFIG.lieux[id].emplacements[rang];
-      // Avec leurs achats automatiques, il ne fait qu'ouvrir des emplacements : ils les remplissent.
-      if (auto && aides()) {
-        if (acces) ajouter(acces, enPlus(m), GESTE, () => p.debloquer(id, rang), null);
-        return;
-      }
       ajouter(prix + acces, enPlus(m), aides() ? 3 * GESTE : 6 + gestes * GESTE, () => {
         if (acces) p.debloquer(id, rang);
         if (aides() && commander()) enCours[id].push(m);
@@ -109,13 +116,6 @@ export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false
       const suivante = L[id].achete && p.electriciteSuivante(id);
       if (suivante && p.charge(id) > 0.55 * p.capacite(id)) ajouter(suivante.prix, p.revenuPlein() * 0.25, 6, () => p.ameliorerElectricite(id), `${id} : ${suivante.watts} W`);
     }
-    if (robots && p.puissance() > 0 && p.robots.prochain() && !p.etat.enRoute.some((c) => c.articles[0].robot)) {
-      // Le premier fait surtout gagner du temps ; les autres, la maintenance d'un lieu de plus.
-      const id = p.robots.prochain();
-      ajouter(CONFIG.robots.prix, p.etat.robots.length ? p.revenuPlein() * CONFIG.robots.maintenance : CONFIG.robots.prix / 240, 3 * GESTE, () => p.acheterRobot('appart'), CONFIG.robots.noms[id]);
-    }
-    const v = p.versionSuivante();
-    if (v && p.etat.ia.travail === null && p.puissance() > 0 && v.travail / p.puissance() < 900) ajouter(v.prix, p.revenuPlein() * (v.bonus / p.bonusIA() - 1), 5, () => p.entrainerIA(), `IA ${v.nom}`);
     for (const id of HANGARS) {
       const { emplacements, prix: prixLieu, electricite } = CONFIG.lieux[id];
       if (!L[id].achete) {
@@ -142,8 +142,8 @@ export function jouer({ heuresMax = 14, graine = 11, robots = true, auto = false
     const score = (i) => i.prix / i.rapport + Math.max(0, i.prix - p.etat.argent) / revenu;
     const but = idees().sort((a, b) => score(a) - score(b))[0];
     if (!but) {
-      // Les robots remplissent encore les dernières places.
-      if (auto && Object.values(L).some((l) => l.emplacements.some((e) => !e.machine?.marche))) {
+      // Ses robots ont encore de quoi faire.
+      if (equipe() && (p.robots.plan || p.etat.enRoute.length || p.etat.colis.length)) {
         attendre(1);
         continue;
       }

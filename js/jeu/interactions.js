@@ -33,9 +33,12 @@ export const nomTenu = (main) => {
   return nomPiece(main.type, main.niveau) + (main.qte > 1 ? ` ×${main.qte}` : '');
 };
 
+/** Ouvrir la caisse tombée du ciel demande les deux mains. */
+const MAINS_PRISES = 'Il te faut les mains libres.';
+
 export class Interactions {
-  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, placement, dedans, actions }) {
-    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, placement, dedans, actions });
+  constructor({ partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, largage, placement, dedans, actions }) {
+    Object.assign(this, { partie, joueur, collisions, portables, porte, frigo, deco, chats, robots, largage, placement, dedans, actions });
     /** Huitièmes de tour donnés à la déco tenue. */
     this.tours = 0;
   }
@@ -64,6 +67,9 @@ export class Interactions {
     if (etal) for (const p of ETALS[etal].produits) ajouter(p.x, p.y, p.z, p.rayon, () => this.#siLibre(this.#auMarche(p, etal)), 0, 1.7);
     const { reprise } = COMMERCES[commerce] ?? {};
     if (reprise && (main?.type || main?.pc || main?.deco)) ajouter(reprise.x, reprise.y, reprise.z, 0.5, () => this.#reprise(), 0.2, 0.8);
+    // La caisse tombée du ciel
+    const caisse = this.largage.cible;
+    if (caisse) ajouter(caisse.x, caisse.y, caisse.z, 0.55, () => (main ? { texte: 'Caisse mystère', detail: MAINS_PRISES, ok: false, info: true } : { ok: true, texte: 'Ouvrir la caisse', court: 'Ouvrir', agir: () => this.actions.ouvrirCaisse() }), 0.2, 0.8);
     // Un robot : son nom et ce qu'il fait. Tout ce qui se prend ou s'utilise passe avant.
     if (!commerce) for (const r of this.robots.cibles()) ajouter(r.x, r.y, r.z, 0.34, () => ({ texte: r.nom, detail: r.parTerre ? 'Par terre' : this.robots.activite(r.id), ok: false, info: true }), -0.5, 0.6);
     // Emplacements de machines

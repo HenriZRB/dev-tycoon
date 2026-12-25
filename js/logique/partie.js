@@ -1,6 +1,10 @@
 import { CONFIG } from '../config.js';
 import { dansAppart, lieuDe } from '../monde/plan.js';
+import { Cerveau } from './cerveau.js';
+import { Defis } from './defis.js';
 import { nouvelEtat } from './etat.js';
+import { Etoiles } from './etoiles.js';
+import { Evenements } from './evenements.js';
 import {
   allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, tourPleine, vaDans, watts,
 } from './machines.js';
@@ -18,7 +22,11 @@ export class Partie {
   constructor({ etat = nouvelEtat(), alea = Math.random } = {}) {
     this.etat = etat;
     this.alea = alea;
+    this.etoiles = new Etoiles(this);
     this.robots = new Robots(this);
+    this.cerveau = new Cerveau(this);
+    this.defis = new Defis(this);
+    this.evenements = new Evenements(this);
   }
 
   sur(signal, fonction) {
@@ -69,8 +77,9 @@ export class Partie {
     return this.machines(lieu).reduce((s, m) => s + (m.marche ? watts(m) : 0), 0);
   }
 
-  capacite(lieu) {
-    return CONFIG.lieux[lieu].electricite[this.etat.lieux[lieu].electricite].watts;
+  /** Les watts que fournit un lieu, à son palier électrique ou à un autre. */
+  capacite(lieu, palier = this.etat.lieux[lieu].electricite) {
+    return Math.round(CONFIG.lieux[lieu].electricite[palier].watts * (1 + this.cerveau.effet('jus')));
   }
 
   partReservee() {
@@ -83,13 +92,13 @@ export class Partie {
 
   /** Ce que l'IA gagnerait avec toute la puissance, en euros par seconde. Des machines bien entretenues tournent un peu mieux. */
   revenuPlein() {
-    return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA() * this.robots.gain();
+    return CONFIG.ia.taux * this.puissance() ** CONFIG.ia.exposant * this.bonusIA() * this.robots.gain() * (1 + this.cerveau.effet('flair')) * this.etoiles.gain();
   }
 
   /** Ce que l'IA rapporte vraiment au joueur : sans la puissance louée ni la part des investisseurs, avec l'effet d'un bon repas et d'un chat content. */
   revenu() {
     const { regal, calin } = this.etat;
-    return this.revenuPlein() * (1 - this.partReservee() / 100) * (1 + (regal?.gain ?? 0)) * (1 + (calin > 0 ? CONFIG.chats.calin.gain : 0)) * (1 - this.partInvestie() / 100);
+    return this.revenuPlein() * this.evenements.gain() * (1 - this.partReservee() / 100) * (1 + (regal?.gain ?? 0)) * (1 + (calin > 0 ? CONFIG.chats.calin.gain : 0)) * (1 - this.partInvestie() / 100);
   }
 
   /* Temps */
@@ -117,20 +126,43 @@ export class Partie {
     this.#livrer(dt);
     this.#contrats(dt);
     this.robots.avancer(dt);
+    this.evenements.avancer(dt);
+    this.defis.avancer(dt);
     this.#secourir(dt);
   }
 
   #gagner(montant) {
-    this.etat.argent += montant;
+    this.#encaisser(montant);
     this.etat.stats.gagne += montant;
   }
 
+  /** De l'argent qui ne vient pas de l'IA : un défi, un billet attrapé, une caisse tombée du ciel. */
+  encaisser(montant) {
+    this.#gagner(montant);
+  }
+
+  /** Une action de plus, pour les défis. */
+  compter(nom, n = 1) {
+    const { compteurs } = this.etat;
+    compteurs[nom] = (compteurs[nom] ?? 0) + n;
+  }
+
+  /** De chaque euro qui rentre, une part reste au joueur : l'équipe de robots n'y touche pas. */
+  #encaisser(montant) {
+    const { equipe } = this.etat;
+    this.etat.argent += montant;
+    equipe.cote += montant * equipe.garder;
+  }
+
   payer(prix) {
-    if (this.etat.argent < prix) {
-      this.emettre('refus', { raison: `Il te manque ${Math.ceil(prix - this.etat.argent).toLocaleString('fr-FR')} €.` });
+    const { etat } = this;
+    if (etat.argent < prix) {
+      this.emettre('refus', { raison: `Il te manque ${Math.ceil(prix - etat.argent).toLocaleString('fr-FR')} €.` });
       return false;
     }
-    this.etat.argent -= prix;
+    etat.argent -= prix;
+    // Le joueur dépense d'abord ce qu'il a mis de côté. Pour les robots, voir Robots.budget.
+    if (!this.#file) etat.equipe.cote = Math.max(0, etat.equipe.cote - prix);
     return true;
   }
 
@@ -169,13 +201,16 @@ export class Partie {
 
   /* Boutique et livraisons */
 
-  /** articles : [{ type, niveau, qte }] ou [{ pc }] pour un PC déjà monté. */
-  commander(lieu, articles, prix) {
+  /** articles : [{ type, niveau, qte }] ou [{ pc }] pour un PC déjà monté. cartons : les mêmes, répartis en plusieurs colis. */
+  commander(lieu, articles, prix, cartons = [articles]) {
     if (!articles.length || !this.etat.lieux[lieu].achete || !this.payer(prix)) return false;
     // Le livreur n'est pas encore là : il monte tout en une fois.
     const tournee = this.etat.enRoute.find((c) => c.lieu === lieu && c.reste > CONFIG.livraison.ajout);
-    this.etat.enRoute.push({ lieu, reste: tournee?.reste ?? CONFIG.livraison.delai, articles: structuredClone(articles) });
-    this.emettre('commande', { lieu, articles, prix });
+    for (const carton of cartons) this.etat.enRoute.push({ lieu, reste: tournee?.reste ?? CONFIG.livraison.delai, articles: structuredClone(carton) });
+    // Client fidèle : une partie du prix revient tout de suite.
+    const rendu = Math.floor(prix * this.cerveau.effet('fidelite'));
+    this.etat.argent += rendu;
+    this.emettre('commande', { lieu, articles, prix, rendu });
     return true;
   }
 
@@ -268,7 +303,7 @@ export class Partie {
   }
 
   poserPiece(piece, position) {
-    const objet = { id: this.etat.numero, type: piece.type, niveau: piece.niveau, qte: piece.qte, ...position };
+    const objet = { id: this.etat.numero, ...enBref(piece), ...position };
     this.etat.numero += 1;
     this.etat.pieces.push(objet);
     this.emettre('piece-posee', { piece: objet });
@@ -311,8 +346,15 @@ export class Partie {
     const piece = this.etat.pieces.find((p) => p.id === id);
     if (!piece) return false;
     this.etat.pieces = this.etat.pieces.filter((p) => p !== piece);
-    this.#prendre({ type: piece.type, niveau: piece.niveau, qte: piece.qte });
+    this.#prendre(enBref(piece));
     this.emettre('piece-prise', { piece });
+    return true;
+  }
+
+  /** Quelque chose arrive tout droit dans ses mains. */
+  recevoir(objet) {
+    if (this.etat.main) return false;
+    this.#prendre(objet);
     return true;
   }
 
@@ -744,7 +786,7 @@ export class Partie {
     this.#prendre(main.qte > 0 ? main : null);
   }
 
-  /** Remplace une pièce tenue par l'ancienne. S'il reste un lot, l'ancienne est reprise à moitié prix. */
+  /** Remplace une pièce tenue par l'ancienne. S'il reste un lot, l'ancienne est reprise à moitié prix. Un robot sait qu'il peut la revendre. */
   #rendre(main, ancienNiveau) {
     if (main.qte > 1) {
       main.qte -= 1;
@@ -753,7 +795,7 @@ export class Partie {
       this.#prendre(main);
       this.emettre('recyclage', { valeur });
     } else {
-      this.#prendre({ type: main.type, niveau: ancienNiveau, qte: 1 });
+      this.#prendre({ ...(this.#file ? main : { type: main.type }), niveau: ancienNiveau, qte: 1 });
     }
   }
 
@@ -933,7 +975,7 @@ export class Partie {
     const manque = this.manqueAuRedemarrage();
     if (manque <= 0) return;
     const montant = Math.ceil(manque / CONFIG.secours.arrondi) * CONFIG.secours.arrondi;
-    this.etat.argent += montant;
+    this.#encaisser(montant);
     this.emettre('secours', { montant });
   }
 
@@ -970,7 +1012,7 @@ export class Partie {
     if (this.partDe(qui) || capital.sommet < CONFIG.investisseurs.liste[qui].seuil) return false;
     const { part, objectif } = CONFIG.investisseurs.liste[qui];
     capital.parts.push({ qui, part, montant, objectif: { revenu: capital.sommet * objectif.fois, reste: objectif.minutes * 60 } });
-    this.etat.argent += montant;
+    this.#encaisser(montant);
     this.emettre('investissement', { qui, montant, part });
     return true;
   }
@@ -1022,8 +1064,10 @@ export class Partie {
       contrats.prochain -= dt;
       if (contrats.prochain <= 0) {
         const { delaiMin, delaiMax, offresMax } = CONFIG.contrats;
-        contrats.prochain = delaiMin + this.alea() * (delaiMax - delaiMin);
-        if (contrats.offres.length < offresMax) this.#nouvelleOffre();
+        // Un carnet d'adresses bien rempli : plus de mails, et plus souvent.
+        const adresses = this.cerveau.effet('carnet');
+        contrats.prochain = (delaiMin + this.alea() * (delaiMax - delaiMin)) / (1 + adresses * 0.12);
+        if (contrats.offres.length < offresMax + adresses) this.#nouvelleOffre();
       }
     }
     for (const offre of contrats.offres) {
@@ -1051,7 +1095,7 @@ export class Partie {
   /** Paie d'une annonce : elle suit les gains de l'IA tant qu'on ne l'a pas acceptée. */
   #paie({ part, heures, marge }) {
     const brut = this.revenuPlein() * (part / 100) * heures * CONFIG.temps.secondesParHeure * marge;
-    return Math.max(CONFIG.contrats.paieMin * heures, arrondir(brut));
+    return arrondir(Math.max(CONFIG.contrats.paieMin * heures, brut) * (1 + this.cerveau.effet('bagou')));
   }
 
   #nouvelleOffre() {
@@ -1113,6 +1157,9 @@ export class Partie {
     this.emettre('nouvelle-partie');
   }
 }
+
+/** Une pièce ou un lot, sans sa place dans le monde. pour : la machine pour laquelle les robots l'ont commandé, « petitHangar/2 ». */
+export const enBref = ({ type, niveau, qte, pour }) => ({ type, niveau, qte, ...(pour ? { pour } : {}) });
 
 /** Arrondit à deux chiffres significatifs, au multiple de 5 près. */
 export function arrondir(n) {
