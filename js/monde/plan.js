@@ -5,7 +5,7 @@
 
 import { CONFIG } from '../config.js';
 import { hangar, TOUR } from './hangar.js';
-import { HANGARS_PORT, QUARTIERS_LOINTAINS } from './quartiers/plan.js';
+import { HANGARS_AILLEURS, HANGARS_PORT, QUARTIERS_LOINTAINS } from './quartiers/plan.js';
 
 export { TOUR };
 
@@ -126,11 +126,12 @@ export const HANGARS = {
     pauses: [[-9, 6.8, D], [9, 6.8, -D], [-9, 9.6, D], [9, 9.6, -D], [-9, 12.4, D]],
   }),
   ...HANGARS_PORT,
+  ...HANGARS_AILLEURS,
 };
 
 /**
  * Les quartiers du monde, si loin les uns des autres qu'on n'en voit jamais qu'un. Seul celui où l'on est se dessine et se calcule.
- * cadre : [x0, x1, z0, z1]. route : ce qu'on lit pendant le premier voyage. arrivee : où l'on se pose en venant voir, sans lieu précis. Hors de tous les cadres, c'est le centre-ville.
+ * cadre : [x0, x1, z0, z1]. route : ce qu'on lit pendant le premier voyage. arrivee : où l'on se pose en venant voir, sans lieu précis. pesanteur : si elle n'est pas de 1. Hors de tous les cadres, c'est le centre-ville.
  */
 export const QUARTIERS = {
   centre: { nom: 'Centre-ville' },
@@ -250,7 +251,7 @@ export const OBJETS = {
 /** Où l'on apparaît en arrivant dans chaque lieu : dos à l'entrée. */
 export const ARRIVEES = {
   appart: DEPART,
-  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(0, 2.6, 0, Math.PI), tangage: -0.04 }])),
+  ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(...(h.arrivee ?? [0, 2.6]), 0, Math.PI), tangage: -0.04 }])),
 };
 
 /** Dans quel lieu se trouve ce point ? La rue compte pour l'appartement. */

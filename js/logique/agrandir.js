@@ -140,22 +140,23 @@ export function faireLePoint(robots) {
 /** Le prochain achat. budget : ce que l'équipe peut dépenser. lieux : ceux où elle travaille. ailleurs : peut-elle en acheter un autre ? chantiers : combien de machines peuvent attendre leurs pièces dans un lieu. */
 function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
   const { etat, robots } = partie;
+  const { envie, neuf } = CONFIG.robots;
   const actuelle = [...previsions.values()].flatMap((v) => v.places).reduce((s, p) => s + p.tf, 0);
   let choix = null;
   /** Le mieux de ce qui doit attendre qu'on ait monté les cartons déjà arrivés. On n'y pense que s'il n'y a rien d'autre à faire. */
   let plusTard = null;
-  /** gain : la puissance en plus. net : ce que ça coûte vraiment, une fois l'ancien revendu. bloque : trop de cartons attendent là-bas. */
-  const comparer = (prix, net, gain, etape, bloque = false) => {
+  /** gain : la puissance en plus. net : ce que ça coûte vraiment, une fois l'ancien revendu. envie : on compte cette idée tant de fois moins cher. bloque : trop de cartons attendent là-bas. */
+  const comparer = (prix, net, gain, etape, { envie = 1, bloque = false } = {}) => {
     if (gain <= 0) return;
     // Rien ne tourne encore : le plus fort de ce qu'on peut payer, sinon le moins cher.
-    const note = actuelle > 0 ? Math.max(0, prix - budget) + net / ((1 + gain / actuelle) ** CONFIG.ia.exposant - 1) : prix > budget ? prix : -gain;
+    const note = actuelle > 0 ? (Math.max(0, prix - budget) + net / ((1 + gain / actuelle) ** CONFIG.ia.exposant - 1)) / envie : prix > budget ? prix : -gain;
     if (bloque && (!plusTard || note < plusTard.note)) plusTard = { note, etape };
     if (!bloque && (!choix || note < choix.note)) choix = { note, etape };
   };
   const debordes = new Set(lieux.filter((lieu) => previsions.get(lieu).places.filter((p) => p.attend && p.vive).length >= chantiers));
-  /** Compare tout ce qu'on peut acheter pour cette machine. Vrai si le courant du lieu, au maximum, permet au moins une chose. */
+  /** Compare tout ce qu'on peut acheter pour cette machine. Renvoie le prix de la moins chère, Infinity si le courant du lieu ne permet plus rien. */
   const machine = (lieu, place, palier, conso, entree = 0) => {
-    let possible = false;
+    let moinsCher = Infinity;
     const { rang, acces } = place;
     const valeur = prixPlace(lieu);
     // Une machine qui attend seulement qu'on lui ouvre un emplacement ne coûte plus rien d'autre.
@@ -163,18 +164,22 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
     for (const o of [...prete, ...offres(place.machine)]) {
       const elec = courant(partie, lieu, palier, conso + o.watts - place.watts);
       if (!elec) continue;
-      possible = true;
       const prix = entree + acces + elec.prix + o.prix;
+      moinsCher = Math.min(moinsCher, prix);
       comparer(prix, prix - o.reprise + o.cartes * valeur, o.tf - place.tf, () => {
         if (entree) return { but: 'lieu', lieu, rang: 0, articles: [], cout: entree };
         if (acces) return { but: 'emplacement', lieu, rang, articles: [], cout: acces };
         if (elec.combien) return { but: 'electricite', lieu, rang: null, articles: [], cout: CONFIG.lieux[lieu].electricite[palier + 1].prix };
         const but = place.vive ? 'ameliorer' : commencee(place.machine) ? 'finir' : 'machine';
         return { but, lieu, rang, articles: o.articles.map((a) => ({ ...a, pour: `${lieu}/${rang}` })), cout: o.prix };
-      }, !entree && !acces && !elec.combien && debordes.has(lieu));
+      }, { envie: place.vive ? 1 : previsions.get(lieu)?.places.some((p) => p.vive) ? envie : neuf, bloque: !entree && !acces && !elec.combien && debordes.has(lieu) });
     }
-    return possible;
+    return moinsCher;
   };
+  /** Remplir les emplacements ouverts passe avant le lieu suivant, sauf si ça coûte plus cher que lui : on n'attend pas des heures une carte hors de portée. */
+  // Un seul lieu à la fois : celui d'avant doit déjà tourner.
+  const suivants = ailleurs && [...previsions.keys()].every((lieu) => !robots.neuf(lieu)) ? Object.entries(CONFIG.lieux).filter(([lieu]) => !etat.lieux[lieu].achete).sort(([, a], [, b]) => a.prix - b.prix) : [];
+  const prixSuivant = suivants[0]?.[1].prix ?? Infinity;
   let complet = true;
   for (const lieu of lieux) {
     const { places, watts: conso } = previsions.get(lieu);
@@ -196,13 +201,13 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
       const liste = offres(place.machine);
       if (vues.has(liste)) continue;
       vues.add(liste);
-      // Un emplacement ouvert qu'on ne pourra jamais alimenter ne retient personne ici.
-      if (machine(lieu, place, palier, conso) && !place.acces && !place.vive) complet = false;
+      if (machine(lieu, place, palier, conso) <= prixSuivant && !place.acces && !place.vive) complet = false;
     }
   }
-  // Un lieu de plus, seulement quand tout ce qui peut être rempli l'est.
-  if (ailleurs && complet) for (const [lieu, { prix, machine: genre }] of Object.entries(CONFIG.lieux)) if (!etat.lieux[lieu].achete) machine(lieu, { rang: 0, acces: 0, machine: vide(genre), watts: 0, tf: 0 }, 0, 0, prix);
-  const plan = (choix ?? plusTard)?.etape();
+  if (complet) for (const [lieu, { prix, machine: genre }] of suivants) machine(lieu, { rang: 0, acces: 0, machine: vide(genre), watts: 0, tf: 0 }, 0, 0, prix);
+  let plan = (choix ?? plusTard)?.etape();
+  // Quand le prochain achat coûte plus cher qu'un nouveau lieu, on s'offre d'abord le lieu : il y aura toujours de la place pour la suite.
+  if (plan && prixSuivant <= plan.cout) plan = { but: 'lieu', lieu: suivants[0][0], rang: 0, articles: [], cout: prixSuivant };
   return plan ? { ...plan, etape: plan.cout > budget ? 'economiser' : choix ? 'commander' : 'monter' } : null;
 }
 

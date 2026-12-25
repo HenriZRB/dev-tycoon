@@ -1,10 +1,8 @@
-import { Color, MeshBasicMaterial, MeshStandardMaterial } from '../../../lib/three.js';
-import { Etiquettes } from '../../etiquettes.js';
-import { AMBIANCE } from '../../matieres.js';
+import { Planche, panneau } from '../planche.js';
 
 /** Tout ce qui est écrit sur le port : noms des hangars, compagnies des conteneurs, bateau, panneaux. Une seule image. */
 
-let planche = null;
+let feuille = null;
 
 /** Compagnies inventées : [nom, couleur du texte]. */
 export const COMPAGNIES = ['OCÉANE', 'TRANSKRAB', 'BLOUP', 'GIGA GLACE', 'MEUH', 'ZOU !'];
@@ -45,21 +43,6 @@ function ancre(x, l) {
   x.stroke();
 }
 
-/** Panneau en tôle : un titre, une phrase, un liseré. */
-const panneau = (fond, titre, phrase) => (x, l, h, police) => {
-  x.fillStyle = fond;
-  x.fillRect(0, 0, l, h);
-  x.strokeStyle = '#ffffff';
-  x.lineWidth = 5;
-  x.strokeRect(9, 9, l - 18, h - 18);
-  x.fillStyle = '#ffffff';
-  x.textAlign = 'center';
-  x.font = `700 ${h * 0.27}px ${police}`;
-  x.fillText(titre, l / 2, h * (phrase ? 0.46 : 0.6), l - 40);
-  x.font = `500 ${h * 0.155}px ${police}`;
-  if (phrase) x.fillText(phrase, l / 2, h * 0.74, l - 40);
-};
-
 /** Un épi de blé, sur les cuves du silo. */
 function epi(x, l, h) {
   x.strokeStyle = '#ffffff';
@@ -84,8 +67,9 @@ function epi(x, l, h) {
 }
 
 export function preparerImprimesPort(matieres) {
-  if (planche) return;
-  planche = new Etiquettes(1024);
+  if (feuille) return;
+  feuille = new Planche(matieres, 'Port');
+  const { etiquettes: planche } = feuille;
   for (const [id, titre] of Object.entries(TITRES)) planche.texte(id, titre, { px: 58, espace: 7, graisse: 700 });
   for (const nom of COMPAGNIES) planche.texte(nom, nom, { px: 76, espace: 4, graisse: 700, italique: nom === 'ZOU !' });
   for (let i = 1; i <= 8; i += 1) planche.texte(`n${i}`, String(i), { px: 92, graisse: 700, marge: 6 });
@@ -111,18 +95,6 @@ export function preparerImprimesPort(matieres) {
       x.fill();
     }
   });
-  const options = { map: planche.texture, vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false };
-  matieres.imprimePort = new MeshStandardMaterial({ ...options, roughness: 0.7 });
-  // Lettres claires : lisibles le jour, allumées la nuit.
-  matieres.enseignePort = new MeshBasicMaterial({ ...options, color: new Color(1, 1, 1) });
-  matieres.enseignePort.onBeforeCompile = (programme) => {
-    programme.uniforms.uNuit = AMBIANCE.uNuit;
-    programme.fragmentShader = programme.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNuit;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.78 + 0.75 * uNuit;');
-  };
-  for (const nom of ['imprimePort', 'enseignePort']) matieres[nom].userData.sansOmbre = true;
 }
 
-/** Colle une inscription. taille : { l } ou { h }. neon : allumée la nuit. */
-export const coller = (c, cle, taille, x, y, z, { neon = false, ...o } = {}) => c.forme(neon ? 'enseignePort' : 'imprimePort', planche.plan(cle, taille), x, y, z, { uvMonde: false, ...o });
+export const coller = (...a) => feuille.coller(...a);

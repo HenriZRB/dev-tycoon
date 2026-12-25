@@ -101,6 +101,8 @@ export class Joueur {
     this.vise = null;
     /** Ce que dit la limite du décor contre laquelle on pousse, null sinon. */
     this.limite = null;
+    /** Ce qui le ramène au sol : 1 sur Terre. */
+    this.pesanteur = 1;
   }
 
   placer({ x, y, z, cap, tangage }) {
@@ -197,7 +199,7 @@ export class Joueur {
       this.#glisser('z', (this.vitesse.z * dt) / pas);
     }
 
-    this.vitesse.y = Math.max(-30, this.vitesse.y - GRAVITE * dt);
+    this.vitesse.y = Math.max(-30, this.vitesse.y - GRAVITE * this.pesanteur * dt);
     let y = this.position.y + this.vitesse.y * dt;
     const { x, z } = this.position;
     let porte = false;

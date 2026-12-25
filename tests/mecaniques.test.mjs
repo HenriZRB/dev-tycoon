@@ -5,6 +5,7 @@ import { CONFIG } from '../js/config.js';
 import { BRANCHES } from '../js/logique/cerveau.js';
 import { DEFIS } from '../js/logique/defis.js';
 import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
+import { tourPleine } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
 import { BRANCHES as TEXTES_BRANCHES, DEFIS as TEXTES_DEFIS } from '../js/textes-mecaniques.js';
 
@@ -168,7 +169,7 @@ test('la pluie de billets et la caisse rapportent à la mesure de ce que gagne l
 const empire = () => {
   const p = monde({ defis: TOUS, machines: 2, argent: 90000, neurones: 3, robots: [{ id: 'boulon', lieu: 'appart', actif: true, role: 'agrandir', poste: null, main: null, chantier: 0, bilan: { montes: 4, contrats: 2 } }] });
   const { etat } = p;
-  etat.stats.gagne = 5e6;
+  etat.stats.gagne = CONFIG.etoiles.seuil * 1.25;
   etat.ia.version = 3;
   etat.cerveau.flair = 2;
   etat.chats.push(Object.keys(CONFIG.chats.liste)[0]);
@@ -200,7 +201,7 @@ test('tout revendre : l’entreprise s’en va, le joueur garde ce qui est à lu
   assert.deepEqual([etat.cerveau.flair, etat.neurones, etat.chats.length, etat.robots.length, etat.defis.length], [2, 3, 1, 1, TOUS.length]);
   assert.deepEqual([etat.robots[0].lieu, etat.robots[0].role, etat.robots[0].chantier, etat.robots[0].bilan.montes], ['appart', 'agrandir', null, 4]);
   assert.deepEqual(etat.enRoute.map((c) => [c.lieu, c.articles]), [['appart', [{ deco }]]], 'sa déco le suit, pas la carte graphique');
-  assert.deepEqual(etat.etoiles, { nombre: 1, depuis: gagne });
+  assert.deepEqual(etat.etoiles, { nombre: 1, depuis: gagne, seuil: CONFIG.etoiles.seuil * CONFIG.etoiles.pas });
   assert.deepEqual(p.vus.slice(-2).map(([s]) => s), ['nouvelle-partie', 'etoile']);
   // La même machine rapporte maintenant une fois et demie plus.
   etat.lieux.appart.emplacements[0].machine = pc();
@@ -223,10 +224,84 @@ test('la suivante coûte plus cher, l’étoile reste après une sauvegarde, et 
   assert.ok(q.machines().some((m) => m.marche), 'l’équipe a rebâti un PC');
   const e = JSON.parse(JSON.stringify(p.etat));
   e.etoiles = { nombre: 99, depuis: -4 };
-  assert.deepEqual(restaurerEtat(e).etoiles, { nombre: 0, depuis: 0 }, 'une étoile illisible ne bloque rien');
+  assert.deepEqual(restaurerEtat(e).etoiles, nouvelEtat().etoiles, 'une étoile illisible ne bloque rien');
   q.etat.etoiles.nombre = CONFIG.etoiles.gains.length;
   q.etat.stats.gagne = 1e15;
   assert.equal(q.etoiles.seuil(), null);
   assert.equal(q.etoiles.renaitre(), false);
   assert.equal(CONFIG.etoiles.gains.length, CONFIG.etoiles.pactole.length);
+});
+
+/* Les parties d'avant la hausse des prix et du seuil des étoiles */
+
+/** Une partie enregistrée par la version en ligne le 26 décembre 2026 : ni seuil d'étoile, ni compte des cartes. */
+function deLigne(faire) {
+  const e = JSON.parse(JSON.stringify(nouvelEtat()));
+  delete e.anciennes;
+  delete e.etoiles.seuil;
+  faire(e);
+  return new Partie({ etat: restaurerEtat(e), alea: () => 0.5 });
+}
+
+test('une ancienne partie garde l’étoile qu’on lui avait promise, puis suit la nouvelle règle', () => {
+  const { avant, seuil, pas } = CONFIG.etoiles;
+  // Il voyait le bouton « Tout revendre » avec 5 M€ : il l'a toujours, et le compte affiché reste le même.
+  const p = deLigne((e) => { e.stats.gagne = 5e6; });
+  assert.deepEqual([p.etoiles.seuil(), p.etoiles.gagne(), p.etoiles.prete()], [avant.seuil, 5e6, true]);
+  assert.equal(p.etoiles.renaitre(), true);
+  assert.deepEqual([p.etoiles.seuil(), p.etoiles.gagne()], [seuil * pas, 0], 'la vie suivante est à la nouvelle règle');
+  // Déjà une étoile, et 6 M€ sur les 8 annoncés : rien n'a reculé.
+  const q = deLigne((e) => { e.stats.gagne = 9e6; e.etoiles = { nombre: 1, depuis: 3e6 }; });
+  assert.deepEqual([q.etoiles.gain(), q.etoiles.seuil(), q.etoiles.gagne(), q.etoiles.prete()], [CONFIG.etoiles.gains[0], avant.seuil * avant.pas, 6e6, false]);
+  // Enregistrée puis relue, elle ne change plus.
+  assert.deepEqual(restaurerEtat(JSON.parse(JSON.stringify(q.etat))).etoiles, q.etat.etoiles);
+  // D'avant les étoiles : il n'a rien vu, il prend la nouvelle règle. Toutes les étoiles : rien à attendre.
+  assert.equal(deLigne((e) => { delete e.etoiles; }).etoiles.seuil(), seuil);
+  assert.equal(deLigne((e) => { e.stats.gagne = 1e14; e.etoiles = { nombre: 10, depuis: 0 }; }).etoiles.seuil(), null);
+});
+
+test('une carte payée à l’ancien prix se revend d’après lui, partout, et la hausse ne crée pas un euro', () => {
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  const trou = modeles.findIndex((m) => m.nom === 'Trou noir');
+  const { avant, prix } = modeles[trou];
+  for (const m of modeles) if (m.avant) assert.ok(m.avant < m.prix, m.nom);
+  const carte = (qte) => ({ type: 'carteGraphique', niveau: trou, qte });
+  const sol = { x: 12, y: 0, z: -12, cap: 0 };
+  const p = deLigne((e) => {
+    e.lieux.petitHangar.achete = true;
+    e.lieux.petitHangar.emplacements[0].machine = tourPleine({ tour: 3, palette: 0, carte: trou });
+    e.pieces.push({ id: 1, ...carte(2), ...sol });
+    e.colis.push({ id: 2, articles: [carte(3)], ...sol });
+    e.enRoute.push({ lieu: 'petitHangar', reste: 9, articles: [carte(4)] });
+    e.main = carte(1);
+  });
+  assert.deepEqual(p.etat.anciennes, { [trou]: 16 + 2 + 3 + 4 + 1 }, 'montées, par terre, en carton, en route et en main');
+  assert.deepEqual(restaurerEtat(JSON.parse(JSON.stringify(p.etat))).anciennes, p.etat.anciennes, 'une seule fois');
+  // Au bac, puis au comptoir : le prix affiché est celui qu'on touche.
+  const { argent } = p.etat;
+  assert.equal(p.valeurReprise(), Math.floor(avant * CONFIG.reprise));
+  p.recycler();
+  assert.equal(p.etat.argent, argent + Math.floor(avant * CONFIG.reprise));
+  p.etat.main = carte(25);
+  p.reprendre();
+  assert.equal(p.etat.argent, argent + Math.floor(avant * CONFIG.reprise) + Math.floor(25 * avant * CONFIG.boutique.reprise));
+  assert.deepEqual(p.etat.anciennes, {});
+  // Toutes sorties : les suivantes, payées au nouveau prix, se revendent au nouveau prix.
+  p.etat.main = carte(1);
+  assert.equal(p.valeurReprise(), Math.floor(prix * CONFIG.reprise));
+  // Remplacées dans une tour, elles sont aussi reprises à l'ancien prix.
+  const n1000 = modeles.findIndex((m) => m.nom === 'N1000');
+  const q = deLigne((e) => {
+    e.lieux.petitHangar.achete = true;
+    e.lieux.petitHangar.emplacements[0].machine = tourPleine({ tour: 3, palette: 0, carte: n1000 });
+  });
+  q.etat.main = carte(16);
+  const debut = q.etat.argent;
+  assert.ok(q.monter('petitHangar', 0));
+  assert.equal(q.etat.argent - debut, Math.floor(16 * modeles[n1000].avant * CONFIG.reprise));
+  // Tout revendre emporte aussi ce compte, et une nouvelle partie commence sans.
+  q.etat.anciennes = { [trou]: 5 };
+  q.etat.stats.gagne = 1e12;
+  assert.ok(q.etoiles.renaitre());
+  assert.deepEqual([q.etat.anciennes, nouvelEtat().anciennes], [{}, {}]);
 });

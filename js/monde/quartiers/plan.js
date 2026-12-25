@@ -79,7 +79,22 @@ export const HANGARS_PORT = {
   }),
 };
 
+/** Les lieux extraordinaires : chacun seul dans son quartier, sans rue ni façade. On y arrive par son sas, et l'on ne sort pas. */
+export const HANGARS_AILLEURS = {
+  baseLunaire: hangar({
+    quartier: 'lune', vers: 1, x0: -418, x1: -382, z0: -421, z1: -383, h: 11, porte: { l: 4.6, h: 3.8 },
+    // Tout est en verre : d'où qu'on regarde, on voit dehors.
+    baies: [[-18, 18, 0, 11, 0, 38]], sortie: { v: 4.3, texte: 'Rentrer sur Terre' }, arrivee: [0, 6.6],
+    places: [...ilot(-8.4, 9.2, 11, 2), ...ilot(8.4, 9.2, 11, 2), ...ilot(0, 14.2, 8, 2)],
+    borne: [-3.6, 7.2], tableau: [-5.6, 6.7], bac: [-4.7, 7.4], livraison: [2.4, 8.4],
+    meubles: [[-2.6, 2.2, 0.7, 4.8], [2.6, 2.2, 0.7, 4.8], [5.2, 4.1, 2.7, 1], [-5.6, 5.6, 0.7, 1.4], [0, 32.4, 4.6, 4.6], [-4.4, 32.8, 2.4, 0.5], [4.4, 32.8, 2.4, 0.5], [-7.6, 32.2, 0.9, 0.9], [-14.2, 12.6, 1.8, 1.8], [14.2, 12.6, 1.8, 1.8]],
+    pauses: [[-4.2, 12, D], [4.2, 12, -D], [-4.2, 20, D], [4.2, 20, -D], [3.2, 30.6, Math.PI]],
+  }),
+};
+
 /** Où l'on se pose en venant voir le port : sur le quai, les portiques devant soi. */
 export const QUARTIERS_LOINTAINS = {
   port: { nom: 'Port', route: 'En route pour le port…', cadre: [300, 560, -150, 200], arrivee: { x: 344.5, y: 0, z: 18.5, cap: D - 0.12, tangage: 0.03 } },
+  // pesanteur : celle de la Terre vaut 1.
+  lune: { nom: 'Lune', route: 'Décollage pour la Lune…', cadre: [-620, -240, -620, -260], pesanteur: 0.3 },
 };

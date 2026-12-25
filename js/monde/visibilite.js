@@ -17,7 +17,8 @@ const ENTREE = boite(PORTE.x - 0.05, APPART.y, PORTE.de, PORTE.x + 0.25, APPART.
 const OUVERTURES = Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => {
   const zi = h.zf - h.vers * 0.5;
   const zo = h.zf + h.vers * 0.6;
-  const liste = [boite(h.cx - h.porte.l / 2 - 0.5, 0, zi, h.cx + h.porte.l / 2 + 0.5, h.porte.h + 0.2, zo)];
+  // Sans façade, l'entrée est un sas : on n'y voit rien.
+  const liste = h.facade ? [boite(h.cx - h.porte.l / 2 - 0.5, 0, zi, h.cx + h.porte.l / 2 + 0.5, h.porte.h + 0.2, zo)] : [];
   if (h.style === 'pro') liste.push(boite(h.x0, 3.1, zi, h.x1, 4.2, zo));
   for (const [u0, u1, y0, y1, v0, v1] of h.baies ?? []) {
     const [a, b] = [h.point(u0, v0), h.point(u1, v1)];

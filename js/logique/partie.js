@@ -422,7 +422,7 @@ export class Partie {
   /** Au comptoir, on reprend les pièces mieux qu'au bac. */
   reprendre() {
     const { main } = this.etat;
-    const valeur = this.valeurReprise(main, CONFIG.boutique.reprise);
+    const valeur = this.valeurReprise(main, CONFIG.boutique.reprise, true);
     if (!valeur) return false;
     this.#prendre(null);
     this.#gagner(valeur);
@@ -779,7 +779,7 @@ export class Partie {
           e.machine.palettes[cible.place].gpu[cible.rang] = niveau;
         }
         poses.push({ type, niveau, place: cible.place, rang: cible.rang });
-        if (cible.remplace !== null) reprise += prixPiece(type, cible.remplace) * CONFIG.reprise;
+        if (cible.remplace !== null) reprise += this.#prixPaye([[type, cible.remplace]], true) * CONFIG.reprise;
         this.etat.main.qte -= 1;
         if (this.etat.main.qte <= 0) break;
         cible = this.verifier(lieu, rang, palette);
@@ -810,7 +810,7 @@ export class Partie {
   #rendre(main, ancienNiveau) {
     if (main.qte > 1) {
       main.qte -= 1;
-      const valeur = Math.floor(prixPiece(main.type, ancienNiveau) * CONFIG.reprise);
+      const valeur = Math.floor(this.#prixPaye([[main.type, ancienNiveau]], true) * CONFIG.reprise);
       this.#gagner(valeur);
       this.#prendre(main);
       this.emettre('recyclage', { valeur });
@@ -930,11 +930,30 @@ export class Partie {
 
   /* Reprise */
 
-  valeurReprise(objet = this.etat.main, part = CONFIG.reprise) {
+  /**
+   * Ce que valent ces pièces neuves, [[type, niveau, qte]]. Une carte payée avant une hausse vaut ce qu'elle a coûté : la hausse ne crée pas d'argent.
+   * vendre : elles s'en vont, on ne les compte plus.
+   */
+  #prixPaye(pieces, vendre = false) {
+    const anciennes = vendre ? this.etat.anciennes : { ...this.etat.anciennes };
+    let total = 0;
+    for (const [type, niveau, qte = 1] of pieces) {
+      const vieilles = type === 'carteGraphique' ? Math.min(qte, anciennes[niveau] ?? 0) : 0;
+      if (vieilles) {
+        anciennes[niveau] -= vieilles;
+        if (!anciennes[niveau]) delete anciennes[niveau];
+        total += vieilles * infos(type, niveau).avant;
+      }
+      total += (qte - vieilles) * prixPiece(type, niveau);
+    }
+    return total;
+  }
+
+  /** Ce qu'on en donnerait au bac, ou à « part » du neuf ailleurs. vendre : l'affaire est conclue. */
+  valeurReprise(objet = this.etat.main, part = CONFIG.reprise, vendre = false) {
     if (!objet || objet.cable || objet.colis || objet.boisson || objet.repas) return 0;
     if (objet.deco) return Math.floor(CONFIG.deco[objet.deco].prix * part);
-    const pieces = objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau]];
-    return Math.floor(pieces.reduce((s, [t, n]) => s + prixPiece(t, n), 0) * part * (objet.qte ?? 1));
+    return Math.floor(this.#prixPaye(objet.pc ? piecesDe(objet.pc) : [[objet.type, objet.niveau, objet.qte ?? 1]], vendre) * part);
   }
 
   recycler() {
@@ -944,7 +963,7 @@ export class Partie {
       this.emettre('refus', { raison: 'Ouvre d’abord le colis.' });
       return false;
     }
-    const valeur = this.valeurReprise(main);
+    const valeur = this.valeurReprise(main, CONFIG.reprise, true);
     this.#prendre(null);
     if (valeur > 0) this.#gagner(valeur);
     this.emettre('recyclage', { valeur });

@@ -36,6 +36,14 @@ test('le dernier palier de courant fait tourner un lieu plein de belles tours', 
   for (const id of TOURS) assert.ok(CONFIG.lieux[id].electricite.at(-1).watts >= belle * CONFIG.lieux[id].emplacements.length * 0.6, id);
 });
 
+test('un lieu sans façade a un sas pour rentrer, et l’on s’y pose derrière sa porte', () => {
+  for (const id of LOIN.filter((l) => !HANGARS[l].facade)) {
+    const { sortie, arrivee } = HANGARS[id];
+    assert.ok(sortie.texte && arrivee[1] > sortie.v + 1, id);
+    assert.ok(new Sols().tient(id, HANGARS[id].point(...arrivee), CORPS), `${id} : la place où l’on arrive`);
+  }
+});
+
 test('chaque lieu est dans son quartier, et deux lieux ne se touchent pas', () => {
   const boites = TOURS.map((id) => ({ id, ...HANGARS[id] }));
   for (const h of boites) {
@@ -131,9 +139,8 @@ test('chaque décor lointain se bâtit, sans trou ni nombre faux, et reste lége
   const x = new Proxy({}, { get: (_, k) => ({ measureText: () => ({ width: 10 }), createImageData: (l, h) => ({ data: new Uint8ClampedArray(4 * l * h) }), getImageData: (a, b, l, h) => ({ data: new Uint8ClampedArray(4 * l * h) }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }) })[k] ?? (() => {}), set: () => true });
   globalThis.document = { createElement: () => ({ getContext: () => x, width: 1, height: 1, style: {} }) };
   const matieres = new Proxy({}, { get: (t, k) => (t[k] ??= { name: k, userData: {} }) });
-  const [{ Constructeur, avecAnglesVifs }, { DECORS }, { preparerObjets }, { preparerImprimesPort }] = await Promise.all([import('../js/monde/constructeur.js'), import('../js/monde/quartiers/decors.js'), import('../js/monde/objets.js'), import('../js/monde/quartiers/port/imprimes.js')]);
+  const [{ Constructeur, avecAnglesVifs }, { DECORS }, { preparerObjets }] = await Promise.all([import('../js/monde/constructeur.js'), import('../js/monde/quartiers/decors.js'), import('../js/monde/objets.js')]);
   preparerObjets(matieres);
-  preparerImprimesPort(matieres);
   const batir = (faire) => {
     const c = new Constructeur(matieres);
     c.blocs = {};

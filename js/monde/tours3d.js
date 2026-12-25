@@ -14,7 +14,7 @@ import { etage, placeCarte, sansVoisine } from './tours.js';
  */
 
 const PROCHE = 4.6;
-const MAX_PROCHES = 3;
+const MAX_PROCHES = 2;
 /** Sous cette distance, la tour la plus proche montre aussi ses plus petits détails : vis, grilles, inscriptions. */
 const TOUT_PRES = 2.4;
 /** Silhouettes gardées en réserve, même si plus aucune tour ne leur ressemble. */

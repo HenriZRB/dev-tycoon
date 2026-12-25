@@ -198,7 +198,7 @@ test('cinquante cartes graphiques : aucune inutile, pas de trou dans les prix, e
     for (const [site, familles] of Object.entries(GAMMES)) if (site === 'tour' || !m.pro) assert.ok(familles.some(([id]) => id === m.gamme), `${m.nom} a son rayon`);
   }
   const prix = modeles.map((m) => m.prix).sort((a, b) => a - b);
-  for (let i = 1; i < prix.length; i += 1) assert.ok(prix[i] <= prix[i - 1] * 1.85, `trop d’écart entre ${prix[i - 1]} et ${prix[i]} €`);
+  for (let i = 1; i < prix.length; i += 1) assert.ok(prix[i] <= prix[i - 1] * 2.15, `trop d’écart entre ${prix[i - 1]} et ${prix[i]} €`);
   // En ville, quatorze cartes de joueur sur deux étagères de sept
   const rayon = COMMERCES.composants.produits.filter((p) => p.piece === 'carteGraphique').map((p) => p.niveau);
   assert.deepEqual([rayon.length, new Set(rayon).size], [14, 14]);

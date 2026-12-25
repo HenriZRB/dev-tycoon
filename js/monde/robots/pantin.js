@@ -8,6 +8,9 @@ import { PIVOTS, rang } from './corps.js';
 
 const PAS = 1 / 120;
 const PESANTEUR = 11.5;
+/** Un robot qu'on bouscule sur la Lune retombe tout doucement. */
+let pesanteur = 1;
+export const peser = (k) => { pesanteur = k; };
 const TOURS = 6;
 const REBOND = 0.28;
 const FROTTEMENT = 0.32;
@@ -157,7 +160,7 @@ export class Pantin {
       if (l > 0.05) a0.multiplyScalar(0.05 / l);
       avant[i].copy(p[i]);
       p[i].add(a0);
-      p[i].y -= PESANTEUR * PAS * PAS;
+      p[i].y -= PESANTEUR * pesanteur * PAS * PAS;
     }
     for (let k = 0; k < TOURS; k += 1) {
       for (const [i, j, min, max] of BARRES) {

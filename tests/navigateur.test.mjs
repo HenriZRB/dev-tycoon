@@ -1304,7 +1304,7 @@ test('le port : on achète un hangar au laptop, on s’y retrouve, le chariot li
   await j.agir();
   await j.page.waitForTimeout(250);
   await j.page.click('.appli-lieux');
-  assert.deepEqual(await j.lire(() => [...document.querySelectorAll('.quartier')].map((s) => s.querySelectorAll('.lieu').length)), [4, 8]);
+  assert.deepEqual(await j.lire(() => [...document.querySelectorAll('.quartier')].slice(0, 2).map((s) => s.querySelectorAll('.lieu').length)), [4, 8]);
   assert.equal(await j.lire(() => document.querySelectorAll('.lieu.prochain').length), 1, 'un seul en grand : le prochain');
   await j.page.click('.rayons button:nth-child(2)');
   await j.page.click('[data-demenager="remise"]');
@@ -1389,6 +1389,86 @@ test('le port : on achète un hangar au laptop, on s’y retrouve, le chariot li
   await j.page.click('#menu-lieux button');
   await arriver('appart');
   assert.equal(await j.lire(() => jeu.quartiers.ici), null);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+// Les lieux du bout du monde : on y arrive depuis le laptop, on n'en sort que par leur sas.
+for (const [id, { sortie, cx, zf, vers }] of Object.entries(HANGARS).filter(([, h]) => h.sortie)) test(`ailleurs, ${CONFIG.lieux[id].nom.toLowerCase()} : on l’achète, on s’y retrouve, on y est livré, une tour y tourne, et l’on rentre`, async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: CONFIG.lieux[id].prix + 60000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 740, h: 360, tactile: true, sauvegarde: etat });
+  const arriver = async (lieu) => {
+    for (let i = 0; i < 400 && await j.lire(() => jeu.lieu) !== lieu; i += 1) {
+      await j.page.waitForTimeout(250);
+      await j.avancer(0.1);
+    }
+    assert.equal(await j.lire(() => jeu.lieu), lieu);
+    await j.avancer(1);
+  };
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.page.click('.appli-lieux');
+  await j.page.click(`[data-demenager="${id}"]`);
+  await arriver(id);
+  const { ordi } = OBJETS[id];
+  await j.aller(ordi.x, ordi.z, 1.4);
+  assert.equal((await j.viser({ x: ordi.x, y: 1.2, z: ordi.z })).texte, 'Utiliser la borne');
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.page.click('.appli-navigateur');
+  await j.page.click('[data-tour="gx"]');
+  // Le livreur d'ici se montre, puis s'en va.
+  const vu = new Set();
+  for (let i = 0; i < (CONFIG.livraison.delai + 9) * 4; i += 1) {
+    await j.avancer(0.25);
+    vu.add(await j.lire(() => jeu.quartiers.ici.vie.arrivages.course?.phase ?? null));
+  }
+  assert.deepEqual([...vu], [null, 'aller', 'poser', 'retour']);
+  assert.equal(await j.lire(() => jeu.partie.etat.colis.length), 1, 'le colis est là');
+  await j.suivre(/^(?!.*(colis|FIT|tour|palettes|cartes graphiques|livreur))/i);
+  assert.equal(await j.page.evaluate((l) => jeu.partie.emplacement(l, 0).machine.marche, id), true);
+  // On court et on saute partout : jamais dehors.
+  const h = HANGARS[id];
+  const soucis = await j.page.evaluate(({ x0, x1, z0, z1, depart }) => {
+    let a = 31;
+    const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    const { joueur } = globalThis.jeu;
+    let haut = 0;
+    const trouves = [];
+    for (let i = 0; i < 24; i += 1) {
+      joueur.placer({ ...depart, cap: r() * 6.28, tangage: 0 });
+      let virage = 0;
+      for (let t = 0; t < 40; t += 1 / 30) {
+        virage -= 1 / 30;
+        if (virage <= 0) {
+          joueur.cap += (r() - 0.5) * 3.4;
+          virage = 0.3 + r() * 2.2;
+        }
+        joueur.avancer(1 / 30, { avant: 1, cote: 0, course: r() < 0.5, saut: r() < 0.08 });
+        const p = joueur.position;
+        haut = Math.max(haut, p.y);
+        if (p.y < -0.1 || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) {
+          trouves.push([p.x, p.y, p.z].map((v) => v.toFixed(1)).join(', '));
+          break;
+        }
+      }
+    }
+    return { trouves, haut };
+  }, { x0: h.x0, x1: h.x1, z0: h.z0, z1: h.z1, depart: h.point(...h.arrivee) });
+  assert.deepEqual(soucis.trouves, []);
+  if (id === 'baseLunaire') assert.ok(soucis.haut > 3, `des sauts de trois mètres (${soucis.haut.toFixed(1)})`);
+  // Par le sas, on rentre chez soi, et l'on retrouve son poids.
+  const z = zf - vers * sortie.v;
+  await j.page.evaluate((p) => jeu.joueur.placer({ ...p, cap: 0, tangage: 0 }), { x: cx, y: 0, z: z - vers * 1.6 });
+  await j.avancer(0.3);
+  assert.equal((await j.viser({ x: cx, y: 1.5, z })).texte, sortie.texte);
+  await j.agir();
+  await arriver('appart');
+  assert.equal(await j.lire(() => jeu.joueur.pesanteur), 1);
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });
@@ -1541,6 +1621,32 @@ test('régler ses robots au laptop : tâche, lieu, maintenance à un seul par li
   assert.equal(await j.lire(() => jeu.partie.machines().every((m) => m.marche)), true, 'les machines, elles, tournent toujours');
   const sauvees = await j.lire(() => { jeu.sauver(); const { robots, equipe } = JSON.parse(localStorage.getItem('ia-factory:partie')); return [robots.map((r) => [r.id, r.actif, r.role, r.poste]), equipe]; });
   assert.deepEqual(sauvees, [[['boulon', false, 'tout', null], ['rivet', false, 'maintenance', 'appart']], { garder: 0, cote: 0, achats: [], vu: true }]);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
+test('avec douze lieux, un robot se règle toujours en deux gestes : les lieux utiles, puis tous sur demande', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 9000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 }, robots: [robot('boulon')] });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const lieux = Object.keys(etat.lieux);
+  for (const id of lieux) etat.lieux[id].achete = true;
+  const j = await ouvrir({ l: 360, h: 740, tactile: true, sauvegarde: etat });
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await j.page.waitForTimeout(500);
+  await j.page.tap('.appli-robots');
+  const choix = () => j.lire(() => [...document.querySelectorAll('.robot-reglages .livrer:last-of-type button')].map((b) => b.textContent));
+  const toucher = async (quoi) => { await j.page.waitForTimeout(350); await j.page.tap(quoi); await j.avancer(0.1); };
+  assert.deepEqual(await choix(), ['Partout', 'Appart', 'Ailleurs'], 'un seul robot : ses réglages sont déjà dépliés');
+  await toucher('[data-lieux]');
+  assert.equal((await choix()).length, lieux.length + 1);
+  await toucher(`[data-choix="${lieux.at(-1)}"]`);
+  assert.equal(await j.lire(() => jeu.partie.robots.robot('boulon').poste), lieux.at(-1));
+  assert.deepEqual(await choix(), ['Partout', 'Appart', CONFIG.lieux[lieux.at(-1)].court, 'Ailleurs'], 'la liste se replie');
   assert.deepEqual(j.journal, []);
   await j.ctx.close();
 });

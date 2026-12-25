@@ -27,6 +27,7 @@ import { Pigeons } from './monde/ville/pigeons.js';
 import { Pluie } from './monde/ville/pluie.js';
 import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
+import { peser } from './monde/robots/pantin.js';
 import { Robots3D } from './monde/robots/robots3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Chats3D } from './monde/chat/chat3d.js';
@@ -630,6 +631,7 @@ const actions = {
   electricite: avecSon('victoire', (l) => partie.ameliorerElectricite(l)),
   brancher: avecSon('cable', (l, r) => partie.brancher(l, r)),
   acheterLieu: avecSon('victoire', (id) => partie.acheterLieu(id)),
+  rentrer: () => voyager(ARRIVEES.appart),
   allumer: (l, r) => partie.allumer(l, r),
   eteindre: (l, r) => partie.eteindre(l, r),
   recycler: () => partie.recycler(),
@@ -1348,6 +1350,8 @@ function animer(maintenant) {
   if (change) {
     quartier = la;
     quartiers.entrer(la);
+    joueur.pesanteur = QUARTIERS[la].pesanteur ?? 1;
+    peser(joueur.pesanteur);
   }
   const loin = quartier !== 'centre';
   const dehors = loin ? quartier : 'rue';

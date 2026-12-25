@@ -14,6 +14,7 @@ const PAS = 1.8;
  * places : [u, v, cap] de chaque tour, dans l'ordre où on les débloque. borne, tableau, bac, livraison : [u, v].
  * Pour les robots : meubles, ce qu'ils contournent en plus des tours [u, v, largeur, profondeur], et pauses, où ils attendent [u, v, cap].
  * quartier : où il se trouve (voir QUARTIERS). facade : son panneau { l, h, y } et la couleur de son rideau ; rien s'il n'a pas de rue devant lui.
+ * Alors sortie : { v, texte }, la porte qui ramène en ville, et arrivee : [u, v], où l'on se pose.
  */
 export function hangar({ x0, x1, z0, z1, vers, quartier = 'centre', ...reste }) {
   const cx = (x0 + x1) / 2;

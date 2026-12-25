@@ -247,6 +247,11 @@ export class Robots {
     return this.liste.filter((r) => r.lieu === lieu && this.monteur(r)).length;
   }
 
+  /** Rien n'y a encore tourné : un lieu qu'on vient d'acheter. */
+  neuf(lieu) {
+    return !this.partie.etat.lieux[lieu].emplacements.some(({ machine: m }) => m?.marche || m?.repos);
+  }
+
   /** Combien de machines y attendent des pièces ou qu'on les allume, d'après le dernier point. */
   chantiers(lieu) {
     return this.previsions.get(lieu)?.places.filter((p) => p.vive && (p.attend || !this.partie.emplacement(lieu, p.rang).machine?.marche)).length ?? 0;

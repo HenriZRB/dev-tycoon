@@ -637,11 +637,12 @@ test('de bien meilleures cartes remplacent les plus faibles, et les anciennes so
   assert.equal(p.journal.find((s) => s.signal === 'recyclage').valeur, Math.floor(qte * modeles[0].prix * CONFIG.reprise));
   assert.equal(eteintes, 0, 'elle n’a jamais cessé de tourner');
   // Un PC : l'ancienne carte passe par ses mains, puis au bac.
-  const q = monde({ robots: 1, role: 'agrandir', ouvert: 1, courant: 0, argent: 1300 });
-  q.etat.lieux.appart.emplacements[0].machine = tourne(pcPlein());
+  const q = monde({ robots: 1, role: 'agrandir', argent: 1300 });
+  // L'établi est plein : il ne reste qu'à améliorer.
+  for (const e of q.etat.lieux.appart.emplacements) e.machine = tourne(pcPlein());
   q.robots.regler('boulon', { poste: 'appart' });
-  vivre(q, 90, { fini: () => q.combien('recyclage') > 0 });
-  const [m] = q.machines('appart');
+  vivre(q, 120, { fini: () => q.combien('recyclage') > 0 && !q.etat.pieces.length && !q.etat.robots[0].main });
+  const m = q.machines('appart').find(({ gpu }) => gpu[0] !== 0);
   assert.ok(modeles[m.gpu[0]].tf >= modeles[0].tf * CONFIG.robots.mieux);
   assert.equal(q.journal.find((s) => s.signal === 'recyclage').valeur, Math.floor(modeles[0].prix * CONFIG.reprise));
   assert.ok(m.marche && !q.etat.pieces.length);
@@ -707,6 +708,37 @@ test('un emplacement ouvert qu’on ne pourra jamais alimenter n’empêche pas 
   assert.ok(p.combien('lieu-achete') > 0, `toujours bloqués sur : ${JSON.stringify(p.robots.plan)}`);
 });
 
+test('une carte hors de portée n’arrête jamais l’équipe : elle achète ce qui avance tout de suite', () => {
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  const chere = Math.max(...modeles.map((m) => m.prix));
+  for (const argent of [20000, 300000]) {
+    const p = monde({ robots: 2, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], ouvert: 3, argent, courant: 1 });
+    for (const e of p.etat.lieux.appart.emplacements.slice(0, 3)) e.machine = tourne(pcPlein(3));
+    p.etat.lieux.petitHangar.emplacements[0].machine = tourne(tourPleine(CONFIG.packsTour[0]));
+    p.etat.contrats.prochain = 6;
+    let long = 0;
+    vivre(p, 600, { chaque: () => { if (p.robots.plan) long = Math.max(long, p.robots.attente()); } });
+    assert.ok(achats(p).length >= 4, `${achats(p).length} achats en dix minutes`);
+    assert.ok(long < 900, `jusqu’à ${(long / 60).toFixed(0)} min d’attente annoncées`);
+    assert.ok(achats(p).every((x) => x.cout < chere), 'rien d’insensé');
+  }
+});
+
+test('un lieu neuf tourne vite, et les robots se répartissent entre les lieux', () => {
+  // Beaucoup d'argent, des tours faibles partout : il y a sans cesse du travail dans les premiers lieux de la liste.
+  for (const n of [1, 3]) {
+    const p = monde({ robots: n, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar', 'moyenHangar', 'grandHangar'], argent: 6e7 });
+    for (const [id, l] of Object.entries(p.etat.lieux)) if (l.achete) for (const e of l.emplacements) e.machine = id === 'appart' ? tourne(pcPlein(0)) : tourne(tourPleine({ tour: 0, palette: 0, carte: 0 }));
+    p.etat.contrats.prochain = 1e6;
+    const vus = new Set();
+    vivre(p, 900, { fini: () => enMarche(p, 'remise') > 0, chaque: () => { for (const v of vies(p)) vus.add(v.lieu); } });
+    const achat = p.journal.find((s) => s.signal === 'lieu-achete' && s.lieu === 'remise');
+    assert.ok(achat, 'la remise est achetée');
+    assert.ok(enMarche(p, 'remise') > 0 && p.etat.temps - achat.temps < 240, `première tour ${((p.etat.temps - achat.temps) / 60).toFixed(1)} min après l’achat, à ${n}`);
+    if (n > 1) assert.ok(vus.size > 1, `présents : ${[...vus]}`);
+  }
+});
+
 test('le catalogue peut grandir dans n’importe quel ordre : le plan compare les cartes, pas leur rang', () => {
   const { modeles } = CONFIG.pieces.carteGraphique;
   const n = modeles.length;
@@ -724,12 +756,17 @@ test('le catalogue peut grandir dans n’importe quel ordre : le plan compare le
 
 test('le courant en plus que donne le cerveau compte dans leurs plans', () => {
   const { jus } = CONFIG.cerveau.branches;
-  // Trois tours prennent presque tout : sans lui, il faut d'abord un palier électrique.
+  // Trois tours et un bout de quatrième prennent presque tout : sans lui, il faut d'abord un palier électrique.
   const but = (niveau) => {
     const p = monde({ robots: 1, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], courant: 0 });
     p.etat.cerveau.jus = niveau;
     p.robots.regler('boulon', { poste: 'petitHangar' });
-    p.etat.lieux.petitHangar.emplacements.forEach((e, i) => { if (i < 3) e.machine = tourne(tourPleine({ tour: 0, palette: 0, carte: 0 })); });
+    p.etat.argent = 60000;
+    p.etat.lieux.petitHangar.emplacements.forEach((e, i) => {
+      const m = tourPleine({ tour: 0, palette: 0, carte: 0 });
+      if (i === 3) m.palettes.fill(null, 1);
+      if (i < 4) e.machine = tourne(m);
+    });
     p.robots.prevoir();
     assert.equal(p.capacite('petitHangar', 1), Math.round(CONFIG.lieux.petitHangar.electricite[1].watts * (1 + (jus.effets[niveau - 1] ?? 0))));
     return p.robots.plan.but;

@@ -85,6 +85,9 @@ export const CONFIG = {
     },
     // gamme : le rayon où on la trouve (voir GAMMES dans textes.js). pro : seulement sur une palette de data center.
     // Chaque carte est la meilleure à son prix et à sa consommation : un test le vérifie.
+    // À partir de la N400, un euro achète à peu près autant de puissance dans toutes : les plus grosses rapportent par la place qu'elles gagnent,
+    // et c'est ce qui donne envie d'acheter le lieu suivant. Trop avantageuses, elles rendraient tous les hangars inutiles.
+    // avant : leur prix quand elles sont sorties, le 26 décembre 2026. Celles qu'un joueur a payées ce prix-là se revendent d'après lui (voir etat.anciennes).
     carteGraphique: {
       nom: 'Carte graphique',
       modeles: [
@@ -126,18 +129,18 @@ export const CONFIG = {
         { nom: 'Abysse 110', prix: 7990, tf: 130, watts: 510, gamme: 'eau', texte: 'Étanche jusqu’à 11 000 mètres. On ne sait jamais.' },
         { nom: 'N150', prix: 17900, tf: 215, watts: 480, pro: true, gamme: 'pro', texte: 'Deux ailes d’aluminium. Elle ne vole pas, elle souffle.' },
         { nom: 'Bain 350', prix: 64900, tf: 700, watts: 820, pro: true, gamme: 'pro', texte: 'Plongée dans son bain, elle bulle toute la journée.' },
-        { nom: 'N500', prix: 149000, tf: 1900, watts: 1750, pro: true, gamme: 'pro', texte: 'La plus grosse puce du monde, et elle le sait.' },
-        { nom: 'Pile 600', prix: 249000, tf: 3600, watts: 1450, pro: true, gamme: 'pro', texte: 'Sept étages de puces. Ascenseur non compris.' },
-        { nom: 'Galette 800', prix: 449000, tf: 7800, watts: 1700, pro: true, gamme: 'pro', texte: 'Cinq galettes de silicium. Elles ne se mangent pas.' },
-        { nom: 'Photon 900', prix: 790000, tf: 15500, watts: 520, pro: true, gamme: 'pro', texte: 'Elle calcule avec de la lumière, et n’en consomme presque pas.' },
-        { nom: 'N1000', prix: 1400000, tf: 33000, watts: 1650, pro: true, gamme: 'pro', texte: 'Un bloc noir. Personne n’ose lui demander l’heure.' },
-        { nom: 'Bonsaï', prix: 2400000, tf: 62000, watts: 240, pro: true, gamme: 'folle', texte: 'Un arbre qui calcule. Un verre d’eau par semaine.' },
-        { nom: 'Quantum', prix: 4200000, tf: 130000, watts: 1250, pro: true, gamme: 'folle', texte: 'Elle a raison et tort en même temps, mais très vite.' },
-        { nom: 'Cristal', prix: 7500000, tf: 270000, watts: 690, pro: true, gamme: 'folle', texte: 'Il flotte, il brille, et il chauffe à peine.' },
-        { nom: 'Plasma', prix: 12900000, tf: 570000, watts: 1750, pro: true, gamme: 'folle', texte: '150 millions de degrés. Les chats adorent.' },
-        { nom: 'Antimatière', prix: 21000000, tf: 1050000, watts: 880, pro: true, gamme: 'folle', texte: 'Ne la touche pas. Ne la fais pas tomber. Ne tousse pas.' },
-        { nom: 'Étoile', prix: 33000000, tf: 1950000, watts: 90, pro: true, gamme: 'folle', texte: 'Un petit soleil qui se nourrit tout seul.' },
-        { nom: 'Trou noir', prix: 49000000, tf: 3600000, watts: 1700, pro: true, gamme: 'folle', texte: 'Il avale tout : la lumière, les calculs et ton argent.' },
+        { nom: 'N500', prix: 165000, avant: 149000, tf: 1900, watts: 1750, pro: true, gamme: 'pro', texte: 'La plus grosse puce du monde, et elle le sait.' },
+        { nom: 'Pile 600', prix: 300000, avant: 249000, tf: 3600, watts: 1450, pro: true, gamme: 'pro', texte: 'Sept étages de puces. Ascenseur non compris.' },
+        { nom: 'Galette 800', prix: 640000, avant: 449000, tf: 7800, watts: 1700, pro: true, gamme: 'pro', texte: 'Cinq galettes de silicium. Elles ne se mangent pas.' },
+        { nom: 'Photon 900', prix: 1300000, avant: 790000, tf: 15500, watts: 520, pro: true, gamme: 'pro', texte: 'Elle calcule avec de la lumière, et n’en consomme presque pas.' },
+        { nom: 'N1000', prix: 2600000, avant: 1400000, tf: 33000, watts: 1650, pro: true, gamme: 'pro', texte: 'Un bloc noir. Personne n’ose lui demander l’heure.' },
+        { nom: 'Bonsaï', prix: 5000000, avant: 2400000, tf: 62000, watts: 240, pro: true, gamme: 'folle', texte: 'Un arbre qui calcule. Un verre d’eau par semaine.' },
+        { nom: 'Quantum', prix: 9800000, avant: 4200000, tf: 130000, watts: 1250, pro: true, gamme: 'folle', texte: 'Elle a raison et tort en même temps, mais très vite.' },
+        { nom: 'Cristal', prix: 20000000, avant: 7500000, tf: 270000, watts: 690, pro: true, gamme: 'folle', texte: 'Il flotte, il brille, et il chauffe à peine.' },
+        { nom: 'Plasma', prix: 40000000, avant: 12900000, tf: 570000, watts: 1750, pro: true, gamme: 'folle', texte: '150 millions de degrés. Les chats adorent.' },
+        { nom: 'Antimatière', prix: 74000000, avant: 21000000, tf: 1050000, watts: 880, pro: true, gamme: 'folle', texte: 'Ne la touche pas. Ne la fais pas tomber. Ne tousse pas.' },
+        { nom: 'Étoile', prix: 135000000, avant: 33000000, tf: 1950000, watts: 90, pro: true, gamme: 'folle', texte: 'Un petit soleil qui se nourrit tout seul.' },
+        { nom: 'Trou noir', prix: 240000000, avant: 49000000, tf: 3600000, watts: 1700, pro: true, gamme: 'folle', texte: 'Il avale tout : la lumière, les calculs et ton argent.' },
       ],
     },
     alimentation: {
@@ -424,7 +427,9 @@ export const CONFIG = {
    * chaque suivante « pas » fois plus. gains : tous les gains multipliés par tant, une valeur par étoile. pactole : l'argent pour repartir.
    */
   etoiles: {
-    seuil: 2000000, pas: 4,
+    seuil: 20000000, pas: 3,
+    // La règle des toutes premières parties à étoiles : la vie en cours garde le seuil qu'on lui avait annoncé.
+    avant: { seuil: 2000000, pas: 4 },
     gains: [1.5, 2.2, 3, 4, 5.5, 7.5, 10, 14, 19, 26],
     pactole: [5000, 20000, 60000, 150000, 400000, 1000000, 2500000, 6000000, 15000000, 40000000],
   },
@@ -510,6 +515,10 @@ export const CONFIG = {
     garder: [0, 0.25, 0.5],
     // Une carte graphique n'en remplace une autre que si elle est au moins tant de fois plus puissante.
     mieux: 1.5,
+    // À prix presque égal, une machine de plus passe avant une machine améliorée : ils la comptent tant de fois moins cher.
+    // La toute première d'un lieu, encore bien moins cher : un lieu neuf doit tourner vite.
+    envie: 1.35,
+    neuf: 3,
     // Gestes, en secondes : ce qu'ils durent, et le moment où la chose se fait vraiment.
     gestes: {
       colis: [0.4, 0.2], piece: [0.3, 0.15], poser: [0.35, 0.18], ouvrir: [0.8, 0.45], monter: [0.4, 0.2], tour: [0.8, 0.3], lot: [0.9, 0.2],
@@ -621,6 +630,13 @@ export const CONFIG = {
       texte: 'Quarante tours sous un pont roulant.',
       prix: 240e6, machine: 'tour', emplacements: rampe(40, 3.5e6, 13e6),
       electricite: courant([1.2e6, 0], [3.2e6, 50e6], [6e6, 140e6]),
+    },
+    /* Ailleurs */
+    baseLunaire: {
+      nom: 'Base lunaire', court: 'Lune', le: 'la base lunaire', au: 'à la base lunaire',
+      texte: 'Soixante tours sous un dôme, et des sauts de trois mètres.',
+      prix: 20e9, machine: 'tour', emplacements: rampe(60, 80e6, 260e6),
+      electricite: courant([700e3, 0], [1.8e6, 1.5e9], [3.6e6, 4e9]),
     },
   },
 };

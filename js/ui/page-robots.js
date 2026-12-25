@@ -16,6 +16,8 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
   // Où livrer le prochain : sans choix, là où l'on se trouve. Et le robot dont on voit les réglages.
   let vers = null;
   let ouvert = null;
+  // Beaucoup de lieux : on n'en montre que les utiles, et tous quand on le demande.
+  let tous = false;
 
   /** Un bouton par choix, celui qui est pris est souligné. */
   const choisir = (nom, choix, pris, faire) => creer('div', { classe: 'livrer' }, creer('span', { texte: nom }), ...choix.map(([valeur, texte]) => creer('button', {
@@ -40,14 +42,16 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
   function reglages({ id, role, poste }) {
     const entretien = role === 'maintenance';
     const lieux = chezSoi();
+    const visibles = lieux.length > 4 && !tous ? lieux.filter((l) => l === poste || l === ici()) : lieux;
     const nom = (l) => {
       const autre = entretien && robots.mainteneur(l) !== id ? robots.mainteneur(l) : null;
       return (lieux.length > 3 ? CONFIG.lieux[l].court : CONFIG.lieux[l].nom) + (autre ? ` (${nomRobot(autre)})` : '');
     };
+    const ou = lieux.length > 1 ? choisir('Lieu', [...(entretien ? [] : [[null, 'Partout']]), ...visibles.map((l) => [l, nom(l)])], poste, (l) => { tous = false; robots.regler(id, { poste: l }); }) : null;
+    if (visibles.length < lieux.length) ou.append(creer('button', { type: 'button', 'data-lieux': '', texte: 'Ailleurs', clic: () => { tous = true; ouvrir('robots'); } }));
     return creer('div', { classe: 'robot-reglages' },
       choisir('Tâche', ROLES.map((r) => [r, TACHES[r].nom]), role, (r) => robots.regler(id, { role: r })),
-      creer('p', { texte: typo(TACHES[role].texte) }),
-      lieux.length > 1 ? choisir('Lieu', [...(entretien ? [] : [[null, 'Partout']]), ...lieux.map((l) => [l, nom(l)])], poste, (l) => robots.regler(id, { poste: l })) : null);
+      creer('p', { texte: typo(TACHES[role].texte) }), ou);
   }
 
   const portrait = (id) => creer('img', { src: `assets/vignettes/robot-${id}.webp`, alt: '', width: 240, height: 240, decoding: 'async' });
@@ -65,7 +69,7 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
     const consigne = `${TACHES[robot.role].nom}, ${robot.poste ? CONFIG.lieux[robot.poste].nom.toLowerCase() : 'partout'}`;
     const enPlace = () => (robot.role === 'maintenance' && robots.entretenu(robot.poste) ? BONUS : '');
     return creer('li', { classe: robot.actif ? 'robot' : 'robot eteint' }, portrait(id),
-      creer('button', { type: 'button', classe: 'robot-nom', 'aria-expanded': deplie, 'data-regler': id, clic: () => { ouvert = deplie ? null : id; ouvrir('robots'); } },
+      creer('button', { type: 'button', classe: 'robot-nom', 'aria-expanded': deplie, 'data-regler': id, clic: () => { ouvert = deplie ? null : id; tous = false; ouvrir('robots'); } },
         creer('b', {}, nomRobot(id), suivre(creer('span', { classe: 'robot-bonus' }), enPlace)),
         suivre(creer('span', { classe: 'activite' }), () => activite(partie, id)),
         creer('span', { classe: 'consigne', texte: consigne })),

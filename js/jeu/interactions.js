@@ -96,6 +96,11 @@ export class Interactions {
     ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => this.#siLibre({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
     ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#siLibre(this.#tableau(lieu)));
     if (main) ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
+    const { sortie, point } = HANGARS[lieu] ?? {};
+    if (sortie) {
+      const p = point(0, sortie.v);
+      ajouter(p.x, 1.5, p.z, 1.1, () => this.#siLibre({ texte: sortie.texte, court: 'Rentrer', agir: () => actions.rentrer() }), 0.1);
+    }
     if (appart) {
       if (!main) {
         ajouter(LIT.x + 0.1, A.y + 0.56, LIT.z - 0.1, 0.62, () => ({ texte: 'T’allonger', detail: `Le temps passe ${CONFIG.lit.vitesse} fois plus vite`, court: 'Lit', agir: () => actions.lit() }), -0.1);

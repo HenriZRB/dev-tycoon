@@ -8,10 +8,11 @@ import { creer, classe, entier, nombre } from './dom.js';
  * outils : ce que le laptop prête à ses pages. partir(id) : on y va, un lieu ou un quartier.
  */
 
-/** [titre, quartier, une phrase, ce qu'on propose tant qu'on n'y a rien]. */
+/** [titre, quartiers, une phrase, ce qu'on propose tant qu'on n'y a rien]. */
 const GROUPES = [
-  ['Centre-ville', 'centre'],
-  ['Port', 'port', 'Huit hangars au bord de l’eau, avec des grues et des goélands.', 'Aller voir'],
+  ['Centre-ville', ['centre']],
+  ['Port', ['port'], 'Huit hangars au bord de l’eau, avec des grues et des goélands.', 'Aller voir'],
+  ['Ailleurs', ['lune'], 'Des endroits où personne n’a jamais posé de tour.'],
 ];
 
 export function creerPageLieux(partie, { page, bouton, veiller, ici, partir }) {
@@ -47,8 +48,8 @@ export function creerPageLieux(partie, { page, bouton, veiller, ici, partir }) {
   return function pageLieux() {
     const prochain = ids.filter((id) => !aMoi(id)).sort((a, b) => lieux[a].prix - lieux[b].prix)[0];
     const siens = ids.filter(aMoi);
-    const sections = GROUPES.map(([titre, quartier, phrase, voir]) => {
-      const liste = ids.filter((id) => quartierDuLieu(id) === quartier);
+    const sections = GROUPES.map(([titre, [quartier, ...autres], phrase, voir]) => {
+      const liste = ids.filter((id) => [quartier, ...autres].includes(quartierDuLieu(id)));
       const visite = voir && !liste.some(aMoi) && quartierDuLieu(ici()) !== quartier;
       return creer('section', { classe: 'quartier', 'data-quartier': quartier },
         creer('header', {}, creer('h3', { texte: titre }), phrase ? creer('p', { texte: phrase }) : null,
@@ -70,7 +71,7 @@ export function creerPageLieux(partie, { page, bouton, veiller, ici, partir }) {
       ...(siens.length > 1 ? [] : [creer('p', { classe: 'conseil', texte: 'Tes machines restent où elles sont et continuent de gagner de l’argent. Dans un nouveau local tu repars à vide : commande ce qu’il te faut sur place.' })]),
       ...sections);
     /** On ouvre la page là où l'on se trouve. */
-    const montrer = () => { const s = sections[GROUPES.findIndex(([, q]) => q === quartierDuLieu(ici()))]; if (s && s !== sections[0]) aller(s, false); };
+    const montrer = () => { const s = sections[GROUPES.findIndex(([, q]) => q.includes(quartierDuLieu(ici())))]; if (s && s !== sections[0]) aller(s, false); };
     return { boite, montrer };
   };
 }

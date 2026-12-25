@@ -3,7 +3,7 @@ import { EMPLACEMENTS, HANGARS, OBJETS } from '../monde/plan.js';
 import { complete, manquantes, watts } from './machines.js';
 import { cible, contexte, enAttente, estBase, placeColis, proche } from './contexte.js';
 import { deposer, devantMachine, employer, geste, monter, palier, prendreColis, seconder } from './taches.js';
-import { ecart, pauses, place, seuil, surPalier } from './trajets.js';
+import { ecart, estDans, pauses, place, seuil, surPalier } from './trajets.js';
 
 /**
  * Le métier de chaque robot : ce qu'il choisit de faire selon la tâche que le joueur lui a confiée.
@@ -55,19 +55,41 @@ function rentrer(c) {
   return dehors ? prendreColis(c, dehors, null) : null;
 }
 
-/** Part là où le joueur l'envoie, sinon, pour monter, dans un lieu où il y a du travail pour lui. */
+/** Y a-t-il quelque chose à faire dans ce lieu, pour un robot de plus ? */
+function besoin({ robots, robot, partie }, lieu) {
+  const { lieux, enRoute, colis, pieces } = partie.etat;
+  if (lieu === robot.lieu || !lieux[lieu].achete || robots.bras(lieu) >= robots.embauche(lieu)) return false;
+  const arrivent = enRoute.filter((k) => k.lieu === lieu);
+  // Rien ne traîne et tout tourne : inutile d'y regarder de plus près.
+  if (!arrivent.length && ![...colis, ...pieces].some((o) => estDans(lieu, o)) && lieux[lieu].emplacements.every(({ machine: m }) => !m || m.marche || m.repos)) return false;
+  const la = contexte(robots, robot, lieu);
+  return Boolean(monter(la) ?? rentrer(la)) || arrivent.some((k) => k.articles.some((a) => cible(lieu, a) !== null || placeColis(la, [a]) !== null));
+}
+
+function partirVers(c, vers) {
+  const { robots, robot } = c;
+  if (!vers || vers === robot.lieu || (robot.lieu === 'appart' && !c.permis('palier'))) return null;
+  return geste('voyager', 'voyager', seuilDe(robot.lieu), { vers, chantier: null, cles: palier(c, seuil(robot.lieu)), valide: () => (robot.poste ?? vers) === vers, agir: () => robots.partir(robot, vers) });
+}
+
+/** Un autre lieu attend et personne n'y est : il y va avant de continuer ici, si un autre reste, ou pour lancer un lieu neuf depuis un lieu qui tourne déjà. */
+function renforcer(c) {
+  const { robots, robot, partie } = c;
+  if (c.lieu !== robot.lieu || robot.poste || robot.chantier !== null || !robots.monteur(robot)) return null;
+  const ici = robots.neuf(robot.lieu);
+  const reste = robots.bras(robot.lieu) > 1;
+  return partirVers(c, Object.keys(partie.etat.lieux).find((lieu) => !robots.bras(lieu) && (reste || (robots.neuf(lieu) && !ici)) && besoin(c, lieu)));
+}
+
+/** Part là où le joueur l'envoie, sinon, pour monter, dans le lieu qui manque le plus de bras, un lieu neuf d'abord. */
 function voyager(c) {
   const { robots, robot, partie } = c;
   if (c.lieu !== robot.lieu) return null;
-  const { lieux, enRoute } = partie.etat;
-  const besoin = (lieu) => {
-    if (lieu === robot.lieu || !lieux[lieu].achete || robots.bras(lieu) >= robots.embauche(lieu)) return false;
-    const la = contexte(robots, robot, lieu);
-    return Boolean(monter(la) ?? rentrer(la)) || enRoute.some((k) => k.lieu === lieu && k.articles.some((a) => cible(lieu, a) !== null || placeColis(la, [a]) !== null));
-  };
-  const vers = robot.poste ?? (robots.monteur(robot) ? Object.keys(lieux).find(besoin) : null);
-  if (!vers || vers === robot.lieu || (robot.lieu === 'appart' && !c.permis('palier'))) return null;
-  return geste('voyager', 'voyager', seuilDe(robot.lieu), { vers, chantier: null, cles: palier(c, seuil(robot.lieu)), valide: () => (robot.poste ?? vers) === vers, agir: () => robots.partir(robot, vers) });
+  if (robot.poste || !robots.monteur(robot)) return partirVers(c, robot.poste);
+  // Le livreur arrive ici : on l'attend, au lieu de courir ailleurs et de revenir.
+  if (partie.etat.enRoute.some((k) => k.lieu === robot.lieu && placeColis(c, k.articles) !== null)) return null;
+  const presse = (lieu) => (robots.neuf(lieu) ? 0 : 1) + robots.bras(lieu) / robots.embauche(lieu);
+  return partirVers(c, Object.keys(partie.etat.lieux).filter((lieu) => besoin(c, lieu)).sort((a, b) => presse(a) - presse(b))[0]);
 }
 const seuilDe = (lieu) => ({ ...seuil(lieu), cap: seuil(lieu).cap + Math.PI });
 
@@ -103,9 +125,9 @@ const eteint = (c) => ({ ...patienter(c), faire: 'eteint', duree: Infinity });
 
 /** Ce que chaque rôle fait, dans l'ordre. */
 const METIERS = {
-  tout: [signer, monter, seconder, rentrer, voyager],
-  agrandir: [commander, signer, monter, seconder, rentrer, voyager],
-  montage: [monter, seconder, rentrer, voyager],
+  tout: [signer, renforcer, monter, seconder, rentrer, voyager],
+  agrandir: [commander, signer, renforcer, monter, seconder, rentrer, voyager],
+  montage: [renforcer, monter, seconder, rentrer, voyager],
   contrats: [signer],
   maintenance: [entretenir],
 };

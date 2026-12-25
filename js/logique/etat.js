@@ -53,7 +53,9 @@ export function nouvelEtat() {
     neurones: 0,
     cerveau: Object.fromEntries(Object.keys(CONFIG.cerveau.branches).map((id) => [id, 0])),
     // Étoiles : combien de fois il a tout revendu, et ce qu'il avait gagné en tout à ce moment-là.
-    etoiles: { nombre: 0, depuis: 0 },
+    etoiles: { nombre: 0, depuis: 0, seuil: CONFIG.etoiles.seuil },
+    // Cartes graphiques payées avant une hausse de prix, par modèle : { 49: 8 }. Elles se revendent d'après ce qu'elles ont coûté.
+    anciennes: {},
   };
 }
 
@@ -184,13 +186,32 @@ function lireRobots(liste, e) {
   }
 }
 
+/** Les cartes payées avant la hausse. Une partie qui ne les a jamais comptées n'a que celles-là : on compte tout ce qu'elle possède. */
+function lireAnciennes(brut, e) {
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  const compter = (n, combien = 1) => { if (modeles[n]?.avant) e.anciennes[n] = (e.anciennes[n] ?? 0) + combien; };
+  if (estObjet(brut.anciennes)) {
+    for (const [n, combien] of Object.entries(brut.anciennes)) if (entier(combien, 1)) compter(Number(n), combien);
+    return;
+  }
+  const machine = (m) => (m.genre === 'pc' ? m.gpu : m.palettes.flatMap((p) => p?.gpu ?? [])).forEach((n) => compter(n));
+  const article = (a) => { if (a.pc) machine(a.pc); else if (a.type === 'carteGraphique') compter(a.niveau, a.qte); };
+  for (const l of Object.values(e.lieux)) for (const { machine: m } of l.emplacements) if (m) machine(m);
+  for (const m of [e.main, ...e.robots.map((r) => r.main)]) if (m) (m.colis ?? [m]).forEach(article);
+  for (const c of [...e.enRoute, ...e.colis]) c.articles.forEach(article);
+  e.pieces.forEach(article);
+}
+
 /** Défis et cerveau sont arrivés plus tard : une ancienne partie reçoit les neurones des versions déjà entraînées. */
 function lireProgres(brut, e) {
   const { branches, cout, versions } = CONFIG.cerveau;
   if (estObjet(brut.compteurs)) for (const [cle, v] of Object.entries(brut.compteurs).slice(0, 200)) if (cle.length < 40 && nombre(v)) e.compteurs[cle] = v;
   e.defis = [...new Set((Array.isArray(brut.defis) ? brut.defis : []).filter((id) => Object.hasOwn(CONFIG.defis, id)))];
   if (estObjet(brut.etoiles) && entier(brut.etoiles.nombre, 0, CONFIG.etoiles.gains.length) && nombre(brut.etoiles.depuis, 0, e.stats.gagne)) {
-    e.etoiles = { nombre: brut.etoiles.nombre, depuis: brut.etoiles.depuis };
+    // Une partie d'avant le nouveau seuil garde, pour cette vie, celui qu'elle affichait.
+    const { nombre: n, depuis, seuil } = brut.etoiles;
+    const { avant } = CONFIG.etoiles;
+    e.etoiles = { nombre: n, depuis, seuil: nombre(seuil, 1) ? seuil : avant.seuil * avant.pas ** n };
   }
   if (!estObjet(brut.cerveau)) {
     e.neurones = versions.slice(0, e.ia.version + 1).reduce((s, n) => s + n, 0);
@@ -314,6 +335,7 @@ export function restaurerEtat(brut) {
     }
     for (const cle of Object.keys(e.stats)) if (nombre(brut.stats?.[cle])) e.stats[cle] = brut.stats[cle];
     lireProgres(brut, e);
+    lireAnciennes(brut, e);
     return e;
   } catch {
     return null;

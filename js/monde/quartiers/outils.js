@@ -11,11 +11,11 @@ const [va, vb, vm] = [new Vector3(), new Vector3(), new Vector3()];
 const angles = new Euler();
 const q = new Quaternion();
 
-/** Tube droit entre deux points du monde. */
-export function tube(c, matiere, a, b, rayon, { segments = 10, haut = rayon, ouvert = false, ...o } = {}) {
+/** Tube droit entre deux points du monde. tranches : en combien de morceaux le couper, si l'on sait mieux. */
+export function tube(c, matiere, a, b, rayon, { segments = 10, haut = rayon, ouvert = false, tranches = null, ...o } = {}) {
   vb.set(...b).sub(va.set(...a));
   angles.setFromQuaternion(q.setFromUnitVectors(HAUT, vm.copy(vb).normalize()));
-  c.forme(matiere, new CylinderGeometry(haut, rayon, vb.length(), segments, c.tranches(vb.length()), ouvert), a[0] + vb.x / 2, a[1] + vb.y / 2, a[2] + vb.z / 2, { rx: angles.x, ry: angles.y, rz: angles.z, ...o });
+  c.forme(matiere, new CylinderGeometry(haut, rayon, vb.length(), segments, tranches ?? c.tranches(vb.length()), ouvert), a[0] + vb.x / 2, a[1] + vb.y / 2, a[2] + vb.z / 2, { rx: angles.x, ry: angles.y, rz: angles.z, ...o });
 }
 
 /** Fond un objet dans le décor : ses formes se dessinent avec celles de la salle. Il ne garde à lui que ses écrans, qui changent. */
