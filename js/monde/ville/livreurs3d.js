@@ -2,7 +2,7 @@ import { Euler, Group, Quaternion, Vector3 } from '../../lib/three.js';
 import { DU_LIVREUR } from '../../textes.js';
 import { carton, tailleColis } from '../portables3d.js';
 import { diable, PorteLaterale } from './vehicules/livraison3d.js';
-import { Tournees } from './tournees.js';
+import { ADRESSES, Tournees } from './tournees.js';
 
 /** Les livreurs, vus : leur tenue, les colis dans leurs bras ou sur leur diable, la porte du fourgon, et ce qu'ils disent. */
 
@@ -41,7 +41,7 @@ export class Livreurs3D {
 
   /** Une commande est en route, ou quelqu'un la porte : la rue doit vivre, même si personne ne la voit. */
   get actifs() {
-    return this.tournees.actives || this.partie.etat.enRoute.length > 0;
+    return this.tournees.actives || this.partie.etat.enRoute.some((c) => ADRESSES[c.lieu]);
   }
 
   #signal(nom, { lieu, personne, voiture }) {

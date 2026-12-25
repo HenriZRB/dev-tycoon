@@ -32,13 +32,20 @@ Juste à côté de l'appartement, chez Horizon Capital, trois investisseurs reç
 ils apportent de l'argent contre une part des gains. Un objectif tenu dans les temps rend une partie de cette part, et le reste
 se rachète depuis « Mon IA » sur le laptop.
 
-À côté de la boulangerie, composants.shop expose toutes les pièces du jeu : on repart avec en main, sans livraison.
+Le laptop vend cinquante cartes graphiques, de la Mini 10 à 49 € au Trou noir à 49 millions : des cartes de joueur, des cartes à eau
+où nagent des poissons, des modules de data center, puis des choses moins raisonnables (un bonsaï, une étoile). Le rayon commence
+par la meilleure pour ton budget.
+
+À côté de la boulangerie, composants.shop expose les pièces du jeu et quatorze de ces cartes : on repart avec en main, sans livraison.
 Chaque jour, une pièce d'occasion à −30 % l'attend sur le socle de l'entrée, et le comptoir reprend les pièces et les PC
 plus cher que le bac de recyclage.
 
 Au bout de la rue, à l'ouest, une grande place : la mairie et son horloge à l'heure du jeu, un jardin avec sa fontaine, des pigeons,
 et le marché sous ses auvents. On y achète des fruits, des crêpes et des bouquets, et le brocanteur propose chaque jour trois décos d'occasion.
 À l'est, le métro passe sur son viaduc.
+
+Quand la ville ne suffit plus, il y a le port : on y va depuis « Lieux », sur le laptop. Un quai, deux portiques, un cargo, et huit hangars
+qui ne se ressemblent pas, de la vieille remise en brique au terminal de quarante tours. Là-bas, c'est Josiane et son chariot élévateur qui livrent.
 
 Chaque commande arrive en 25 secondes : le fourgon se gare devant l'adresse, le livreur monte jusqu'à la porte, pose les cartons et sonne.
 
@@ -58,6 +65,9 @@ cerveau, et tous les gains sont multipliés pour toujours. Les étoiles pendent 
 
 En décembre, la ville se décore : guirlandes, grand sapin sur la place, et un paquet cadeau devant ta porte.
 
+Le temps change toutes les deux minutes environ. De décembre à février il neige : trottoirs, arbres et toits de voitures blanchissent, et les roues
+dessinent leurs traces sur la chaussée. Le reste de l'année il pleut parfois, la rue brille, et un orage passe de temps en temps.
+
 Sur iPhone, pour jouer en plein écran : menu, « Plein écran », puis Partager et « Sur l'écran d'accueil ». La partie suit.
 
 ## Lancer le jeu chez soi
@@ -72,7 +82,7 @@ puis ouvrir http://localhost:8000
 
 Règles du jeu et rythme d'une partie complète :
 
-    node --test tests/logique.test.mjs tests/robots.test.mjs tests/rythme.test.mjs
+    node --test tests/logique.test.mjs tests/robots.test.mjs tests/lieux.test.mjs tests/rythme.test.mjs
 
 Le vrai jeu dans un navigateur (demande Playwright, voir le début du fichier) :
 
@@ -82,7 +92,7 @@ Le vrai jeu dans un navigateur (demande Playwright, voir le début du fichier) :
 
 - `js/config.js` : tous les prix, puissances et durées du jeu
 - `js/logique/` : règles du jeu, sans affichage
-- `js/monde/` : décor, objets et rendu 3D
+- `js/monde/` : décor, objets et rendu 3D ; `js/monde/quartiers/`, les endroits lointains, construits quand on y va
 - `js/jeu/` : joueur, commandes et actions
 - `js/ui/` : laptop et affichage à l'écran
 - `assets/` : textures, images de la boutique et lumière calculée d'avance

@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from '../lib/three.js';
-import { APPART, COMMERCES, HANGARS, PORTE, RUE } from './plan.js';
+import { APPART, COMMERCES, HANGARS, PORTE, quartierDuLieu, RUE } from './plan.js';
 import { VIADUC } from './ville/carte.js';
 import { ETALS } from './ville/marche/plan.js';
 
@@ -13,12 +13,16 @@ const boite = (x0, y0, z0, x1, y1, z1) => new Box3(new Vector3(Math.min(x0, x1),
 const FENETRE = boite(-2.6, APPART.y + 0.7, -7.3, 1.9, APPART.y + 2.4, -6.95);
 const ENTREE = boite(PORTE.x - 0.05, APPART.y, PORTE.de, PORTE.x + 0.25, APPART.y + PORTE.haut, PORTE.a);
 
-/** Ouvertures de chaque hangar : le portail, et les baies vitrées de la façade du moyen. */
+/** Ouvertures de chaque hangar : le portail, les baies vitrées de la façade du moyen, et celles qu'il déclare : [u0, u1, y0, y1, v0, v1]. */
 const OUVERTURES = Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => {
   const zi = h.zf - h.vers * 0.5;
   const zo = h.zf + h.vers * 0.6;
   const liste = [boite(h.cx - h.porte.l / 2 - 0.5, 0, zi, h.cx + h.porte.l / 2 + 0.5, h.porte.h + 0.2, zo)];
   if (h.style === 'pro') liste.push(boite(h.x0, 3.1, zi, h.x1, 4.2, zo));
+  for (const [u0, u1, y0, y1, v0, v1] of h.baies ?? []) {
+    const [a, b] = [h.point(u0, v0), h.point(u1, v1)];
+    liste.push(boite(a.x, y0, a.z, b.x, y1, b.z));
+  }
   return [id, liste];
 }));
 
@@ -36,13 +40,37 @@ const DEBOUCHE = 7.6;
 const parLaRue = (x, z, fond) => x < RUE.x0 || Math.abs(z + ((fond.z - z) * (x - RUE.x0)) / (x - fond.x)) < DEBOUCHE;
 
 export class Visibilite {
-  constructor(zones, decorAppart) {
-    this.zones = zones;
+  /** ombres : les silhouettes du centre-ville. */
+  constructor(zones, decorAppart, ombres = []) {
+    this.zones = { ...zones, ombres };
+    /** Tout le centre-ville, sauf l'intérieur des hangars. */
+    this.ville = Object.keys(this.zones).filter((nom) => !HANGARS[nom]);
     this.decorAppart = decorAppart;
+    /** Le quartier où l'on est, et les zones de chacun des autres qu'on ne voit que de dehors. */
+    this.quartier = 'centre';
+    this.dehorsDe = {};
+    /** Voit-on dehors, dans le quartier où l'on est ? Et la rue du centre-ville ? */
+    this.alentours = true;
+    this.z = 0;
     this.champ = new Frustum();
     this.matrice = new Matrix4();
     this.etat = new Map();
     this.details = Object.fromEntries(DEVANTURES.map(([id]) => [id, (zones[id] ?? []).filter((m) => m.name.endsWith('/gourmand'))]));
+  }
+
+  /** Un quartier lointain vient d'être construit : ce qu'on y voit de dehors. */
+  accueillir(quartier, zones) {
+    Object.assign(this.zones, zones);
+    this.dehorsDe[quartier] = Object.keys(zones);
+  }
+
+  /** On change de quartier : plus rien de l'ancien ne se dessine. Les intérieurs des hangars suivent d'eux-mêmes (voir hangars3d.js). */
+  #demenager(quartier) {
+    const partis = this.quartier === 'centre' ? this.ville : this.dehorsDe[this.quartier];
+    for (const nom of partis) this.#montrer(nom, false);
+    // De retour en ville, tout revient : l'image suivante cache ce qui ne se voit pas.
+    if (quartier === 'centre') for (const nom of this.ville) this.#montrer(nom, true);
+    this.quartier = quartier;
   }
 
   #montrer(nom, oui) {
@@ -56,10 +84,19 @@ export class Visibilite {
     return this.etat.get(id) === true;
   }
 
-  /** ici : 'appart', 'rue', un commerce ou un hangar. porteOuverte : celle de l'appartement. */
-  avancer(camera, ici, porteOuverte) {
+  /** ici : 'appart', 'rue', un commerce, un hangar, ou un quartier lointain quand on est dehors. porteOuverte : celle de l'appartement. */
+  avancer(camera, ici, porteOuverte, quartier = 'centre') {
     this.champ.setFromProjectionMatrix(this.matrice.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const voit = (b) => this.champ.intersectsBox(b);
+    this.z = camera.position.z;
+    if (quartier !== this.quartier) this.#demenager(quartier);
+    if (quartier !== 'centre') {
+      this.alentours = ici === quartier || OUVERTURES[ici].some(voit);
+      for (const nom of this.dehorsDe[quartier]) this.#montrer(nom, this.alentours);
+      this.decorAppart.visible = false;
+      this.dehors = false;
+      return;
+    }
     let dehors = true;
     let appart = ici === 'appart';
     if (ici === 'appart') {
@@ -90,6 +127,7 @@ export class Visibilite {
     this.#montrer('appart', appart);
     this.decorAppart.visible = appart;
     this.dehors = dehors;
+    this.alentours = dehors;
   }
 
   /** Le marché : les étals dès qu'on en voit un, la marchandise de chacun seulement de près. */
@@ -103,9 +141,12 @@ export class Visibilite {
     this.#montrer('marche', vu);
   }
 
-  /** L'intérieur d'un hangar se voit-il d'ici ? */
+  /** L'intérieur d'un hangar se voit-il d'ici ? Par son portail, il faut être devant. */
   hangar(id, ici, distance) {
     if (id === ici) return true;
-    return this.dehors && distance < 52 && OUVERTURES[id].some((b) => this.champ.intersectsBox(b));
+    if (!this.alentours || distance >= 52 || quartierDuLieu(id) !== this.quartier) return false;
+    const { zf, vers, baies } = HANGARS[id];
+    if (!baies && (this.z - zf) * vers < 0) return false;
+    return OUVERTURES[id].some((b) => this.champ.intersectsBox(b));
   }
 }

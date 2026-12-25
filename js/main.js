@@ -42,8 +42,10 @@ import { Portables3D, tailleColis } from './monde/portables3d.js';
 import { Particules } from './monde/particules.js';
 import { Reflets } from './monde/reflets.js';
 import { Lumiere } from './monde/lumiere.js';
+import { Meteo } from './monde/meteo/meteo.js';
 import { Visibilite } from './monde/visibilite.js';
-import { APPART, ARRIVEES, COMMERCES, commerceDe, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE } from './monde/plan.js';
+import { APPART, ARRIVEES, COMMERCES, commerceDe, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE, quartierDe, quartierDuLieu, QUARTIERS } from './monde/plan.js';
+import { Quartiers } from './monde/quartiers/quartiers.js';
 import { Collisions, Joueur } from './jeu/joueur.js';
 import { Controles } from './jeu/controles.js';
 import { Manette } from './jeu/manette.js';
@@ -107,7 +109,7 @@ ciel.soleil.layers.enable(2);
 // Objets de l'appartement qu'on peut cacher d'un coup
 const decorAppart = new Group();
 scene.add(decorAppart);
-const visibilite = new Visibilite(zones, decorAppart);
+const visibilite = new Visibilite(zones, decorAppart, ombres);
 
 const collisions = new Collisions();
 collisions.ajouter(constructeur.collisions);
@@ -171,17 +173,19 @@ const largage = new Largage(scene, collisions, {
   },
 });
 const metro = new Metro({ scene, sons });
+const meteo = new Meteo({ rendu: moteur.rendu, scene, ciel, sons });
 // Une fois tout le décor en place : les passants en font le tour.
 const rue = new Rue({ scene, gens, collisions, sons, partie, surParole: (...parole) => dire(...parole), surSonnette: (l) => annoncer(l) });
 const coups = new Coups(camera);
 const robots3d = new Robots3D({
   scene, partie, matieres, portables, particules, collisions, sons,
   vues: (l) => vues(l),
-  seVoit: (l) => (l === 'appart' ? decorAppart.visible : hangars.vues.get(l).pres === true),
+  seVoit: (l) => (l === 'appart' ? decorAppart.visible : hangars.vues.get(l)?.pres === true),
   ouvrirPorte: () => { if (!porte.ouverte) actions.porte(); },
   surParole: (...parole) => dire(...parole), decrire: (id) => activite(partie, id),
 });
 const reflets = new Reflets(moteur, scene);
+const quartiers = new Quartiers({ moteur, scene, matieres, reflets, collisions, visibilite, hangars, tours, partie, ciel, gens, surParole: (...parole) => dire(...parole) });
 /** La boutique de composants a sa propre photo : ses pièces restent bien éclairées, vues de la rue. */
 const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (texture) => etalage.eclairer(texture) });
 
@@ -190,6 +194,8 @@ const refletsBoutique = new Reflets(moteur, scene, { ecart: 4, surPhoto: (textur
 const joueur = new Joueur(collisions, partie.etat.joueur ?? DEPART);
 joueur.degager();
 let lieu = lieuDe(joueur.position);
+/** Le quartier qu'on voit en ce moment. */
+let quartier = 'centre';
 let mode = 'accueil';
 let choix = null;
 /** Secondes d'énergie qui restent après une boisson. */
@@ -827,7 +833,7 @@ const portable = creerPortable(partie, {
   surFermer: () => quitterOrdi(),
   surPartir: (l) => {
     quitterOrdi();
-    voyager(l);
+    voyager(ARRIVEES[l] ?? QUARTIERS[l].arrivee);
   },
   // Tout s'en va pendant que l'écran est noir : on rouvre les yeux dans l'appartement vide.
   surRevendre: () => {
@@ -841,16 +847,30 @@ const portable = creerPortable(partie, {
   },
 });
 
-/** Changement de lieu instantané, sous un court fondu au noir. */
-function voyager(l) {
+/** On est entre deux lieux, sous le fondu au noir : rien ne bouge. */
+let enVoyage = false;
+
+/** Changement de lieu, sous un court fondu au noir. La première fois qu'on va dans un quartier, le temps de le construire. */
+async function voyager(arrivee) {
+  if (enVoyage) return;
+  const vers = quartierDe(arrivee);
+  texte($('voile-texte'), quartiers.pret(vers) ? '' : QUARTIERS[vers].route);
   $('voile').classList.add('ferme');
-  setTimeout(() => {
-    joueur.placer(ARRIVEES[l]);
+  await new Promise((suite) => { setTimeout(suite, 220); });
+  enVoyage = true;
+  try {
+    await quartiers.preparer(vers);
+    joueur.placer(arrivee);
     joueur.degager();
     porte.ouverte = false;
     sauverEnJeu();
+  } catch (e) {
+    console.warn(`Voyage impossible : ${e.message}`);
+    hud.message('Impossible d’y aller pour l’instant.', 'refus');
+  } finally {
+    enVoyage = false;
     $('voile').classList.remove('ferme');
-  }, 220);
+  }
 }
 
 const zoom = { actif: false, t: 0, de: new Vector3(), deQ: new Quaternion(), versP: new Vector3(), versQ: new Quaternion() };
@@ -978,8 +998,8 @@ partie.sur('refus', ({ raison }) => {
   hud.message(raison, 'refus');
   sons.jouer('refus');
 });
-/** « au petit hangar », « au data center », « à ta porte ». */
-const adresse = (l) => (l === 'appart' ? 'à la porte de l’appartement' : `au ${CONFIG.lieux[l].nom.toLowerCase()}`);
+/** « au petit hangar », « au data center », « à la porte de l'appartement ». */
+const adresse = (l) => (l === 'appart' ? 'à la porte de l’appartement' : CONFIG.lieux[l].au);
 partie.sur('commande', ({ lieu: l, par }) => {
   if (par) return;
   hud.message(`Commande passée. Le livreur arrive ${adresse(l)}.`);
@@ -1015,10 +1035,11 @@ function annoncer(l) {
 }
 partie.sur('livraison', ({ lieu: l, articles }) => {
   // Des mains du livreur jusqu'au sol. S'il n'a pas pu venir, le colis est simplement là.
-  const depart = rue.livreurs.depart(l, articles);
+  const depart = rue.livreurs.depart(l, articles) ?? quartiers.depart(l, articles);
   if (depart) portables.lache = { temps: portables.temps, type: 'colis', echelle: 1, ...depart };
   deposerColis(l, articles);
-  if (!rue.livreurs.tournees.en(l)) annoncer(l);
+  // Ce que ses robots font venir ailleurs ne le dérange pas.
+  if (!rue.livreurs.tournees.en(l) && (l === lieu || !articles[0].pour)) annoncer(l);
 });
 partie.sur('cadeau', ({ articles }) => {
   deposerColis('appart', articles);
@@ -1134,6 +1155,24 @@ partie.sur('nouvelle-partie', () => {
 
 /* Menu et accueil */
 
+/** Un raccourci par lieu : utile pour voyager, et pour se décoincer. À partir de cinq, seulement chez soi et les voisins : le reste se déplie. */
+function listerLieux(tous) {
+  const siens = Object.keys(ARRIVEES).filter((id) => partie.etat.lieux[id].achete);
+  const voisins = siens.filter((id) => id === 'appart' || (quartierDuLieu(id) === quartier && id !== lieu)).slice(0, 3);
+  const liste = tous || siens.length <= 4 ? siens : voisins;
+  const longue = liste.length > 5;
+  $('menu-lieux').replaceChildren(...liste.map((id) => creer('button', {
+    type: 'button',
+    texte: longue ? CONFIG.lieux[id].nom : id === 'appart' ? 'Rentrer à l’appart' : `Aller ${CONFIG.lieux[id].au}`,
+    clic: () => {
+      ouvrirMenu(false);
+      voyager(ARRIVEES[id]);
+    },
+  })), ...(liste.length < siens.length ? [creer('button', { type: 'button', id: 'menu-ailleurs', texte: 'Aller ailleurs', clic: () => listerLieux(true) })] : []));
+  // Tous ses lieux à la fois : ils prennent la place des réglages.
+  $('menu').classList.toggle('ailleurs', longue);
+}
+
 /** note : une phrase à afficher sous le titre, par exemple si la manette s'est éteinte. */
 function ouvrirMenu(oui, note = '') {
   if (oui && mode === 'lit') seLever(true);
@@ -1142,15 +1181,7 @@ function ouvrirMenu(oui, note = '') {
   if (oui && mode === 'dialogue') entretien.fermer(true);
   if (oui && mode !== 'jeu') return;
   if (oui) {
-    // Un raccourci par lieu : utile pour voyager, et pour se décoincer.
-    $('menu-lieux').replaceChildren(...Object.keys(ARRIVEES).filter((id) => partie.etat.lieux[id].achete).map((id) => creer('button', {
-      type: 'button',
-      texte: id === 'appart' ? 'Rentrer à l’appart' : `Aller au ${CONFIG.lieux[id].nom.toLowerCase()}`,
-      clic: () => {
-        ouvrirMenu(false);
-        voyager(id);
-      },
-    })));
+    listerLieux(false);
     texte($('menu-note'), note);
     cache($('menu-note'), !note);
     cache($('menu-vibrations'), !(manette.branchee || (controles.ecranTactile && navigator.vibrate)));
@@ -1273,6 +1304,9 @@ let imagesArrivees = 0;
 const imageArrivee = () => { imagesArrivees += 1; };
 let compteurPeint = '';
 let interieurLisse = 1;
+/** Le quartier dont on a relevé les toits, et le cadre du centre-ville : [x0, x1, z0, z1]. */
+let releve = null;
+const CENTRE = [-92, 66, -32, 32];
 const pointReflets = new Vector3();
 
 /** D'où photographier les reflets selon l'endroit où l'on est. */
@@ -1283,6 +1317,7 @@ function pointDeVue(ici) {
     return pointReflets.set((x0 + x1) / 2, 1.7, facade - vers * 2.7);
   }
   if (HANGARS[ici]) return pointReflets.set(HANGARS[ici].cx, 2.2, (HANGARS[ici].z0 + HANGARS[ici].z1) / 2);
+  if (quartier !== 'centre') return pointReflets.copy(joueur.position).setY(joueur.position.y + 2.2);
   return pointReflets.set(joueur.position.x, joueur.position.y + 2.2, Math.max(-5, Math.min(5, joueur.position.z)));
 }
 
@@ -1291,7 +1326,7 @@ function image(maintenant) {
   // Écrans tactiles à 120 images par seconde : une sur deux suffit, et le téléphone chauffe moins.
   // Allongé sur le lit, on peut rester longtemps : trente images par seconde.
   if (controles.ecranTactile && maintenant - dernier < (mode === 'lit' && lit.t === 1 ? 25 : 10)) return;
-  if (chaud && !moteur.perdu) animer(maintenant);
+  if (chaud && !moteur.perdu && !enVoyage) animer(maintenant);
 }
 
 function animer(maintenant) {
@@ -1308,7 +1343,15 @@ function animer(maintenant) {
   bouger(dt);
   const { position } = joueur;
   lieu = lieuDe(position);
-  const abri = mode === 'accueil' || dedans() ? 'appart' : commerceDe(position) ?? (lieu === 'appart' ? 'rue' : lieu);
+  const la = mode === 'accueil' ? 'centre' : quartierDe(position);
+  const change = la !== quartier && quartiers.pret(la);
+  if (change) {
+    quartier = la;
+    quartiers.entrer(la);
+  }
+  const loin = quartier !== 'centre';
+  const dehors = loin ? quartier : 'rue';
+  const abri = mode === 'accueil' || dedans() ? 'appart' : commerceDe(position) ?? (lieu === 'appart' ? dehors : lieu);
 
   // Porte
   porte.angle += ((porte.ouverte ? -1.75 : 0) - porte.angle) * Math.min(1, dt * 7);
@@ -1320,8 +1363,14 @@ function animer(maintenant) {
   cadrer(dt, maintenant);
 
   // Lumière
-  interieurLisse += ((abri === 'rue' ? 0 : 1) - interieurLisse) * Math.min(1, dt * 4);
-  ciel.regler(partie.etat.heure, camera.position, interieurLisse);
+  interieurLisse += ((abri === dehors ? 0 : 1) - interieurLisse) * (change ? 1 : Math.min(1, dt * 4));
+  // Le relief du quartier où l'on arrive : la pluie et la neige s'arrêtent aux toits.
+  if (pret && releve !== quartier) {
+    releve = quartier;
+    if (!quartiers.climat) meteo.cadrer(loin ? [quartiers.ici.groupe] : Object.values(zones).flat(), QUARTIERS[quartier].cadre ?? CENTRE);
+  }
+  meteo.regler(partie.etat.heure, quartiers.climat !== null);
+  ciel.regler(partie.etat.heure, camera.position, interieurLisse, quartiers.climat);
   ciel.dome.position.copy(camera.position);
   coupure = Math.max(0, coupure - dt);
   const lampe = coupure > 0 ? (Math.sin(coupure * 47) > 0.2 ? 0 : 0.6) : 1;
@@ -1331,9 +1380,12 @@ function animer(maintenant) {
   moteur.rendu.toneMappingExposure = MathUtils.lerp(1.05, 1.3, interieurLisse);
   // Le laptop couvre tout l'écran : rien à dessiner derrière. Pareil le temps de mesurer la cadence.
   const repos = portable.ouvert || (pret && moteur.cadence === null);
-  if (!repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
+  if (!repos && !change) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
 
-  visibilite.avancer(camera, abri, porte.angle < -0.01);
+  visibilite.avancer(camera, abri, porte.angle < -0.01, quartier);
+  battant.visible = !loin;
+  quartiers.avancer(dt, { ciel: ciel.radiance, nuit: AMBIANCE.uNuit.value, courant: lampe, joueur, camera, lieu, dehors: visibilite.alentours, sons, heure: partie.etat.heure });
+  meteo.avancer(mode === 'menu' ? 0 : dt, camera.position, { dehors: 1 - interieurLisse, dessiner: !repos && visibilite.alentours, nuit: AMBIANCE.uNuit.value });
   if (abri === 'horizon') partie.etat.capital.vu = true;
   const boutique = visibilite.montre('composants');
   if (boutique && !repos) refletsBoutique.avancer({ heure: partie.etat.heure, lieu: 'composants', point: pointDeVue('composants'), cacher: [portables.main, etalage.groupe] });
@@ -1368,8 +1420,10 @@ function animer(maintenant) {
   chats.avancer(mode === 'menu' ? 0 : dt * vitesse, { joueur, camera, chezSoi: abri === 'appart', visible: decorAppart.visible && !portable.ouvert, allonge: mode === 'lit' && lit.sens > 0, repas: Boolean(partie.main?.repas) });
   sons.ronronner(calin.actif ? Math.min(1, calin.duree * 0.8) : mode === 'accueil' ? 0 : chats.ronron(camera.position));
   tours.avancer(dt, camera);
-  hangars.avancer(dt, camera, { textes: textesEcran, etiquette, imageArrivee }, (id, distance) => visibilite.hangar(id, abri, distance));
-  portables.avancer(dt, joueur);
+  hangars.avancer(dt, camera, { textes: textesEcran, etiquette, imageArrivee }, { quartier, dehors: visibilite.alentours, voit: (id, distance) => visibilite.hangar(id, abri, distance) });
+  portables.avancer(dt, joueur, quartier);
+  // En changeant de quartier, les reflets se refont d'un seul coup, une fois tout le décor en place.
+  if (change && !repos) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: true });
   particules.avancer(dt);
   if (mode === 'jeu') {
     choix = interactions.choisir(lieu);
@@ -1383,7 +1437,7 @@ function animer(maintenant) {
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
     hud.coups({ la: robots3d.pres(joueur, 4.5), proche: robots3d.aPortee(joueur) !== null, mains: main !== null });
     consigne.attente -= dt;
-    if (consigne.attente <= 0) Object.assign(consigne, aSaisir() ?? guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }), { attente: 0.2 });
+    if (consigne.attente <= 0) Object.assign(consigne, aSaisir() ?? guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans(), quartier }), { attente: 0.2 });
     hud.objectif(consigne.phrase);
     hud.repere(consigne.cible, camera, position);
   } else if (mode === 'penche') {
@@ -1428,7 +1482,7 @@ function animer(maintenant) {
     mobilier.peindreCompteur(tableau.userData, partie.charge('appart'), partie.capacite('appart'));
   }
   ronronner();
-  const ecoute = mode === 'accueil' ? 0 : abri === 'rue' ? 1 : visibilite.dehors ? 0.3 : 0.16;
+  const ecoute = mode === 'accueil' || loin ? 0 : abri === 'rue' ? 1 : visibilite.dehors ? 0.3 : 0.16;
   sons.exterieur(ecoute, AMBIANCE.uNuit.value, dt);
   metro.avancer(dt, { champ: visibilite.champ, dehors: visibilite.dehors, position, nuit: AMBIANCE.uNuit.value, ecoute });
 
@@ -1494,7 +1548,7 @@ function bouger(dt) {
     rappel = AMBIANCE.uTemps.value + 10;
     hud.message(joueur.limite);
   }
-  if (joueur.position.y < -3) joueur.placer(DEPART);
+  if (joueur.position.y < -3) joueur.placer(QUARTIERS[quartier].arrivee ?? DEPART);
   if (joueur.atterrit) sons.jouer('atterrir');
 }
 
@@ -1552,6 +1606,9 @@ gestionnaire.onLoad = async () => {
   point.setAttribute('color', point.attributes.normal.clone());
   const echantillons = [...Object.values(matieres), invisible, new MeshStandardMaterial()].map((m) => new Mesh(point, m));
   try {
+    // La partie s'est arrêtée loin de chez soi : on construit aussi ce quartier-là.
+    await quartiers.preparer(quartierDe(joueur.position));
+    joueur.degager();
     await echauffer({ moteur, scene, reflets, echantillons: [...echantillons, ...tours.echantillons(point), ...trouvailles.echantillons(point, matieres)], avancer: (t) => avancement(0.6 + t * 0.4) });
     moteur.ombrer();
   } catch (e) {

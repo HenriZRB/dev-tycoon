@@ -7,11 +7,12 @@ import { CanvasTexture, CircleGeometry, CylinderGeometry, PlaneGeometry, SRGBCol
 const POLICE = 'Barlow, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 export class Etiquettes {
-  constructor(taille = 2048) {
+  constructor(taille = 2048, haut = taille) {
     this.taille = taille;
+    this.haut = haut;
     this.canvas = document.createElement('canvas');
     this.canvas.width = taille;
-    this.canvas.height = taille;
+    this.canvas.height = haut;
     this.ctx = this.canvas.getContext('2d');
     // Profil du bord occupé, de gauche à droite : { x, y, l }. Tout ce qui est sous y est libre.
     this.profil = [{ x: 4, y: 4, l: taille - 8 }];
@@ -25,7 +26,7 @@ export class Etiquettes {
   /** Pose un rectangle le plus haut possible contre le bord déjà occupé, et met ce bord à jour. null s'il n'y a plus la place. */
   #place(l, h) {
     const [large, haut] = [l + 6, h + 6];
-    const { profil, taille } = this;
+    const { profil, taille, haut: bas } = this;
     let meilleur = null;
     for (let i = 0; i < profil.length; i += 1) {
       const { x } = profil[i];
@@ -35,7 +36,7 @@ export class Etiquettes {
         y = Math.max(y, profil[k].y);
         reste -= profil[k].l;
       }
-      if (y + h + 4 <= taille && (!meilleur || y < meilleur.y)) meilleur = { x, y };
+      if (y + h + 4 <= bas && (!meilleur || y < meilleur.y)) meilleur = { x, y };
     }
     if (!meilleur) return null;
     const { x, y } = meilleur;
@@ -94,7 +95,7 @@ export class Etiquettes {
 
   /** Range tout ce qui attend, les très larges puis du plus haut au plus bas pour ne rien gâcher, et le dessine. */
   #composer() {
-    const { ctx, taille: t } = this;
+    const { ctx, taille: t, haut: b } = this;
     this.attente.sort((a, b) => (b.place[0] > t / 2) - (a.place[0] > t / 2) || b.place[1] - a.place[1]);
     // Sans la police du jeu, les textes sont plus larges : on dessine tout un peu plus petit plutôt que de s'arrêter.
     let reduction = 1;
@@ -112,7 +113,7 @@ export class Etiquettes {
       ctx.textBaseline = 'alphabetic';
       peindre(ctx, l, h, POLICE);
       ctx.restore();
-      this.rects.set(cle, { u0: (x + 0.5) / t, u1: (x + L - 0.5) / t, v0: 1 - (y + H - 0.5) / t, v1: 1 - (y + 0.5) / t, ratio: l / h });
+      this.rects.set(cle, { u0: (x + 0.5) / t, u1: (x + L - 0.5) / t, v0: 1 - (y + H - 0.5) / b, v1: 1 - (y + 0.5) / b, ratio: l / h });
     }
     this.attente = [];
     this.texture.needsUpdate = true;

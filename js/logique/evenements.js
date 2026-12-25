@@ -1,4 +1,5 @@
 import { CONFIG } from '../config.js';
+import { catalogue, infos } from './machines.js';
 import { arrondir } from './partie.js';
 
 /** Ce qui arrive sans prévenir : un buzz, une pluie de billets, une caisse en parachute. Un à la fois, jamais le même deux fois de suite. */
@@ -83,12 +84,11 @@ export class Evenements {
     return contenu;
   }
 
-  /** Une carte de jeu un cran au-dessus de la meilleure du joueur. */
+  /** Une carte de jeu nettement au-dessus de la meilleure du joueur : entre deux modèles voisins, on ne verrait pas la différence. */
   #carte() {
-    const { modeles } = CONFIG.pieces.carteGraphique;
-    const rangs = [...modeles.keys()].filter((i) => !modeles[i].pro).sort((a, b) => modeles[a].tf - modeles[b].tf);
-    const mieux = Math.max(-1, ...this.partie.machines('appart').flatMap((m) => m.gpu.map((n) => rangs.indexOf(n))));
-    return rangs[Math.min(rangs.length - 1, mieux + 1)];
+    const cartes = catalogue('carteGraphique').filter((m) => !m.pro);
+    const tf = Math.max(cartes[0].tf, ...this.partie.machines('appart').flatMap((m) => m.gpu.map((n) => infos('carteGraphique', n).tf)));
+    return (cartes.find((m) => m.tf >= tf * E.largage.mieux) ?? cartes.at(-1)).niveau;
   }
 
   finir(contenu = null) {

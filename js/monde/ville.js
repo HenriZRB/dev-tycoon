@@ -150,7 +150,7 @@ function lointain(c) {
 }
 
 /** Barre entre deux points. */
-function barre(c, matiere, a, b, e, teinte) {
+export function barre(c, matiere, a, b, e, teinte) {
   const de = new Vector3(...a);
   const vers = new Vector3(...b).sub(de);
   const cap = new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), vers.clone().normalize()));
@@ -279,7 +279,7 @@ function conteneur(c, x, y, z, teinte, ry = 0) {
 }
 
 /** Clôture grillagée entre deux points alignés sur un axe. */
-function cloture(c, ax, az, bx, bz, h = 2.3) {
+export function cloture(c, ax, az, bx, bz, h = 2.3) {
   const long = Math.hypot(bx - ax, bz - az);
   const n = Math.max(1, Math.round(long / 2.5));
   for (let i = 0; i <= n; i += 1) c.cylindre('metalSombre', ax + ((bx - ax) * i) / n, 0, az + ((bz - az) * i) / n, 0.035, h, { teinte: '#5b646b', solide: false, segments: 8 });

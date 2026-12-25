@@ -5,73 +5,97 @@ import { HANGARS, OBJETS } from './plan.js';
 
 /** Partie vivante des hangars : rideau, panneau « à vendre », borne, compteur. */
 
-const PANNEAUX = {
-  petitHangar: { l: 4.6, h: 0.95, y: 4.42 },
-  moyenHangar: { l: 5.4, h: 0.95, y: 4.76 },
-  grandHangar: { l: 6.2, h: 1.1, y: 5.05 },
-};
 // De loin, seuls les sols, les murs et les lampes d'un hangar sont dessinés.
 const ESSENTIEL = /\/(betonPoli|beton|bardage|peint|laque|lumineux|briques)$/;
 const LOIN = 27;
-const TEINTES = { petitHangar: '#c4553a', moyenHangar: '#dfe3e5', grandHangar: '#4d5863' };
 
 export class Hangars3D {
   constructor(scene, partie, zones, tours, collisions) {
-    this.partie = partie;
-    this.tours = tours;
+    Object.assign(this, { scene, partie, tours, collisions });
     this.vues = new Map();
-    for (const [id, h] of Object.entries(HANGARS)) {
-      const rideau = rideauMetallique(h.porte.l + 0.1, h.porte.h, TEINTES[id]);
-      placer(rideau, h.point(0, 0.22, h.porte.h));
-      const p = PANNEAUX[id];
-      const panneau = placer(panneauFacade(p.l, p.h), h.point(0, -0.16, p.y));
-      const ordi = placer(borne(), OBJETS[id].ordi);
-      const tableau = placer(tableauElectrique(), OBJETS[id].tableau);
-      const bac = placer(bacRecyclage(), OBJETS[id].bac);
-      const objets = [ordi, tableau, bac];
-      scene.add(rideau, panneau, ...objets);
-      const coin = (o, dx, dz, y1) => ({ x0: o.x - dx, x1: o.x + dx, y0: 0, y1, z0: o.z - dz, z1: o.z + dz });
-      collisions.ajouter([coin(OBJETS[id].ordi, 0.3, 0.24, 1.3), coin(OBJETS[id].bac, 0.24, 0.24, 0.6)]);
-      const seuil = h.point(0, 0.22);
-      this.vues.set(id, {
-        id, h, rideau, panneau, ordi, tableau, objets, zone: zones[id] ?? [], ouverture: 0, ecran: '', compteur: '',
-        boite: collisions.mobile({ x0: h.cx - h.porte.l / 2, x1: h.cx + h.porte.l / 2, y0: 0, y1: h.porte.h, z0: seuil.z - 0.1, z1: seuil.z + 0.1, active: true }),
-      });
+    /** Ce que montrent les bornes en ce moment. */
+    this.ecran = '';
+    for (const [id, h] of Object.entries(HANGARS)) if (h.quartier === 'centre') {
+      this.ajouter(id);
+      this.meubler(id, zones[id], { ordi: borne(), tableau: tableauElectrique(), bac: bacRecyclage() });
     }
     partie.sur('nouvelle-partie', () => this.synchroniser(true));
     partie.sur('lieu-achete', () => this.synchroniser(false));
     this.synchroniser(true);
   }
 
+  /** La façade d'un hangar : son rideau et son panneau. parent : le groupe de son quartier. */
+  ajouter(id, parent = this.scene) {
+    const { collisions } = this;
+    const h = HANGARS[id];
+    const vue = { id, h, parent, zone: [], objets: [], ouverture: 0, compteur: '' };
+    if (h.facade) {
+      const { l, h: haut, y, rideau } = h.facade;
+      vue.rideau = placer(rideauMetallique(h.porte.l + 0.1, h.porte.h, rideau), h.point(0, 0.22, h.porte.h));
+      vue.panneau = placer(panneauFacade(l, haut), h.point(0, -0.16, y));
+      parent.add(vue.rideau, vue.panneau);
+      const seuil = h.point(0, 0.22);
+      vue.boite = collisions.mobile({ x0: h.cx - h.porte.l / 2, x1: h.cx + h.porte.l / 2, y0: 0, y1: h.porte.h, z0: seuil.z - 0.1, z1: seuil.z + 0.1, active: true });
+    }
+    this.vues.set(id, vue);
+    this.#peindre(vue, true);
+  }
+
+  /** Son intérieur. zone : ses maillages. meubles : { ordi, tableau, bac }, où il ne reste que des écrans quand leur corps est déjà dans le décor. */
+  meubler(id, zone, meubles) {
+    const vue = this.vues.get(id);
+    const { ordi, tableau, bac } = OBJETS[id];
+    Object.assign(vue, { zone, ordi: placer(meubles.ordi, ordi), tableau: placer(meubles.tableau, tableau), visible: undefined });
+    vue.objets = [vue.ordi, vue.tableau];
+    if (meubles.bac) vue.objets.push(placer(meubles.bac, bac));
+    vue.parent.add(...vue.objets);
+    const coin = (o, dx, dz, y1) => ({ x0: o.x - dx, x1: o.x + dx, y0: 0, y1, z0: o.z - dz, z1: o.z + dz });
+    this.collisions.ajouter([coin(ordi, 0.3, 0.24, 1.3), coin(bac, 0.24, 0.24, 0.6)]);
+  }
+
+  #peindre(vue, direct) {
+    const { achete } = this.partie.etat.lieux[vue.id];
+    if (direct) vue.ouverture = achete ? 1 : 0;
+    if (!vue.panneau) return;
+    vue.boite.active = !achete;
+    const { nom, prix } = CONFIG.lieux[vue.id];
+    peindrePanneau(vue.panneau.userData, { nom, prix: achete ? null : euros(prix) });
+  }
+
   /** « direct » : sans animation, au chargement d'une partie. */
   synchroniser(direct) {
-    for (const vue of this.vues.values()) {
-      const { achete } = this.partie.etat.lieux[vue.id];
-      vue.boite.active = !achete;
-      if (direct) vue.ouverture = achete ? 1 : 0;
-      const { nom, prix } = CONFIG.lieux[vue.id];
-      peindrePanneau(vue.panneau.userData, { nom, prix: achete ? null : euros(prix) });
-    }
+    for (const vue of this.vues.values()) this.#peindre(vue, direct);
   }
 
   /** Repeint panneaux et écrans quand la police et les images du jeu sont arrivées. */
   repeindre() {
     this.synchroniser(false);
-    for (const vue of this.vues.values()) vue.ecran = '';
+    this.ecran = '';
   }
 
-  /** ecran : { textes, etiquette, imageArrivee }, ce qu'affichent les bornes. voit(id, distance) : ce hangar est-il visible ? */
-  avancer(dt, camera, ecran, voit) {
+  /**
+   * ecran : { textes, etiquette, imageArrivee }, ce qu'affichent les bornes. quartier : le seul qu'on dessine.
+   * dehors : voit-on dehors ? voit(id, distance) : ce hangar est-il visible ?
+   */
+  avancer(dt, camera, ecran, { quartier, dehors, voit }) {
     for (const vue of this.vues.values()) {
-      const { achete } = this.partie.etat.lieux[vue.id];
-      const vise = achete ? 1 : 0;
+      const { h, rideau, panneau } = vue;
+      const ici = h.quartier === quartier;
+      if (rideau) {
+        rideau.visible = ici && (dehors || dedans(h, camera.position));
+        panneau.visible = rideau.visible;
+      }
+      // Pas encore aménagé : on ne possède pas ce hangar, son rideau est fermé.
+      if (!vue.ordi || (!ici && !vue.visible)) continue;
+      const vise = this.partie.etat.lieux[vue.id].achete ? 1 : 0;
       if (vue.ouverture !== vise) vue.ouverture = Math.min(1, Math.max(0, vue.ouverture + Math.sign(vise - vue.ouverture) * dt * 0.55));
       const k = vue.ouverture * vue.ouverture * (3 - 2 * vue.ouverture);
-      vue.rideau.scale.y = 1 - k * 0.955;
-      const d = Math.hypot(camera.position.x - vue.h.cx, camera.position.z - vue.h.zf);
+      if (rideau) rideau.scale.y = 1 - k * 0.955;
+      const d = Math.hypot(camera.position.x - h.cx, camera.position.z - h.zf);
       // Fermé, trop loin ou hors de vue : l'intérieur n'est pas dessiné.
-      const visible = vue.ouverture > 0.01 && voit(vue.id, d);
-      const pres = visible && d < LOIN;
+      const visible = ici && vue.ouverture > 0.01 && voit(vue.id, d);
+      // Dedans, on voit toujours tout : les plus grands sont plus longs que la portée des détails.
+      const pres = visible && (d < LOIN || dedans(h, camera.position));
       if (visible !== vue.visible || pres !== vue.pres) {
         vue.visible = visible;
         vue.pres = pres;
@@ -80,8 +104,8 @@ export class Hangars3D {
         this.tours.montrer(vue.id, visible);
       }
       if (!visible) continue;
-      if (ecran.etiquette !== vue.ecran) {
-        vue.ecran = ecran.etiquette;
+      if (ecran.etiquette !== this.ecran) {
+        this.ecran = ecran.etiquette;
         peindreEcran(vue.ordi.userData, ecran.textes, ecran.imageArrivee);
       }
       const charge = this.partie.charge(vue.id);
@@ -93,3 +117,5 @@ export class Hangars3D {
     }
   }
 }
+
+const dedans = (h, { x, z }) => x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1;

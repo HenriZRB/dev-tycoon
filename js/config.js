@@ -1,3 +1,15 @@
+/** n emplacements : le premier est compris, les suivants coûtent de plus en plus cher, de « de » à « a » euros. */
+function rampe(n, de, a) {
+  return Array.from({ length: n }, (_, i) => {
+    if (!i) return 0;
+    const prix = de * (a / de) ** ((i - 1) / (n - 2));
+    const unite = 10 ** (Math.floor(Math.log10(prix)) - 1);
+    return Math.round(prix / unite) * unite;
+  });
+}
+/** Niveaux électriques : [watts, prix]. */
+const courant = (...niveaux) => niveaux.map(([watts, prix]) => ({ watts, prix }));
+
 /**
  * Toutes les valeurs d'équilibrage du jeu sont ici.
  * Argent en euros, puissance de calcul en TF, électricité en watts, durées en secondes réelles
@@ -71,23 +83,61 @@ export const CONFIG = {
         { nom: '256 Go', prix: 899, bonus: 1.3, watts: 22 },
       ],
     },
+    // gamme : le rayon où on la trouve (voir GAMMES dans textes.js). pro : seulement sur une palette de data center.
+    // Chaque carte est la meilleure à son prix et à sa consommation : un test le vérifie.
     carteGraphique: {
       nom: 'Carte graphique',
       modeles: [
-        { nom: 'GX 50', prix: 299, tf: 10, watts: 115 },
-        { nom: 'GX 60', prix: 449, tf: 15, watts: 160 },
-        { nom: 'GX 70', prix: 679, tf: 23, watts: 220 },
-        { nom: 'GX 80', prix: 1199, tf: 36, watts: 320 },
-        { nom: 'GX 90', prix: 2399, tf: 60, watts: 450 },
-        { nom: 'N100', prix: 9900, tf: 140, watts: 400, pro: true },
-        { nom: 'N200', prix: 27900, tf: 320, watts: 700, pro: true },
-        { nom: 'N300', prix: 44900, tf: 500, watts: 1000, pro: true },
-        { nom: 'GX 40', prix: 179, tf: 6, watts: 75 },
-        { nom: 'GX 70 Ti', prix: 899, tf: 29, watts: 285 },
-        { nom: 'GX 80 Ti', prix: 1799, tf: 47, watts: 380 },
-        { nom: 'GX 95', prix: 3990, tf: 88, watts: 575 },
-        { nom: 'N50', prix: 5900, tf: 80, watts: 300, pro: true },
-        { nom: 'N400', prix: 84900, tf: 900, watts: 1500, pro: true },
+        { nom: 'GX 50', prix: 299, tf: 10, watts: 115, gamme: 'debuter', texte: 'La première de beaucoup de belles histoires.' },
+        { nom: 'GX 60', prix: 449, tf: 15, watts: 160, gamme: 'debuter', texte: 'Un cran au-dessus, sans se ruiner.' },
+        { nom: 'GX 70', prix: 679, tf: 23, watts: 220, gamme: 'jeu', texte: 'La bonne élève. Elle fait tout bien.' },
+        { nom: 'GX 80', prix: 1199, tf: 36, watts: 320, gamme: 'jeu', texte: 'Trois ventilateurs, et du caractère.' },
+        { nom: 'GX 90', prix: 2399, tf: 60, watts: 450, gamme: 'jeu', texte: 'Blanche, énorme, et fière de ses couleurs.' },
+        { nom: 'N100', prix: 9900, tf: 140, watts: 400, pro: true, gamme: 'pro', texte: 'Dorée et sérieuse. Elle ne joue pas, elle travaille.' },
+        { nom: 'N200', prix: 27900, tf: 320, watts: 700, pro: true, gamme: 'pro', texte: 'Noire et or. Elle vouvoie les autres cartes.' },
+        { nom: 'N300', prix: 44900, tf: 500, watts: 1000, pro: true, gamme: 'pro', texte: 'Blanche, verte, et jamais en vacances.' },
+        { nom: 'GX 40', prix: 179, tf: 6, watts: 75, gamme: 'debuter', texte: 'Petite consommation, petit prix, grand cœur.' },
+        { nom: 'GX 70 Ti', prix: 899, tf: 29, watts: 285, gamme: 'jeu', texte: 'Une GX 70 qui a pris des vitamines.' },
+        { nom: 'GX 80 Ti', prix: 1799, tf: 47, watts: 380, gamme: 'jeu', texte: 'Bordée de cuivre, et ça se voit.' },
+        { nom: 'GX 95', prix: 3990, tf: 88, watts: 575, gamme: 'jeu', texte: 'Prévois une bonne alim. Vraiment.' },
+        { nom: 'N50', prix: 5900, tf: 80, watts: 300, pro: true, gamme: 'pro', texte: 'Le premier pas vers le data center.' },
+        { nom: 'N400', prix: 84900, tf: 900, watts: 1500, pro: true, gamme: 'pro', texte: 'Deux tuyaux, de l’eau partout, et un gros appétit.' },
+        { nom: 'Mini 10', prix: 49, tf: 1.8, watts: 20, gamme: 'debuter', texte: 'Elle tient dans une poche. Il faut bien commencer.' },
+        { nom: 'Rétro 95', prix: 79, tf: 2.8, watts: 55, gamme: 'debuter', texte: 'Trouvée dans un grenier. Le bouton turbo marche encore.' },
+        { nom: 'Silence 20', prix: 139, tf: 4, watts: 30, gamme: 'debuter', texte: 'Pas de ventilateur, pas un bruit. Chut.' },
+        { nom: 'Plume 35', prix: 199, tf: 5.8, watts: 45, gamme: 'debuter', texte: 'Fine comme un carnet, sobre comme un chameau.' },
+        { nom: 'Pop 45', prix: 239, tf: 8, watts: 90, gamme: 'debuter', texte: 'Deux ventilateurs, trois couleurs, zéro ennui.' },
+        { nom: 'Domino 55', prix: 369, tf: 12.5, watts: 135, gamme: 'debuter', texte: 'Un double cinq. C’est toujours à elle de jouer.' },
+        { nom: 'Givre 70', prix: 789, tf: 25, watts: 175, gamme: 'jeu', texte: 'Des glaçons partout, et une facture toute légère.' },
+        { nom: 'Bolide 75', prix: 999, tf: 33, watts: 390, gamme: 'jeu', texte: 'Elle roule vite et boit beaucoup. Une vraie sportive.' },
+        { nom: 'Onyx 75', prix: 1090, tf: 32, watts: 250, gamme: 'jeu', texte: 'Toute noire, pas une lumière. Personne ne l’a vue entrer.' },
+        { nom: 'Cuivre 80', prix: 1390, tf: 39, watts: 275, gamme: 'jeu', texte: 'Rien à cacher : tout son cuivre est dehors.' },
+        { nom: 'Bulle 85', prix: 1590, tf: 43, watts: 345, gamme: 'jeu', texte: 'Transparente. On voit tout ce qu’elle pense.' },
+        { nom: 'Ciné 85', prix: 1990, tf: 51, watts: 400, gamme: 'jeu', texte: 'Son écran montre tes gains en direct. Pop-corn non fourni.' },
+        { nom: 'Requin 90', prix: 2190, tf: 57, watts: 480, gamme: 'jeu', texte: 'Elle a des dents, et elle croque des calculs.' },
+        { nom: 'Tornade 95', prix: 3490, tf: 82, watts: 640, gamme: 'jeu', texte: 'Quatre ventilateurs. Tiens bien tes feuilles.' },
+        { nom: 'Samouraï 100', prix: 4990, tf: 102, watts: 610, gamme: 'jeu', texte: 'Une armure, un sabre, et beaucoup d’honneur.' },
+        { nom: 'Néon 100', prix: 6490, tf: 120, watts: 650, gamme: 'jeu', texte: 'On la voit depuis l’espace. La facture aussi.' },
+        { nom: 'Lingot 110', prix: 14900, tf: 180, watts: 620, gamme: 'jeu', texte: 'En or massif. Ne la laisse pas près de la fenêtre.' },
+        { nom: 'Lagon 80', prix: 1690, tf: 44, watts: 285, gamme: 'eau', texte: 'Une pompe, deux tuyaux, et la mer pour décor.' },
+        { nom: 'Lagon 90', prix: 2690, tf: 63, watts: 350, gamme: 'eau', texte: 'L’eau passe sous tes yeux. Toujours fraîche.' },
+        { nom: 'Corail 95', prix: 3190, tf: 75, watts: 440, gamme: 'eau', texte: 'Du verre, du rose et de la porcelaine. Doucement, avec le carton.' },
+        { nom: 'Bocal 95', prix: 4490, tf: 92, watts: 470, gamme: 'eau', texte: 'Trois poissons surveillent la température.' },
+        { nom: 'Abysse 110', prix: 7990, tf: 130, watts: 510, gamme: 'eau', texte: 'Étanche jusqu’à 11 000 mètres. On ne sait jamais.' },
+        { nom: 'N150', prix: 17900, tf: 215, watts: 480, pro: true, gamme: 'pro', texte: 'Deux ailes d’aluminium. Elle ne vole pas, elle souffle.' },
+        { nom: 'Bain 350', prix: 64900, tf: 700, watts: 820, pro: true, gamme: 'pro', texte: 'Plongée dans son bain, elle bulle toute la journée.' },
+        { nom: 'N500', prix: 149000, tf: 1900, watts: 1750, pro: true, gamme: 'pro', texte: 'La plus grosse puce du monde, et elle le sait.' },
+        { nom: 'Pile 600', prix: 249000, tf: 3600, watts: 1450, pro: true, gamme: 'pro', texte: 'Sept étages de puces. Ascenseur non compris.' },
+        { nom: 'Galette 800', prix: 449000, tf: 7800, watts: 1700, pro: true, gamme: 'pro', texte: 'Cinq galettes de silicium. Elles ne se mangent pas.' },
+        { nom: 'Photon 900', prix: 790000, tf: 15500, watts: 520, pro: true, gamme: 'pro', texte: 'Elle calcule avec de la lumière, et n’en consomme presque pas.' },
+        { nom: 'N1000', prix: 1400000, tf: 33000, watts: 1650, pro: true, gamme: 'pro', texte: 'Un bloc noir. Personne n’ose lui demander l’heure.' },
+        { nom: 'Bonsaï', prix: 2400000, tf: 62000, watts: 240, pro: true, gamme: 'folle', texte: 'Un arbre qui calcule. Un verre d’eau par semaine.' },
+        { nom: 'Quantum', prix: 4200000, tf: 130000, watts: 1250, pro: true, gamme: 'folle', texte: 'Elle a raison et tort en même temps, mais très vite.' },
+        { nom: 'Cristal', prix: 7500000, tf: 270000, watts: 690, pro: true, gamme: 'folle', texte: 'Il flotte, il brille, et il chauffe à peine.' },
+        { nom: 'Plasma', prix: 12900000, tf: 570000, watts: 1750, pro: true, gamme: 'folle', texte: '150 millions de degrés. Les chats adorent.' },
+        { nom: 'Antimatière', prix: 21000000, tf: 1050000, watts: 880, pro: true, gamme: 'folle', texte: 'Ne la touche pas. Ne la fais pas tomber. Ne tousse pas.' },
+        { nom: 'Étoile', prix: 33000000, tf: 1950000, watts: 90, pro: true, gamme: 'folle', texte: 'Un petit soleil qui se nourrit tout seul.' },
+        { nom: 'Trou noir', prix: 49000000, tf: 3600000, watts: 1700, pro: true, gamme: 'folle', texte: 'Il avale tout : la lumière, les calculs et ton argent.' },
       ],
     },
     alimentation: {
@@ -153,8 +203,16 @@ export const CONFIG = {
       pieces: { boitier: 2, carteMere: 1, processeur: 3, ventirad: 2, memoire: 3, carteGraphique: 4, alimentation: 2, ventilateurs: 2 },
     },
     {
-      id: 'legende', nom: 'PC légende', texte: 'La plus grosse carte du magasin, et tout ce qui va avec.',
+      id: 'aquarium', nom: 'PC aquarium', texte: 'Trois poissons, de l’eau partout, et il calcule.',
+      pieces: { boitier: 2, carteMere: 1, processeur: 3, ventirad: 2, memoire: 3, carteGraphique: 34, alimentation: 2, ventilateurs: 2 },
+    },
+    {
+      id: 'legende', nom: 'PC légende', texte: 'Une GX 95, et tout ce qui va avec.',
       pieces: { boitier: 3, carteMere: 2, processeur: 4, ventirad: 3, memoire: 4, carteGraphique: 11, alimentation: 3, ventilateurs: 3 },
+    },
+    {
+      id: 'or', nom: 'PC en or', texte: 'Pour ceux qui ont déjà tout.',
+      pieces: { boitier: 3, carteMere: 2, processeur: 4, ventirad: 3, memoire: 4, carteGraphique: 30, alimentation: 3, ventilateurs: 3 },
     },
   ],
   // Supplément pour recevoir le PC déjà monté.
@@ -167,7 +225,12 @@ export const CONFIG = {
     { id: 'n100', nom: 'Tour N100', texte: '16 cartes de data center.', tour: 0, palette: 0, carte: 5 },
     { id: 'n200', nom: 'Tour N200', texte: '24 cartes sur des palettes de 6.', tour: 1, palette: 1, carte: 6 },
     { id: 'n300', nom: 'Tour N300', texte: '32 cartes à refroidissement liquide.', tour: 2, palette: 2, carte: 7 },
-    { id: 'n400', nom: 'Tour N400', texte: '32 cartes, de l’eau partout, 60 kW. Le sommet.', tour: 3, palette: 3, carte: 13 },
+    { id: 'n400', nom: 'Tour N400', texte: '32 cartes, de l’eau partout, 60 kW.', tour: 3, palette: 3, carte: 13 },
+    { id: 'galette', nom: 'Tour Galette', texte: '160 galettes de silicium qui tournent en silence.', tour: 3, palette: 3, carte: 40 },
+    { id: 'n1000', nom: 'Tour N1000', texte: '32 blocs noirs bien rangés. Impressionnant, la nuit.', tour: 3, palette: 3, carte: 42 },
+    { id: 'quantum', nom: 'Tour Quantum', texte: '32 chandeliers d’or, presque au zéro absolu.', tour: 3, palette: 3, carte: 44 },
+    { id: 'plasma', nom: 'Tour Plasma', texte: 'Une centrale dans une armoire. Ne l’ouvre pas en marche.', tour: 3, palette: 3, carte: 46 },
+    { id: 'trouNoir', nom: 'Tour Trou noir', texte: '32 trous noirs. Il n’y a rien après.', tour: 3, palette: 3, carte: 49 },
   ],
   // Supplément pour qu'un technicien installe, branche et allume la tour.
   installation: 0.15,
@@ -177,7 +240,8 @@ export const CONFIG = {
   reprise: 0.5,
   // La boutique de la rue : la pièce arrive tout de suite en main. Une occasion par jour du jeu, et une meilleure reprise qu'au bac.
   // La reprise reste sous le prix de l'occasion : acheter pour revendre ne rapporte jamais rien.
-  boutique: { remise: 0.3, reprise: 0.65 },
+  // cartes : celles du mur, deux étagères de sept. Toutes les autres se commandent sur le laptop.
+  boutique: { remise: 0.3, reprise: 0.65, cartes: [14, 15, 18, 0, 19, 20, 24, 25, 26, 11, 34, 28, 35, 30] },
 
   /*
    * Le livreur vient en fourgon et monte jusqu'à la porte. delai : secondes entre la commande et le coup de sonnette.
@@ -316,6 +380,9 @@ export const CONFIG = {
       { nom: 'v6', bonus: 2.5, prix: 500000, travail: 5000000 },
       { nom: 'v7', bonus: 3, prix: 2500000, travail: 30000000 },
       { nom: 'v8', bonus: 3.6, prix: 9000000, travail: 100000000 },
+      { nom: 'v9', bonus: 4.2, prix: 30e6, travail: 400e6 },
+      { nom: 'v10', bonus: 4.9, prix: 110e6, travail: 1.1e9 },
+      { nom: 'v11', bonus: 5.7, prix: 320e6, travail: 2.2e9 },
     ],
   },
 
@@ -365,12 +432,13 @@ export const CONFIG = {
   /*
    * Ce qui arrive tout seul, de temps en temps. Secondes avant le premier, puis entre deux. secondes de gains : ce que ça rapporte.
    * buzz : l'IA gagne tant de fois plus. pluie : des billets tombent dans la rue. largage : une caisse descend en parachute.
+   * mieux : la carte qu'on y trouve vaut au moins tant de fois la meilleure du joueur.
    */
   evenements: {
     premier: 150, delaiMin: 170, delaiMax: 300,
     buzz: { duree: 45, gain: 2 },
     pluie: { duree: 50, billets: 130, gains: 200, min: 1300 },
-    largage: { duree: 100, descente: 9, gains: 120, min: 700, carte: 0.25, neurone: 0.15 },
+    largage: { duree: 100, descente: 9, gains: 120, min: 700, carte: 0.25, neurone: 0.15, mieux: 1.3 },
   },
 
   /*
@@ -451,10 +519,14 @@ export const CONFIG = {
     ronde: { verifier: 1.6, visser: 2.6, depoussierer: 2.4, valider: 0.9 },
   },
 
-  /* Lieux : emplacements de machines à débloquer et niveaux électriques. */
+  /*
+   * Lieux, du moins cher au plus cher : emplacements de machines à débloquer et niveaux électriques.
+   * court : pour les listes serrées. le, au : dans une phrase. texte : sur la page « Lieux ».
+   */
   lieux: {
     appart: {
-      nom: 'Appartement',
+      nom: 'Appartement', court: 'Appart', le: 'l’appartement', au: 'à l’appartement',
+      texte: 'Quatre PC sur l’établi, et ton lit à deux mètres.',
       prix: 0,
       machine: 'pc',
       emplacements: [0, 250, 900, 2500],
@@ -465,7 +537,8 @@ export const CONFIG = {
       ],
     },
     petitHangar: {
-      nom: 'Petit hangar',
+      nom: 'Petit hangar', court: 'Petit', le: 'le petit hangar', au: 'au petit hangar',
+      texte: 'La porte d’à côté. Tes premières tours.',
       prix: 12000,
       machine: 'tour',
       emplacements: [0, 2500, 5000, 9000, 15000, 22000],
@@ -476,7 +549,8 @@ export const CONFIG = {
       ],
     },
     moyenHangar: {
-      nom: 'Moyen hangar',
+      nom: 'Moyen hangar', court: 'Moyen', le: 'le moyen hangar', au: 'au moyen hangar',
+      texte: 'De l’autre côté de la rue, deux fois plus grand.',
       prix: 180000,
       machine: 'tour',
       emplacements: [0, 20000, 30000, 45000, 60000, 80000, 100000, 125000, 150000, 180000, 210000, 250000],
@@ -487,7 +561,8 @@ export const CONFIG = {
       ],
     },
     grandHangar: {
-      nom: 'Data center',
+      nom: 'Data center', court: 'Data center', le: 'le data center', au: 'au data center',
+      texte: 'Faux plancher, néons et climatisation.',
       prix: 2000000,
       machine: 'tour',
       emplacements: [0, 150000, 200000, 250000, 300000, 350000, 400000, 450000, 500000, 550000, 600000, 700000,
@@ -497,6 +572,55 @@ export const CONFIG = {
         { watts: 500000, prix: 700000 },
         { watts: 1200000, prix: 2500000 },
       ],
+    },
+    /* Au port */
+    remise: {
+      nom: 'Vieille remise', court: 'Remise', le: 'la vieille remise', au: 'à la vieille remise',
+      texte: 'Brique et verrières. On y réparait les filets.',
+      prix: 5e6, machine: 'tour', emplacements: rampe(8, 150e3, 600e3),
+      electricite: courant([150e3, 0], [480e3, 1.5e6], [960e3, 4e6]),
+    },
+    chambreFroide: {
+      nom: 'Chambre froide', court: 'Chambre froide', le: 'la chambre froide', au: 'à la chambre froide',
+      texte: 'Moins vingt degrés l’an dernier. Tes cartes vont adorer.',
+      prix: 10e6, machine: 'tour', emplacements: rampe(12, 250e3, 900e3),
+      electricite: courant([250e3, 0], [720e3, 2.5e6], [1.44e6, 7e6]),
+    },
+    tonneau: {
+      nom: 'Tonneau', court: 'Tonneau', le: 'le tonneau', au: 'au tonneau',
+      texte: 'Un demi-tonneau de tôle. Ça résonne.',
+      prix: 18e6, machine: 'tour', emplacements: rampe(14, 400e3, 1.4e6),
+      electricite: courant([300e3, 0], [900e3, 4e6], [1.7e6, 11e6]),
+    },
+    bateaux: {
+      nom: 'Hangar à bateaux', court: 'Bateaux', le: 'le hangar à bateaux', au: 'au hangar à bateaux',
+      texte: 'Un voilier en chantier, et toute la place à côté.',
+      prix: 34e6, machine: 'tour', emplacements: rampe(16, 600e3, 2.2e6),
+      electricite: courant([400e3, 0], [1.1e6, 7e6], [2e6, 18e6]),
+    },
+    conteneurs: {
+      nom: 'Halle aux conteneurs', court: 'Conteneurs', le: 'la halle aux conteneurs', au: 'à la halle aux conteneurs',
+      texte: 'Des murs en conteneurs, une toile pour toit.',
+      prix: 62e6, machine: 'tour', emplacements: rampe(20, 900e3, 3.2e6),
+      electricite: courant([500e3, 0], [1.5e6, 11e6], [2.6e6, 30e6]),
+    },
+    verriere: {
+      nom: 'Cube de verre', court: 'Cube', le: 'le cube de verre', au: 'au cube de verre',
+      texte: 'Tes tours en vitrine. Tout le port en profite.',
+      prix: 110e6, machine: 'tour', emplacements: rampe(24, 1.4e6, 5e6),
+      electricite: courant([700e3, 0], [1.8e6, 18e6], [3.2e6, 48e6]),
+    },
+    silo: {
+      nom: 'Grand silo', court: 'Silo', le: 'le grand silo', au: 'au grand silo',
+      texte: 'Tout le blé de la région est passé par là.',
+      prix: 180e6, machine: 'tour', emplacements: rampe(30, 2.2e6, 8e6),
+      electricite: courant([900e3, 0], [2.4e6, 30e6], [4.2e6, 80e6]),
+    },
+    terminal: {
+      nom: 'Terminal', court: 'Terminal', le: 'le terminal', au: 'au terminal',
+      texte: 'Quarante tours sous un pont roulant.',
+      prix: 240e6, machine: 'tour', emplacements: rampe(40, 3.5e6, 13e6),
+      electricite: courant([1.2e6, 0], [3.2e6, 50e6], [6e6, 140e6]),
     },
   },
 };

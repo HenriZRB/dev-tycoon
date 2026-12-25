@@ -296,6 +296,67 @@ export class Sons {
     if (this.eau) this.#glisser(this.eau, volume * 0.075, 0.2);
   }
 
+  /** La pluie, de 0 à 1. dehors : 1 dans la rue, 0 derrière une vitre, où il n'en reste qu'un ronron. */
+  averse(force, dehors) {
+    if (!this.ville || (!this.gouttes && force < 0.01)) return;
+    if (!this.gouttes) {
+      const c = this.contexte;
+      const s = c.createBufferSource();
+      s.buffer = this.bruit;
+      s.loop = true;
+      s.playbackRate.value = 1.15;
+      const [bas, haut, g] = [c.createBiquadFilter(), c.createBiquadFilter(), c.createGain()];
+      bas.type = 'highpass';
+      bas.frequency.value = 380;
+      haut.type = 'lowpass';
+      g.gain.value = 0;
+      s.connect(bas).connect(haut).connect(g).connect(this.sortie);
+      s.start();
+      this.gouttes = { haut: haut.frequency, volume: g.gain };
+    }
+    this.#glisser(this.gouttes.haut, 750 + 6800 * dehors ** 2, 0.15);
+    this.#glisser(this.gouttes.volume, force * (0.05 + 0.055 * dehors), 0.4);
+  }
+
+  /** Le tonnerre roule au loin, plus sourd derrière un mur. */
+  tonnerre(dehors) {
+    if (!this.ville || this.muet || this.contexte.state !== 'running') return;
+    const v = 0.35 + 0.65 * dehors;
+    this.#souffle(0, 0.5, { volume: 0.5 * v, frequence: 160, vers: 70, q: 0.5 });
+    for (const [t, d, f] of [[0.12, 1.1, 120], [0.7, 1.5, 90], [1.5, 2.1, 75]]) this.#souffle(t, d, { volume: 0.42 * v * (1 - t * 0.3), frequence: f, vers: f * 0.6, q: 0.6 });
+    this.#note(52, 0, 1.4, { volume: 0.22 * v, vers: 30 });
+  }
+
+  /** Les vagues contre le quai, de 0 à 1. */
+  mer(volume) {
+    if (!this.ville || (!this.vagues && volume < 0.01)) return;
+    if (!this.vagues) {
+      const c = this.contexte;
+      const s = c.createBufferSource();
+      s.buffer = this.bruit;
+      s.loop = true;
+      s.playbackRate.value = 0.55;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 620;
+      const [houle, sortie] = [c.createGain(), c.createGain()];
+      sortie.gain.value = 0;
+      // Deux houles qui ne tombent jamais ensemble
+      for (const [hz, creux] of [[0.11, 0.42], [0.173, 0.3]]) {
+        const onde = c.createOscillator();
+        const g = c.createGain();
+        onde.frequency.value = hz;
+        g.gain.value = creux;
+        onde.connect(g).connect(houle.gain);
+        onde.start();
+      }
+      s.connect(f).connect(houle).connect(sortie).connect(this.sortie);
+      s.start();
+      this.vagues = sortie.gain;
+    }
+    this.#glisser(this.vagues, volume * 0.085, 0.4);
+  }
+
   ambiance(volume, intensite) {
     if (!this.ronron) return;
     this.#glisser(this.ronron.gain, volume * 0.075, 0.25);
@@ -649,6 +710,21 @@ export class Sons {
     this.#note(620, 0, 0.13, { volume: 0.1, vers: 1250, forme: 'sawtooth', attaque: 0.012 });
     this.#note(1220, 0.15, 0.17, { volume: 0.09, vers: 560, forme: 'sawtooth', attaque: 0.01 });
     this.#souffle(0, 0.3, { volume: 0.05, frequence: 2400, q: 0.8 });
+  }
+
+  /** Un goéland au loin : trois ou quatre cris qui retombent. */
+  _goeland() {
+    const f = 900 + Math.random() * 260;
+    const n = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i += 1) {
+      this.#note(f * (1.25 - i * 0.05), i * 0.27, 0.2, { volume: 0.03, vers: f * 0.72, forme: 'sawtooth', attaque: 0.03 });
+      this.#note(f * (2.5 - i * 0.1), i * 0.27, 0.16, { volume: 0.012, vers: f * 1.5, attaque: 0.03 });
+    }
+  }
+
+  /** Bip, bip : le chariot élévateur recule. */
+  _recul() {
+    this.#note(1046, 0, 0.26, { volume: 0.05, forme: 'square', attaque: 0.004 });
   }
 
   /** Quelqu'un prend la parole : deux syllabes douces, sans mots. */

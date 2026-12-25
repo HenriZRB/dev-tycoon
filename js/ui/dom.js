@@ -31,16 +31,20 @@ export function cache(element, oui) {
 
 const entiers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const fins = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+const centiemes = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
 export const entier = (n) => entiers.format(Math.floor(n + 1e-6));
-export const nombre = (n) => (n >= 100 ? entiers.format(Math.round(n)) : fins.format(n));
+
+/** Au-delà du million : 1,25 M, puis 3,6 Md. */
+const abrege = (n) => (n >= 1e9 ? `${centiemes.format(Math.floor(n / 1e7) / 100)}\u00a0Md` : `${centiemes.format(Math.floor(n / 1e4) / 100)}\u00a0M`);
+
+export const nombre = (n) => {
+  if (n >= 1e6) return abrege(n);
+  return n >= 100 ? entiers.format(Math.round(n)) : fins.format(n);
+};
 
 /** 1 234 €, puis 1,25 M€ au-delà du million. */
-export function euros(n) {
-  if (n >= 1e9) return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(Math.floor(n / 1e7) / 100)}\u00a0Md€`;
-  if (n >= 1e6) return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(Math.floor(n / 1e4) / 100)}\u00a0M€`;
-  return `${entier(n)}\u00a0€`;
-}
+export const euros = (n) => (n >= 1e6 ? `${abrege(n)}€` : `${entier(n)}\u00a0€`);
 
 /** Espaces insécables avant « : ; ! ? € % » et autour des guillemets : la ponctuation ne passe jamais seule à la ligne. */
 export const typo = (phrase) => phrase.replace(/ (?=[:;!?€%»])/g, '\u00a0').replace(/« /g, '«\u00a0');

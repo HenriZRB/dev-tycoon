@@ -17,6 +17,7 @@ export class Collisions {
     this.mobiles = new Set();
   }
 
+  /** Une boîte qui ne bouge pas mais qu'on peut retirer porte « active » : elle ne compte que tant qu'il est vrai. */
   ajouter(boites) {
     for (const b of boites) {
       for (let i = Math.floor(b.x0 / CELLULE); i <= Math.floor(b.x1 / CELLULE); i += 1) {
@@ -40,7 +41,7 @@ export class Collisions {
     for (let i = Math.floor(x0 / CELLULE); i <= Math.floor(x1 / CELLULE); i += 1) {
       for (let j = Math.floor(z0 / CELLULE); j <= Math.floor(z1 / CELLULE); j += 1) {
         for (const b of this.cellules.get(`${i},${j}`) ?? []) {
-          if (!vues.has(b)) {
+          if (b.active !== false && !vues.has(b)) {
             vues.add(b);
             yield b;
           }

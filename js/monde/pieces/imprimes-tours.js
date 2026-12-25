@@ -263,7 +263,7 @@ export function preparerImprimesTours(e) {
   });
 
   // Cartes debout : mémoire inscrite sous le nom, et face complète pour les tours lointaines
-  carteGraphique.modeles.forEach(({ nom, pro }, n) => {
+  carteGraphique.modeles.slice(0, MEMOIRES.length).forEach(({ nom, pro }, n) => {
     if (pro) {
       e.texte(`face-${nom}`, nom, { px: 92, graisse: 600, espace: 1 });
       e.texte(`mem-${nom}`, MEMOIRES[n], { px: 26, graisse: 500, marge: 4 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONFIG } from '../js/config.js';
 import { nouvelEtat, restaurerEtat } from '../js/logique/etat.js';
-import { nouveauPC, tourPleine } from '../js/logique/machines.js';
+import { nouveauPC, tourPleine, watts } from '../js/logique/machines.js';
 import { Partie } from '../js/logique/partie.js';
 import { ecart, hauteur } from '../js/logique/trajets.js';
 import { APPART, dansAppart, ETABLI, HANGARS, lieuDe, LIVRAISONS, OBJETS, PASSAGE } from '../js/monde/plan.js';
@@ -331,8 +331,8 @@ test('un PC livré déjà monté se pose, se branche et s’allume', () => {
   assert.equal(enMarche(p, 'appart'), 1);
 });
 
-test('trois robots, trois machines : ils se partagent les chantiers sans se voler ni mélanger une pièce', () => {
-  for (const lieu of ['appart', 'moyenHangar']) {
+test('trois robots, trois machines : ils se partagent les chantiers sans se voler ni mélanger une pièce, dans tous les lieux', () => {
+  for (const lieu of Object.keys(CONFIG.lieux)) {
     const p = monde({ robots: 3, lieu, lieux: lieu === 'appart' ? [] : [lieu] });
     for (const i of [0, 1, 2]) if (lieu === 'appart') p.commanderPack(lieu, CONFIG.packs[i + 1], false); else p.commanderTour(lieu, CONFIG.packsTour[i]);
     const avant = inventaire(p);
@@ -675,6 +675,36 @@ test('rien ne les bloque : sans argent à mi-chemin, colis pris de vitesse, rôl
   for (const { id } of r.etat.robots) r.robots.regler(id, { role: 'montage' });
   vivre(r, 70, { fini: () => enMarche(r, 'appart') === 1 });
   assert.equal(enMarche(r, 'appart'), 1);
+});
+
+test('un emplacement ouvert qu’on ne pourra jamais alimenter n’empêche pas d’acheter le lieu suivant', () => {
+  const p = monde({ robots: 2, role: 'agrandir', lieu: 'petitHangar', lieux: ['petitHangar'], argent: 5e5 });
+  const { appart, petitHangar } = p.etat.lieux;
+  for (const e of appart.emplacements) e.machine = tourne(Object.assign(pcPlein(4), { pieces: { ...pcPlein(4).pieces, boitier: 3 }, gpu: [11, 11] }));
+  // Tout le courant du tableau, au maximum, est pris par les premières tours : le dernier emplacement restera vide.
+  const pleine = tourPleine(CONFIG.packsTour.at(-1));
+  petitHangar.emplacements[0].machine = tourne(pleine);
+  const { emplacements } = petitHangar;
+  let i = 1;
+  while (p.capacite('petitHangar') - p.charge('petitHangar') > 300 && i < emplacements.length - 1) {
+    const reste = p.capacite('petitHangar') - p.charge('petitHangar');
+    const m = structuredClone(pleine);
+    // Une tour à la mesure de ce qui reste.
+    while (watts(m) > reste) {
+      const q = m.palettes.findLast(Boolean);
+      if (q.gpu.length) q.gpu.pop();
+      else m.palettes[m.palettes.lastIndexOf(q)] = null;
+      if (!m.palettes.some(Boolean)) break;
+    }
+    if (!m.palettes.some((q) => q?.gpu.length)) break;
+    emplacements[i].machine = tourne(m);
+    i += 1;
+  }
+  for (const e of emplacements.slice(i)) e.ouvert = true;
+  assert.ok(emplacements.some((e) => e.ouvert && !e.machine), 'il reste une place vide');
+  p.etat.contrats.prochain = 6;
+  vivre(p, 240, { fini: () => p.combien('lieu-achete') > 0 });
+  assert.ok(p.combien('lieu-achete') > 0, `toujours bloqués sur : ${JSON.stringify(p.robots.plan)}`);
 });
 
 test('le catalogue peut grandir dans n’importe quel ordre : le plan compare les cartes, pas leur rang', () => {

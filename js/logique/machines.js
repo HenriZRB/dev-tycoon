@@ -82,8 +82,17 @@ export const pieceManquante = (m) => manquantes(m)[0] ?? null;
 /** Consommation d'une pièce, en watts. Une alimentation et une tour en fournissent : elles n'en prennent pas. */
 export const consomme = (type, niveau) => (type === 'alimentation' || type === 'tour' ? 0 : infos(type, niveau).watts ?? 0);
 
-/** Consommation en watts quand la machine tourne. */
-export const watts = (m) => piecesDe(m).reduce((somme, [type, niveau]) => somme + consomme(type, niveau), 0);
+/** Consommation en watts quand la machine tourne. Les tours se comptent par centaines : pas de liste intermédiaire. */
+export function watts(m) {
+  if (m.genre === 'pc') return piecesDe(m).reduce((somme, [type, niveau]) => somme + consomme(type, niveau), 0);
+  let somme = 0;
+  for (const p of m.palettes) {
+    if (!p) continue;
+    somme += infos('palette', p.niveau).watts;
+    for (const n of p.gpu) somme += infos('carteGraphique', n).watts;
+  }
+  return somme;
+}
 
 export function temperature(m) {
   const { base, pente } = CONFIG.chaleur;
@@ -106,8 +115,14 @@ export function puissance(m) {
     const bonus = ['carteMere', 'processeur', 'memoire'].reduce((b, t) => b * infos(t, m.pieces[t]).bonus, 1);
     return m.gpu.reduce((s, n) => s + infos('carteGraphique', n).tf, 0) * bonus * allure(m);
   }
-  return m.palettes.reduce((total, p) => (p
-    ? total + p.gpu.reduce((s, n) => s + infos('carteGraphique', n).tf, 0) * infos('palette', p.niveau).bonus : total), 0);
+  let total = 0;
+  for (const p of m.palettes) {
+    if (!p) continue;
+    let tf = 0;
+    for (const n of p.gpu) tf += infos('carteGraphique', n).tf;
+    total += tf * infos('palette', p.niveau).bonus;
+  }
+  return total;
 }
 
 /** Cette pièce se monte-t-elle dans ce genre de machine, « pc » ou « tour » ? Une carte de joueur va dans les deux. */

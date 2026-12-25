@@ -4,20 +4,25 @@ import { fusionner, jeter } from './fusion.js';
 import { apercu, apercuCable, empreinte, pancarte } from './machines3d.js';
 import { modele } from './objets.js';
 import { HANGARS, TOUR } from './plan.js';
-import { etage, placeCarte } from './tours.js';
+import { mouler, silhouette } from './silhouettes.js';
+import { etage, placeCarte, sansVoisine } from './tours.js';
 
 /**
  * Tours des hangars. Toutes les pièces identiques sont dessinées en une fois (instances) :
  * vingt tours pleines coûtent à peine plus qu'une seule. Les tours proches du joueur
- * utilisent les modèles détaillés, les autres des versions légères.
+ * utilisent les modèles détaillés, les autres des versions légères : une silhouette si elles tournent.
  */
 
 const PROCHE = 4.6;
 const MAX_PROCHES = 3;
 /** Sous cette distance, la tour la plus proche montre aussi ses plus petits détails : vis, grilles, inscriptions. */
 const TOUT_PRES = 2.4;
+/** Silhouettes gardées en réserve, même si plus aucune tour ne leur ressemble. */
+const SILHOUETTES = 20;
 /** Matières dont une tour peut avoir besoin, préparées dès le chargement. */
-const MATIERES = ['grain', 'brosse', 'metal', 'plastique', 'mat', 'laque', 'tresse', 'circuit', 'grille', 'lumineux', 'etiquette', 'neon', 'gravure', 'gravureNeon', 'pale'];
+const MATIERES = ['grain', 'brosse', 'metal', 'plastique', 'mat', 'laque', 'tresse', 'circuit', 'grille', 'lumineux', 'etiquette', 'neon', 'gravure', 'gravureNeon', 'pale', 'decalque', 'decalqueNeon', 'acrylique', 'ecranCarte', 'halo'];
+/** Celles qui s'éteignent avec la tour. */
+const LAMPES = ['lumineux', 'neon', 'gravureNeon', 'decalqueNeon', 'ecranCarte', 'halo'];
 const un = new Vector3(1, 1, 1);
 const m1 = new Matrix4();
 const m2 = new Matrix4();
@@ -65,10 +70,11 @@ export class Tours3D {
         const tourne = Math.abs(Math.sin(p.cap)) > 0.5;
         const dx = (tourne ? TOUR.p : TOUR.l) / 2;
         const dz = (tourne ? TOUR.l : TOUR.p) / 2;
-        const boite = collisions.mobile({ x0: p.x - dx, x1: p.x + dx, y0: 0, y1: TOUR.h, z0: p.z - dz, z1: p.z + dz, active: false });
+        const boite = { x0: p.x - dx, x1: p.x + dx, y0: 0, y1: TOUR.h, z0: p.z - dz, z1: p.z + dz, active: false };
+        collisions.ajouter([boite]);
         return { rang, x: p.x, z: p.z, cap: p.cap, base, boite, pancarte: null };
       });
-      this.lieux.set(id, { id, h, groupe, places, lots: new Map(), proches: new Set(), toutPres: null, angle: 0 });
+      this.lieux.set(id, { id, h, groupe, places, lots: new Map(), proches: new Set(), toutPres: null, angle: 0, ouvert: h.quartier === 'centre' });
     }
     partie.sur('machine', ({ lieu, rang }) => {
       if (this.lieux.has(lieu) && !this.vols.some((v) => v.cle === `${lieu}/${rang}`)) this.rafraichir(lieu);
@@ -83,21 +89,29 @@ export class Tours3D {
     for (const id of this.lieux.keys()) this.rafraichir(id);
   }
 
+  /** On va pour la première fois dans ce quartier : ses tours se fabriquent, et se tiendront à jour. */
+  ouvrir(quartier) {
+    for (const vue of this.lieux.values()) if (vue.h.quartier === quartier && !vue.ouvert) {
+      vue.ouvert = true;
+      this.rafraichir(vue.id);
+    }
+  }
+
   /** Matière propre aux instances, pour ne pas partager un programme avec les objets simples. */
   #matiere(m) {
     if (!this.clones.has(m)) {
       const copie = m.clone();
       copie.envMapIntensity = m.envMapIntensity;
-      copie.userData.lampe = m === this.matieres.lumineux || m === this.matieres.neon || m === this.matieres.gravureNeon;
+      copie.userData.lampe = LAMPES.some((nom) => m === this.matieres[nom]);
       this.clones.set(m, copie);
     }
     return this.clones.get(m);
   }
 
-  #gabarit(type, niveau) {
+  #gabarit(type, niveau, tour = null) {
     const cle = `${type}/${niveau}`;
     if (!this.gabarits.has(cle)) {
-      const f = fusionner(modele(type, niveau, true), { matierePale: this.matieres.pale });
+      const f = tour ? mouler(tour, this.matieres) : fusionner(modele(type, niveau, true), { matierePale: this.matieres.pale });
       const { rotors, fins } = f.userData;
       // Les hélices de même forme se dessinent toutes ensemble.
       const groupes = new Map();
@@ -123,12 +137,13 @@ export class Tours3D {
     });
   }
 
-  #lot(vue, type, niveau) {
+  /** tour : la machine à mouler, pour une silhouette. */
+  #lot(vue, type, niveau, tour = null) {
     const cle = `${type}/${niveau}`;
     if (!vue.lots.has(cle)) {
-      const g = this.#gabarit(type, niveau);
+      const g = this.#gabarit(type, niveau, tour);
       const n = vue.places.length;
-      const max = { tour: n, tourLoin: n, cablesTour: n, palette: MAX_PROCHES * 4, paletteLoin: n * 4, cartePalette: MAX_PROCHES * 32, carteVoisine: MAX_PROCHES * 32, carteLoin: n * 32 }[type];
+      const max = { silhouette: n, tour: n, tourLoin: n, cablesTour: n, cablesLoin: n, palette: MAX_PROCHES * 4, paletteLoin: n * 4, cartePalette: MAX_PROCHES * 32, carteVoisine: MAX_PROCHES * 32, carteLoin: n * 32 }[type];
       const creer = ({ geometrie, matiere, fin }, nombre) => {
         const mesh = new InstancedMesh(geometrie, matiere, nombre);
         mesh.count = 0;
@@ -145,12 +160,13 @@ export class Tours3D {
 
   rafraichir(id) {
     const vue = this.lieux.get(id);
+    if (!vue.ouvert) return;
     const lieu = this.partie.etat.lieux[id];
     for (const lot of vue.lots.values()) Object.assign(lot, { liste: [], details: 0 });
     // Ce qui est tout près passe en tête de liste : les détails minuscules ne se dessinent que pour ce début.
     let detail = false;
-    const ajouter = (type, niveau, matrice, marche) => {
-      const lot = this.#lot(vue, type, niveau);
+    const ajouter = (type, niveau, matrice, marche, tour) => {
+      const lot = this.#lot(vue, type, niveau, tour);
       if (lot.liste.length >= lot.max) return;
       lot.liste[detail ? 'unshift' : 'push']({ matrice, marche });
       if (detail) lot.details += 1;
@@ -183,14 +199,18 @@ export class Tours3D {
       const pres = vue.proches.has(p.rang);
       detail = vue.toutPres === p.rang;
       ombres.push(p.base);
+      if (!pres && m.marche) {
+        ajouter('silhouette', silhouette(m), p.base, true, m);
+        continue;
+      }
       ajouter(pres ? 'tour' : 'tourLoin', m.niveau, p.base, m.marche);
-      if (m.courant) ajouter('cablesTour', 0, p.base, true);
+      if (m.courant) ajouter(pres ? 'cablesTour' : 'cablesLoin', 0, p.base, true);
       m.palettes.forEach((pal, i) => {
         if (!pal) return;
         ajouter(pres ? 'palette' : 'paletteLoin', pal.niveau, new Matrix4().multiplyMatrices(p.base, place(0, etage(i), 0)), m.marche);
         pal.gpu.forEach((n, r) => {
           const c = placeCarte(pal.niveau, r);
-          const complete = detail || CONFIG.pieces.carteGraphique.modeles[n].pro;
+          const complete = detail || sansVoisine(n);
           ajouter(pres ? (complete ? 'cartePalette' : 'carteVoisine') : 'carteLoin', n, new Matrix4().multiplyMatrices(p.base, place(c.x, etage(i) + c.y, c.z)), m.marche);
         });
       });
@@ -224,6 +244,23 @@ export class Tours3D {
     vue.ombres.instanceMatrix.needsUpdate = true;
     vue.ombres.boundingSphere = null;
     this.#tournerRotors(vue, true);
+    this.#elaguer();
+  }
+
+  /** Oublie les silhouettes qui ne servent plus, quand il y en a trop. */
+  #elaguer() {
+    const cles = [...this.gabarits.keys()].filter((cle) => cle.startsWith('silhouette/'));
+    if (cles.length <= SILHOUETTES) return;
+    for (const cle of cles) {
+      const vues = [...this.lieux.values()].filter((v) => v.lots.has(cle));
+      if (vues.some((v) => v.lots.get(cle).liste.length)) continue;
+      for (const v of vues) {
+        for (const mesh of v.lots.get(cle).parties) mesh.removeFromParent().dispose();
+        v.lots.delete(cle);
+      }
+      for (const { geometrie } of this.gabarits.get(cle).parties) geometrie.dispose();
+      this.gabarits.delete(cle);
+    }
   }
 
   #tournerRotors(vue, force = false) {
@@ -234,11 +271,13 @@ export class Tours3D {
           if (!marche && !force) return;
           bouge = true;
           r.poses.forEach(({ locale, vitesse }, k) => {
+            if (force && r.mesh.instanceColor) r.mesh.setColorAt(i * r.poses.length + k, marche ? allume : eteint);
             m2.makeRotationFromQuaternion(q.setFromAxisAngle(axeZ, marche ? vue.angle * vitesse * 2.2 : 0));
             r.mesh.setMatrixAt(i * r.poses.length + k, m1.multiplyMatrices(matrice, locale).multiply(m2));
           });
         });
         if (bouge) {
+          if (force && r.mesh.instanceColor) r.mesh.instanceColor.needsUpdate = true;
           r.mesh.instanceMatrix.needsUpdate = true;
           r.mesh.boundingSphere = null;
         }

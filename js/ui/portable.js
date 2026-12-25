@@ -7,8 +7,10 @@ import { $, cache, classe, creer, entier, euros, heureTexte, nombre, texte } fro
 import { pointsForts } from './fiches.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
+import { creerPageLieux } from './page-lieux.js';
 import { creerPageProgres } from './page-progres.js';
 import { creerPageRobots } from './page-robots.js';
+import { creerRayonCartes } from './rayon-cartes.js';
 
 /**
  * Le laptop. Sur le bureau, les icônes des applications sont au milieu ; quand on en ouvre une,
@@ -26,7 +28,8 @@ const ELAN = 'cubic-bezier(0.25, 0.8, 0.3, 1)';
 
 const secondes = (s) => (s >= 90 ? `${Math.ceil(s / 60)} min` : `${Math.max(1, Math.ceil(s))} s`);
 
-const vignette = (nom, alt) => creer('img', { src: `assets/vignettes/${nom}.webp`, alt, width: 320, height: 240, decoding: 'async' });
+/** L'image n'est demandée qu'à l'approche de l'écran : certains rayons en ont cinquante. */
+const vignette = (nom, alt) => creer('img', { loading: 'lazy', decoding: 'async', width: 320, height: 240, alt, src: `assets/vignettes/${nom}.webp` });
 
 export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre }) {
   const racine = $('portable');
@@ -48,6 +51,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
   let quantite = 4;
   // Où livrer, pour chaque site. Rien de choisi : là où l'on se trouve.
   let destination = {};
+  // Avec beaucoup de lieux, la liste des adresses ne se déplie qu'à la demande.
+  let adresses = false;
   let vivant = [];
   let fond = '';
   let taches = '';
@@ -143,6 +148,11 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
 
   /* Navigateur : la boutique de pièces */
 
+  const rayonCartes = creerRayonCartes(partie, {
+    vignette, veiller, suivre, rafraichir: () => ouvrir('navigateur'),
+    commander: (niveau, qte, prix, vers) => { if (partie.commander(vers, [{ type: 'carteGraphique', niveau, qte }], prix)) surFermer(); },
+  });
+
   const hangars = () => Object.keys(CONFIG.lieux).filter((id) => id !== 'appart' && partie.etat.lieux[id].achete);
 
   function onglets(liste, actif, choisir) {
@@ -163,7 +173,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
       if (possibles.length > 1) contenu.append(livrer(possibles, vers));
       if (categorie === 'packs') contenu.append(...annonce());
       if (vers !== 'appart' && categorie !== 'carteGraphique') contenu.append(creer('p', { classe: 'conseil', texte: 'Ça se monte dans un PC, à l’appartement. Pour un hangar, regarde plutôt les tours dans « Data center ».' }));
-      contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
+      if (categorie === 'carteGraphique') contenu.append(...rayonCartes('pc', { vers }));
+      else contenu.append(categorie === 'packs' ? packs(vers) : produits(categorie, { vers }));
     } else if (rayon === 'deco') {
       if (partie.etat.stats.machines) decoration(contenu);
       else contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'D’abord un premier PC' }), creer('p', { texte: 'Fais tourner ton IA, puis reviens ici pour aménager ton appartement.' })));
@@ -171,7 +182,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
       refuge(contenu);
     } else if (!hangars().length) {
       contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
-        creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Déménager ».` })));
+        creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Lieux ».` })));
     } else {
       dataCenter(contenu);
     }
@@ -198,13 +209,16 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     return [destination[rayon], defaut].find((id) => possibles.includes(id)) ?? possibles.at(-1);
   }
 
-  /** Choix de l'adresse de livraison. */
+  /** Choix de l'adresse de livraison. Au-delà de quatre, on montre celle qui est prise, celle d'ici, et « Ailleurs ». */
   function livrer(possibles, vers, choisir = (id) => { destination[rayon] = id; ouvrir('navigateur'); }) {
     const ici = lieu();
     const choix = creer('div', { classe: 'livrer' });
     if (possibles.length > 1) {
+      const longue = possibles.length > 4;
+      const visibles = longue && !adresses ? possibles.filter((id) => id === vers || id === ici) : possibles;
       choix.append(creer('span', { texte: 'Livrer à' }));
-      for (const id of possibles) choix.append(creer('button', { type: 'button', classe: id === vers ? 'actif' : '', 'data-livrer': id, clic: () => choisir(id), texte: id === ici ? `${CONFIG.lieux[id].nom} (ici)` : CONFIG.lieux[id].nom }));
+      for (const id of visibles) choix.append(creer('button', { type: 'button', classe: id === vers ? 'actif' : '', 'data-livrer': id, clic: () => { adresses = false; choisir(id); }, texte: `${longue ? CONFIG.lieux[id].court : CONFIG.lieux[id].nom}${id === ici ? ' (ici)' : ''}` }));
+      if (visibles.length < possibles.length) choix.append(creer('button', { type: 'button', 'data-adresses': '', texte: 'Ailleurs', clic: () => { adresses = true; ouvrir(appli); } }));
     } else {
       choix.append(creer('span', { texte: `Livré ${vers === ici ? 'ici' : 'à'} : ${CONFIG.lieux[vers].nom}` }));
     }
@@ -267,12 +281,13 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     const choix = livrer(hangars(), vers);
     const parLot = categorieTour === 'palette' || categorieTour === 'carteGraphique';
     if (parLot) {
-      choix.append(creer('span', { classe: 'espace', texte: 'Quantité' }));
-      for (const n of CONFIG.quantites) choix.append(creer('button', { type: 'button', classe: n === quantite ? 'actif' : '', 'data-quantite': n, clic: () => { quantite = n; ouvrir('navigateur'); }, texte: `×${n}` }));
+      choix.append(creer('div', { classe: 'quantites' }, creer('span', { texte: 'Quantité' }),
+        ...CONFIG.quantites.map((n) => creer('button', { type: 'button', classe: n === quantite ? 'actif' : '', 'data-quantite': n, clic: () => { quantite = n; ouvrir('navigateur'); }, texte: `×${n}` }))));
     }
     contenu.append(choix);
     if (categorieTour === 'packsTour') contenu.append(toursCompletes(vers));
-    else contenu.append(produits(categorieTour, { vers, qte: parLot ? quantite : 1, pro: true }));
+    else if (categorieTour === 'carteGraphique') contenu.append(...rayonCartes('tour', { vers, qte: quantite }));
+    else contenu.append(produits(categorieTour, { vers, qte: parLot ? quantite : 1 }));
   }
 
   function toursCompletes(vers) {
@@ -314,10 +329,9 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     return liste;
   }
 
-  function produits(type, { vers, qte = 1, pro = false }) {
+  function produits(type, { vers, qte = 1 }) {
     const liste = creer('ul', { classe: 'produits' });
     catalogue(type).forEach(({ niveau, ...m }) => {
-      if (m.pro && !pro) return;
       const prix = m.prix * qte;
       const acheter = creer('button', { type: 'button', classe: 'achat', 'data-produit': `${type}-${niveau}`, texte: 'Acheter', clic: () => { if (partie.commander(vers, [{ type, niveau, qte }], prix)) surFermer(); } });
       veiller(acheter, () => classe(acheter, 'trop-cher', partie.etat.argent < prix));
@@ -437,6 +451,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     for (const id of hangars()) {
       const { emplacements } = partie.etat.lieux[id];
       const pleins = emplacements.filter((e) => e.machine);
+      if (!pleins.length) continue;
       const cartes = pleins.reduce((s, e) => s + remplissage(e.machine).cartes, 0);
       const arretees = pleins.filter((e) => !e.machine.marche).length;
       liste.append(creer('li', {}, creer('b', { texte: CONFIG.lieux[id].nom }), creer('span', { texte: `${pleins.length} tours sur ${emplacements.length}` }), creer('span', { texte: `${cartes} cartes graphiques` }),
@@ -477,37 +492,20 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     return [titre, liste];
   }
 
-  /* Déménager : les lieux qu'on a, ceux qu'on peut acheter */
-
-  function lieux() {
-    const boite = page('lieux', creer('p', { classe: 'conseil', texte: 'Tes machines restent où elles sont et continuent de gagner de l’argent. Dans le nouveau local tu repars à vide : commande ce qu’il te faut sur place.' }));
-    const liste = creer('ul');
-    for (const [id, { nom, prix, emplacements, electricite, machine }] of Object.entries(CONFIG.lieux)) {
-      const { achete } = partie.etat.lieux[id];
-      const allumees = partie.machines(id).filter((m) => m.marche).length;
-      const quoi = machine === 'pc' ? 'PC' : allumees > 1 || !achete ? 'tours' : 'tour';
-      const max = electricite.at(-1).watts;
-      const etat = achete
-        ? (allumees ? `${allumees} ${quoi} en marche, ${nombre(partie.puissance(id))} TF` : 'Aucune machine en marche')
-        : `Jusqu’à ${emplacements.length} ${quoi}, ${entier(max)} W`;
-      const partir = () => { if (partie.etat.lieux[id].achete || partie.acheterLieu(id)) surPartir(id); };
-      liste.append(creer(
-        'li', { classe: 'lieu' },
-        vignette(`lieu-${id}`, ''),
-        creer('div', {}, creer('h3', { texte: nom }), creer('p', { texte: etat })),
-        id === lieu() ? creer('span', { classe: 'ici', texte: 'Tu es ici' })
-          : bouton(achete ? 'Y aller' : 'Déménager', achete ? null : prix, partir, achete ? { 'data-aller': id } : { classe: 'achat plein', 'data-demenager': id }),
-      ));
-    }
-    boite.firstElementChild.append(liste);
-    corps.replaceChildren(boite);
-  }
-
   const pageRobots = creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ici: lieu, chezSoi: () => ['appart', ...hangars()], ouvrir: (nom, seule) => (seule ? rafraichir(nom) : ouvrir(nom)) });
 
+  const pageLieux = creerPageLieux(partie, { page, bouton, veiller, ici: lieu, partir: surPartir });
   const pageProgres = creerPageProgres(partie, { page, suivre, veiller, ouvrir, surRevendre });
 
-  const ECRANS = { navigateur: boutique, mail, ia: monIA, robots: (neuve) => corps.replaceChildren(pageRobots(neuve)), lieux };
+  const ECRANS = {
+    navigateur: boutique, mail, ia: monIA,
+    robots: (neuve) => corps.replaceChildren(pageRobots(neuve)),
+    lieux: (neuve) => {
+      const { boite, montrer } = pageLieux();
+      corps.replaceChildren(boite);
+      if (neuve) montrer();
+    },
+  };
 
   /** Les icônes glissent entre le milieu du bureau et le dock. */
   function glisser(avant) {
@@ -545,6 +543,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     pages.replaceChildren();
     if (nom === 'accueil') corps.replaceChildren();
     else ECRANS[nom](autre);
+    const onglet = pages.querySelector('.actif');
+    if (onglet) pages.scrollLeft = onglet.offsetLeft - (pages.clientWidth - onglet.offsetWidth) / 2;
     if (defile && corps.firstElementChild) corps.firstElementChild.scrollTop = defile;
     if (avant) glisser(avant);
     if (avant && nom !== 'accueil') deployer(nom);
@@ -570,6 +570,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
       voletIA = 'direct';
       appli = 'accueil';
       destination = {};
+      adresses = false;
       rendreFond(true);
       ouvrir(nom);
       racine.hidden = false;
@@ -583,7 +584,7 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     },
     /** Ce qui est affiché : change quand le contenu de la page change. */
     get page() {
-      return [appli, rayon, categorie, categorieTour, voletIA].join('/');
+      return [appli, rayon, categorie, categorieTour, rayonCartes.page(), voletIA].join('/');
     },
     /** Premier bouton à proposer sur cette page, à la manette. */
     depart: () => (appli === 'accueil' ? applis.querySelector(`.appli-${precedente ?? 'navigateur'}`) : corps.querySelector('.achat, [data-regler]') ?? corps.querySelector('.lien, .onglets .actif') ?? $('portable-retour')),

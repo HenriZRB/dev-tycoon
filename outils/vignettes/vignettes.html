@@ -4,6 +4,7 @@ import * as THREE from '../../js/lib/three.js';
 import { CONFIG } from '../../js/config.js';
 import { creerMatieres } from '../../js/monde/matieres.js';
 import { cablesInternes, colis, preparerObjets, modele, SUPPORTS, vitreBoitier } from '../../js/monde/objets.js';
+import { MODULES } from '../../js/monde/pieces/cartes/fiches.js';
 import { etage, placeCarte } from '../../js/monde/tours.js';
 import { modeleDeco } from '../../js/monde/maison/deco3d.js';
 import { preparerMaison } from '../../js/monde/maison/planche.js';
@@ -130,6 +131,11 @@ window.rendre = (nom, taille = [480, 360]) => {
   }
   else if (type === 'packtour') { o = tourComplete(CONFIG.packsTour.find((p) => p.id === niv)); o.rotation.set(0.05, -0.42, 0); }
   else if (type === 'pack') { o = assembler(CONFIG.packs.find((p) => p.id === niv).pieces); o.rotation.set(0.1, -0.5, 0); }
+  else if (type === 'carteGraphique' && MODULES[CONFIG.pieces.carteGraphique.modeles[+niv].nom]) {
+    // Un module se montre debout, de trois quarts.
+    const m = modele(type, +niv); m.rotation.x = -Math.PI / 2;
+    o = new THREE.Group(); o.add(m); o.rotation.set(0.15, -0.48, 0);
+  }
   else { o = modele(type, +niv); const [x, y, z] = POSES[type]; o.rotation.set(x, y, z); }
   // Sur fond blanc, une lampe trop forte perd sa couleur.
   matieres.lumineux.color.setScalar(type === 'deco' ? 0.62 : 1);

@@ -24,6 +24,10 @@ const ETAPES = [
 
 const LEVER = 6;
 const COUCHER = 20;
+/** Où la brume commence, et où l'on ne voit plus rien. */
+const BRUME = [40, 260];
+/** Les mêmes, sous la pluie ou la neige. */
+const VOILE = [12, 135];
 
 const SOMMETS = /* glsl */`
 varying vec3 vDir;
@@ -35,7 +39,7 @@ void main() {
 
 const FRAGMENTS = /* glsl */`
 uniform vec3 uSoleil; uniform vec3 uLune; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uDirect;
-uniform float uNuit; uniform float uTemps; uniform sampler2D tNuages;
+uniform float uNuit; uniform float uTemps; uniform float uOrage; uniform sampler2D tNuages;
 varying vec3 vDir;
 float hasard( vec3 p ) { return fract( sin( dot( p, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 ); }
 void main() {
@@ -51,10 +55,11 @@ void main() {
     vec2 p = d.xz / ( d.y + 0.12 );
     float n = texture2D( tNuages, p * 0.045 + vec2( uTemps * 0.0006, 0.0 ) ).r * 0.62
             + texture2D( tNuages, p * 0.13 + vec2( uTemps * 0.0011, 0.2 ) ).g * 0.38;
-    float couvert = smoothstep( 0.52, 0.74, n ) * smoothstep( 0.01, 0.16, d.y );
+    float couvert = smoothstep( 0.52 - uOrage * 0.4, 0.74 - uOrage * 0.24, n ) * smoothstep( 0.01, 0.16 - uOrage * 0.1, d.y );
     vec3 eclaire = mix( uHorizon, vec3( 1.0 ), 0.45 ) * ( 0.85 + 0.6 * pow( s, 4.0 ) ) ;
     vec3 nuage = mix( eclaire + uDirect * pow( s, 12.0 ) * 0.4, uZenith * 1.6 + vec3( 0.02 ), uNuit );
-    c = mix( c, nuage, couvert * mix( 0.85, 0.55, uNuit ) );
+    nuage = mix( nuage, uHorizon * ( 0.3 + 1.1 * n ), uOrage );
+    c = mix( c, nuage, couvert * mix( mix( 0.85, 0.55, uNuit ), 1.0, uOrage ) );
   }
   c += uDirect * smoothstep( 0.99955, 0.9998, s ) * 6.0 * jour;
   // Lune et étoiles
@@ -80,6 +85,7 @@ export class Ciel {
       uDirect: { value: new Color() },
       uNuit: AMBIANCE.uNuit,
       uTemps: AMBIANCE.uTemps,
+      uOrage: { value: 0 },
       tNuages: { value: null },
     };
     const nuages = new TextureLoader().load('assets/textures/nuages.webp');
@@ -104,17 +110,24 @@ export class Ciel {
 
     this.ambiant = new HemisphereLight(0xffffff, 0x444444, 1);
     scene.add(this.ambiant);
-    scene.fog = new Fog(0xffffff, 40, 260);
+    scene.fog = new Fog(0xffffff, ...BRUME);
 
     this.direction = new Vector3();
     // Couleur moyenne du ciel, pour la lumière cuite
     this.radiance = new Color();
     this.etat = { zenith: new Color(), horizon: new Color(), direct: new Color(), haut: new Color(), bas: new Color(), force: 1, ambiance: 1 };
     this.porteeOmbre = 0;
+    /** Le temps qu'il fait (voir meteo/meteo.js), de 0 à 1 : ciel bouché, ce qui tombe devant les yeux, et un éclair. */
+    this.temps = { couvert: 0, voile: 0, eclair: 0 };
+    this.gris = new Color();
   }
 
-  /** heure : 0 à 24. interieur : 0 dehors, 1 dans une pièce fermée. */
-  regler(heure, position, interieur = 0) {
+  /**
+   * heure : 0 à 24. interieur : 0 dehors, 1 dans une pièce fermée.
+   * climat : le temps qu'il fait dans un lieu à part, ou null. Il remplace ce qu'il cite : zenith, horizon, direct, haut, bas (couleurs),
+   * force, ambiance, nuit, soleil (sa direction), orage (0 à 1), brume [près, loin], dome (faux : il apporte son propre ciel).
+   */
+  regler(heure, position, interieur = 0, climat = null) {
     const h = ((heure % 24) + 24) % 24;
     let i = 1;
     while (ETAPES[i].h < h) i += 1;
@@ -125,17 +138,28 @@ export class Ciel {
     for (const nom of ['zenith', 'horizon', 'direct', 'haut', 'bas']) etat[nom].lerpColors(a[nom], b[nom], t);
     etat.force = MathUtils.lerp(a.force, b.force, t);
     etat.ambiance = MathUtils.lerp(a.ambiance, b.ambiance, t);
+    const { couvert, voile } = climat ? { couvert: 0, voile: 0 } : this.temps;
+    if (couvert) this.#couvrir(couvert, climat ? 0 : this.temps.eclair);
+    if (climat) for (const nom of Object.keys(etat)) if (climat[nom] !== undefined) {
+      if (etat[nom].isColor) etat[nom].copy(climat[nom]);
+      else etat[nom] = climat[nom];
+    }
 
     const { uSoleil, uLune, uZenith, uHorizon, uDirect, uNuit } = this.uniformes;
     const angle = ((h - LEVER) / (COUCHER - LEVER)) * Math.PI;
     uSoleil.value.set(Math.cos(angle), Math.sin(angle) * 0.86, 0.52).normalize();
     uNuit.value = MathUtils.clamp(Math.max(MathUtils.smoothstep(h, 19.2, 20.6), 1 - MathUtils.smoothstep(h, 5.2, 6.6)), 0, 1);
+    if (climat?.soleil) uSoleil.value.copy(climat.soleil);
+    if (climat?.nuit !== undefined) uNuit.value = climat.nuit;
+    this.uniformes.uOrage.value = climat?.orage ?? couvert * 0.85;
+    this.dome.visible = climat?.dome !== false;
+    [this.scene.fog.near, this.scene.fog.far] = climat?.brume ?? BRUME.map((d, i) => MathUtils.lerp(d, VOILE[i], voile));
     uZenith.value.copy(etat.zenith);
     uHorizon.value.copy(etat.horizon);
     uDirect.value.copy(etat.direct);
 
     // La lune prend le relais quand le soleil passe sous l'horizon.
-    const estNuit = h > 20.3 || h < 5.7;
+    const estNuit = !climat?.soleil && (h > 20.3 || h < 5.7);
     this.direction.copy(estNuit ? uLune.value : uSoleil.value);
     if (!estNuit) this.direction.y = Math.max(this.direction.y, 0.09);
     this.direction.normalize();
@@ -153,6 +177,19 @@ export class Ciel {
 
     this.scene.fog.color.copy(etat.horizon).lerp(etat.zenith, 0.25);
     this.#ombre(position, interieur);
+  }
+
+  /** Un ciel bouché : tout tire vers le gris, le soleil ne perce plus, et la lumière vient de partout. Un éclair blanchit tout un instant. */
+  #couvrir(k, eclair) {
+    const { etat, gris } = this;
+    const clair = etat.horizon.r * 0.3 + etat.horizon.g * 0.55 + etat.horizon.b * 0.15 + eclair * 0.9;
+    gris.setRGB(clair * 0.8, clair * 0.84, clair * 0.9);
+    etat.horizon.lerp(gris, 0.86 * k);
+    etat.zenith.lerp(gris.multiplyScalar(0.74), 0.86 * k);
+    etat.haut.lerp(gris, 0.5 * k);
+    etat.direct.lerp(gris, 0.6 * k);
+    etat.force *= 1 - 0.82 * k;
+    etat.ambiance *= 1 + 0.25 * k + 2.4 * eclair;
   }
 
   /** La carte d'ombre suit le joueur, calée sur ses propres pixels pour ne pas scintiller. */

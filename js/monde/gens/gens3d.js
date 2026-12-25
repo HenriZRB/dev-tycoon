@@ -17,8 +17,8 @@ const MASQUE = COLONNES - 1;
 const LOIN = 70;
 /** Finesse des formes, plus petit détail gardé, jusqu'à quelle distance, et pour combien de personnes au plus. */
 const FINESSES = [[0.72, 0, 5, 2], [0.42, 0.03, 11, 4], [0.1, 0.083, LOIN, PLACES]];
-/** On trie nous-mêmes ce qui se voit. Ce volume évite seulement que la passe des ombres dessine tout le monde une seconde fois. */
-const QUARTIER = new Sphere(new Vector3(-10, 0, 0), 220);
+/** On trie nous-mêmes ce qui se voit. Ce volume, qui couvre la ville et le port, évite seulement que la passe des ombres dessine tout le monde une seconde fois. */
+const QUARTIER = new Sphere(new Vector3(180, 0, 0), 480);
 
 const TRANSFORMER = /* glsl */`
 attribute float aOs; attribute float aTeinte; attribute float aOption; uniform highp sampler2D uPoses; uniform int uDepart;

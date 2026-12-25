@@ -1,6 +1,6 @@
 /** Bureau du laptop : ce que partagent sa page et son écran dans la pièce. */
 
-export const APPLIS = [['navigateur', 'Navigateur'], ['mail', 'Mail'], ['ia', 'Mon IA'], ['robots', 'Robots'], ['lieux', 'Déménager']];
+export const APPLIS = [['navigateur', 'Navigateur'], ['mail', 'Mail'], ['ia', 'Mon IA'], ['robots', 'Robots'], ['lieux', 'Lieux']];
 
 /** Le fond d'écran suit l'heure du jeu : [à partir de, nom]. */
 const FONDS = [[20.5, 'nuit'], [17.5, 'soir'], [9.5, 'jour'], [5.5, 'matin'], [0, 'nuit']];

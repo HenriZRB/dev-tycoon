@@ -1,5 +1,6 @@
 import { BufferAttribute, Color } from '../lib/three.js';
 import { CUITES } from './constructeur.js';
+import { AMBIANCE } from './matieres.js';
 
 /**
  * Lumière douce calculée d'avance (voir outils/lumiere) : pour chaque sommet du décor,
@@ -22,22 +23,73 @@ const DOSAGES = [
 ];
 
 const SOMMETS = /* glsl */`
-attribute vec4 aCiel; attribute vec4 aLampes; varying vec3 vCiel; varying vec3 vLampes; uniform float uPlancher;`;
+attribute vec4 aCiel; attribute vec4 aLampes; varying vec3 vCiel; varying vec3 vLampes; varying vec3 vMonde; uniform float uPlancher;`;
 const FRAGMENTS = /* glsl */`
-varying vec3 vCiel; varying vec3 vLampes;
-uniform vec3 uCielCuit; uniform vec3 uLampesCuites; uniform float uNiveau;`;
+varying vec3 vCiel; varying vec3 vLampes; varying vec3 vMonde;
+uniform vec3 uCielCuit; uniform vec3 uLampesCuites; uniform float uNiveau;
+uniform float uDehors; uniform float uMouille; uniform float uNeige;
+float hasardMeteo( vec2 p ) { p = fract( p * vec2( 0.12334, 0.45621 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+float grainMeteo( vec2 p ) {
+  vec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( hasardMeteo( i ), hasardMeteo( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hasardMeteo( i + vec2( 0.0, 1.0 ) ), hasardMeteo( i + vec2( 1.0 ) ), f.x ), f.y );
+}`;
+
+/**
+ * Le temps qu'il fait sur le décor : ce qui voit le ciel et regarde vers le haut se mouille ou blanchit. La lumière cuite sait déjà
+ * ce qui est à l'abri. Sur la chaussée, les roues repoussent la neige.
+ */
+const METEO = /* glsl */`#include <normal_fragment_maps>
+if ( uDehors * ( uMouille + uNeige ) > 0.004 ) {
+  float haut = inverseTransformDirection( normal, viewMatrix ).y;
+  float ouvert = smoothstep( 0.07, 0.17, dot( vCiel, vec3( 0.3333 ) ) );
+  float grain = grainMeteo( vMonde.xz * 1.3 ) * 0.62 + grainMeteo( vMonde.xz * 6.1 + 3.7 ) * 0.38;
+  if ( uMouille > 0.004 ) {
+    float eau = uMouille * ouvert * smoothstep( 0.35, 0.8, haut );
+    float flaque = eau * smoothstep( 0.5, 0.62, grainMeteo( vMonde.xz * 0.6 + 9.0 ) * 0.72 + grain * 0.28 - ( 1.0 - uMouille ) * 0.4 );
+    diffuseColor.rgb *= 1.0 - 0.45 * eau;
+    roughnessFactor = mix( roughnessFactor, mix( 0.36, 0.04, flaque ), eau );
+    normal = normalize( mix( normal, nonPerturbedNormal, flaque ) );
+  }
+  if ( uNeige > 0.004 ) {
+    // Elle comble les creux : le relief fin de la matière compte peu.
+    float pose = inverseTransformDirection( normalize( mix( nonPerturbedNormal, normal, 0.25 ) ), viewMatrix ).y;
+    float route = 1.0 - smoothstep( -0.08, -0.03, vMonde.y );
+    float traces = route * ( smoothstep( 0.42, 0.2, abs( abs( vMonde.z - 0.31 ) - 0.72 ) ) + smoothstep( 0.42, 0.2, abs( abs( vMonde.z + 2.56 ) - 0.72 ) ) );
+    float neige = smoothstep( 0.0, 0.3, uNeige * 1.35 - ( 1.0 - pose * ouvert ) * 1.45 - ( 1.0 - grain ) * 0.5 - route * 0.34 - traces * 0.8 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.78, 0.83, 0.9 ) * ( 0.94 + 0.06 * grain ), neige );
+    roughnessFactor = mix( roughnessFactor, 0.78, neige );
+    metalnessFactor = mix( metalnessFactor, 0.0, neige );
+    normal = normalize( mix( normal, nonPerturbedNormal, neige * 0.8 ) );
+  }
+}`;
 
 function injecter(programme) {
-  Object.assign(programme.uniforms, this.userData.cuisson);
+  Object.assign(programme.uniforms, { uMouille: AMBIANCE.uMouille, uNeige: AMBIANCE.uNeige }, this.userData.cuisson);
   programme.vertexShader = programme.vertexShader
     .replace('#include <common>', `#include <common>${SOMMETS}`)
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCiel = aCiel.rgb * aCiel.rgb + uPlancher;\nvLampes = aLampes.rgb * aLampes.rgb;');
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCiel = aCiel.rgb * aCiel.rgb + uPlancher;\nvLampes = aLampes.rgb * aLampes.rgb;\nvMonde = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
   programme.fragmentShader = programme.fragmentShader
     .replace('#include <common>', `#include <common>${FRAGMENTS}`)
+    .replace('#include <normal_fragment_maps>', METEO)
     .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       vec3 lumiereCuite = vCiel * uCielCuit + vLampes * uLampesCuites;
       irradiance = lumiereCuite * PI;
       radiance *= clamp( dot( lumiereCuite, vec3( 0.333 ) ) / uNiveau, 0.12, 1.25 );`);
+}
+
+/** Donne à ces maillages la version de leur matière qui reçoit une lumière calculée. reglages : { uDehors, uCielCuit, uLampesCuites, uNiveau, uPlancher }. */
+export function brancher(maillages, reglages, copies = new Map()) {
+  for (const m of maillages) {
+    if (!m.geometry.attributes.aCiel) continue;
+    if (!copies.has(m.material)) {
+      const copie = m.material.clone();
+      copie.envMapIntensity = m.material.envMapIntensity;
+      copie.userData = { cuisson: reglages };
+      copie.onBeforeCompile = injecter;
+      copies.set(m.material, copie);
+    }
+    m.material = copies.get(m.material);
+  }
 }
 
 async function lireCompresse(url) {
@@ -76,7 +128,7 @@ function deplier(donnees, n, plans) {
 export class Lumiere {
   constructor() {
     this.active = false;
-    this.groupes = DOSAGES.map(() => ({ uCielCuit: { value: new Color(1, 1, 1) }, uLampesCuites: { value: new Color(1, 1, 1) }, uNiveau: { value: 0.3 }, uPlancher: { value: 0 } }));
+    this.groupes = DOSAGES.map((_, i) => ({ uDehors: { value: i ? 0 : 1 }, uCielCuit: { value: new Color(1, 1, 1) }, uLampesCuites: { value: new Color(1, 1, 1) }, uNiveau: { value: 0.3 }, uPlancher: { value: 0 } }));
     // Dehors, les ruelles ne sont jamais tout à fait noires.
     this.groupes[0].uPlancher.value = 0.055;
     this.infos = null;
@@ -108,6 +160,7 @@ export class Lumiere {
     for (const [zone, maillages] of Object.entries(zones)) {
       const groupe = GROUPES[zone];
       if (groupe === undefined) continue;
+      if (!copies.has(groupe)) copies.set(groupe, new Map());
       for (const m of maillages) {
         const lot = this.lots.get(m.name);
         if (!lot || !CUITES.has(m.name.split('/')[1])) continue;
@@ -117,15 +170,7 @@ export class Lumiere {
         }
         m.geometry.setAttribute('aCiel', new BufferAttribute(lot.ciel, 4, true));
         m.geometry.setAttribute('aLampes', new BufferAttribute(lot.lampes, 4, true));
-        const cle = `${groupe}/${m.material.uuid}`;
-        if (!copies.has(cle)) {
-          const copie = m.material.clone();
-          copie.envMapIntensity = m.material.envMapIntensity;
-          copie.userData = { cuisson: this.groupes[groupe] };
-          copie.onBeforeCompile = injecter;
-          copies.set(cle, copie);
-        }
-        m.material = copies.get(cle);
+        brancher([m], this.groupes[groupe], copies.get(groupe));
         poses += 1;
       }
     }

@@ -30,30 +30,31 @@ function images(matiere) {
 
 /**
  * echantillons : objets qui n'existent pas encore dans la scène mais serviront plus tard.
- * avancer : reçoit la part faite, de 0 à 1.
+ * avancer : reçoit la part faite, de 0 à 1. racines : ne préparer que ces parties de la scène.
  */
-export async function echauffer({ moteur, scene, reflets, echantillons, avancer }) {
+export async function echauffer({ moteur, scene, reflets, echantillons = [], avancer = () => {}, racines = [scene] }) {
   const { rendu, camera } = moteur;
   const [oeil] = reflets.photographe.children;
   const banc = new Group();
-  banc.add(...echantillons);
+  if (echantillons.length) banc.add(...echantillons);
   scene.add(banc);
 
   // Le temps de la préparation, tout est visible, et chaque objet se dessine seul sur un calque à part.
   const caches = [];
   const objets = [];
-  scene.traverse((o) => {
+  scene.traverse((o) => { if (o.isLight) o.layers.enable(CALQUE); });
+  for (const racine of racines) racine.traverse((o) => {
     if (!o.visible) {
       caches.push(o);
       o.visible = true;
     }
-    if (o.isLight) o.layers.enable(CALQUE);
     if (o.material && o.geometry) objets.push(o);
   });
   const uniques = (cle) => [...new Map(objets.map((o) => [cle(o), o])).values()];
   const genre = (o) => `${o.material.uuid}/${o.isInstancedMesh ? 1 : 0}${o.instanceColor ? 1 : 0}`;
 
   // Les programmes dépendent de la taille des reflets : on en met de provisoires, tout noirs.
+  const ancien = scene.environment;
   const provisoire = moteur.pmrem.fromCubemap(reflets.cible.texture);
   const pourEcran = (action) => {
     scene.environment = provisoire.texture;
@@ -111,7 +112,7 @@ export async function echauffer({ moteur, scene, reflets, echantillons, avancer 
   } finally {
     rendu.setScissorTest(false);
     rendu.setRenderTarget(null);
-    scene.environment = null;
+    scene.environment = ancien;
     provisoire.dispose();
     for (const o of caches) o.visible = false;
     banc.removeFromParent();

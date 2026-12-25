@@ -142,14 +142,20 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
   const { etat, robots } = partie;
   const actuelle = [...previsions.values()].flatMap((v) => v.places).reduce((s, p) => s + p.tf, 0);
   let choix = null;
-  /** gain : la puissance en plus. net : ce que ça coûte vraiment, une fois l'ancien revendu. */
-  const comparer = (prix, net, gain, etape) => {
+  /** Le mieux de ce qui doit attendre qu'on ait monté les cartons déjà arrivés. On n'y pense que s'il n'y a rien d'autre à faire. */
+  let plusTard = null;
+  /** gain : la puissance en plus. net : ce que ça coûte vraiment, une fois l'ancien revendu. bloque : trop de cartons attendent là-bas. */
+  const comparer = (prix, net, gain, etape, bloque = false) => {
     if (gain <= 0) return;
     // Rien ne tourne encore : le plus fort de ce qu'on peut payer, sinon le moins cher.
     const note = actuelle > 0 ? Math.max(0, prix - budget) + net / ((1 + gain / actuelle) ** CONFIG.ia.exposant - 1) : prix > budget ? prix : -gain;
-    if (!choix || note < choix.note) choix = { note, etape };
+    if (bloque && (!plusTard || note < plusTard.note)) plusTard = { note, etape };
+    if (!bloque && (!choix || note < choix.note)) choix = { note, etape };
   };
+  const debordes = new Set(lieux.filter((lieu) => previsions.get(lieu).places.filter((p) => p.attend && p.vive).length >= chantiers));
+  /** Compare tout ce qu'on peut acheter pour cette machine. Vrai si le courant du lieu, au maximum, permet au moins une chose. */
   const machine = (lieu, place, palier, conso, entree = 0) => {
+    let possible = false;
     const { rang, acces } = place;
     const valeur = prixPlace(lieu);
     // Une machine qui attend seulement qu'on lui ouvre un emplacement ne coûte plus rien d'autre.
@@ -157,6 +163,7 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
     for (const o of [...prete, ...offres(place.machine)]) {
       const elec = courant(partie, lieu, palier, conso + o.watts - place.watts);
       if (!elec) continue;
+      possible = true;
       const prix = entree + acces + elec.prix + o.prix;
       comparer(prix, prix - o.reprise + o.cartes * valeur, o.tf - place.tf, () => {
         if (entree) return { but: 'lieu', lieu, rang: 0, articles: [], cout: entree };
@@ -164,11 +171,11 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
         if (elec.combien) return { but: 'electricite', lieu, rang: null, articles: [], cout: CONFIG.lieux[lieu].electricite[palier + 1].prix };
         const but = place.vive ? 'ameliorer' : commencee(place.machine) ? 'finir' : 'machine';
         return { but, lieu, rang, articles: o.articles.map((a) => ({ ...a, pour: `${lieu}/${rang}` })), cout: o.prix };
-      });
+      }, !entree && !acces && !elec.combien && debordes.has(lieu));
     }
+    return possible;
   };
   let complet = true;
-  const debordes = new Set();
   for (const lieu of lieux) {
     const { places, watts: conso } = previsions.get(lieu);
     const palier = etat.lieux[lieu].electricite;
@@ -179,23 +186,24 @@ function planifier(partie, previsions, { budget, lieux, ailleurs, chantiers }) {
       const prix = CONFIG.lieux[lieu].electricite[palier + 1].prix;
       comparer(prix, prix, eteintes, () => ({ but: 'electricite', lieu, rang: null, articles: [], cout: prix }));
     }
-    if (places.some((p) => !p.acces && (p.attend || !p.vive) && !etat.lieux[lieu].emplacements[p.rang].machine?.repos)) complet = false;
-    if (places.filter((p) => p.attend && p.vive).length >= chantiers) debordes.add(lieu);
+    // On finit d'abord ce qui est en cours.
+    if (etat.enRoute.some((c) => c.lieu === lieu) || robots.liste.some((r) => r.lieu === lieu && r.chantier !== null)) complet = false;
     const vues = new Set();
     for (const place of places) {
       // Rien de plus pour une machine qui attend déjà des pièces, ni pour celle que le joueur a éteinte ou qu'il est en train de monter.
       if ((place.attend && place.vive) || etat.lieux[lieu].emplacements[place.rang].machine?.repos || robots.touche(lieu, place.rang)) continue;
       // Deux machines pareilles se valent : la première suffit.
       const liste = offres(place.machine);
-      if (!vues.has(liste)) machine(lieu, place, palier, conso);
+      if (vues.has(liste)) continue;
       vues.add(liste);
+      // Un emplacement ouvert qu'on ne pourra jamais alimenter ne retient personne ici.
+      if (machine(lieu, place, palier, conso) && !place.acces && !place.vive) complet = false;
     }
   }
-  // Un lieu de plus, seulement quand tout est plein et tourne.
+  // Un lieu de plus, seulement quand tout ce qui peut être rempli l'est.
   if (ailleurs && complet) for (const [lieu, { prix, machine: genre }] of Object.entries(CONFIG.lieux)) if (!etat.lieux[lieu].achete) machine(lieu, { rang: 0, acces: 0, machine: vide(genre), watts: 0, tf: 0 }, 0, 0, prix);
-  if (!choix) return null;
-  const plan = choix.etape();
-  return { ...plan, etape: plan.cout > budget ? 'economiser' : plan.articles.length && debordes.has(plan.lieu) ? 'monter' : 'commander' };
+  const plan = (choix ?? plusTard)?.etape();
+  return plan ? { ...plan, etape: plan.cout > budget ? 'economiser' : choix ? 'commander' : 'monter' } : null;
 }
 
 /** Une tour part en plusieurs cartons, s'il y a assez de bras pour elle : la tour, les palettes, les cartes. */

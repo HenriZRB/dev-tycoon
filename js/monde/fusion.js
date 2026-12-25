@@ -77,7 +77,8 @@ export function fusionner(groupe, { matierePale, remplacer = (m) => m, ombre = f
         const local = new Matrix4().copy(objet.matrixWorld).invert();
         rotors.set(cle, fondre(objet.children.filter((c) => c.isMesh).map((c) => ({ geometrie: c.geometry, matrice: new Matrix4().multiplyMatrices(local, c.matrixWorld) }))));
       }
-      const helice = new Mesh(rotors.get(cle), matierePale);
+      // Ce qui brille garde sa matière : un soleil n'est pas en plastique.
+      const helice = new Mesh(rotors.get(cle), objet.userData.brille ? remplacer(objet.children[0].material) : matierePale);
       new Matrix4().multiplyMatrices(inverse, objet.matrixWorld).decompose(helice.position, helice.quaternion, helice.scale);
       helice.userData.vitesse = objet.userData.vitesse ?? 8;
       sortie.userData.rotors.push(helice);

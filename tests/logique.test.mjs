@@ -8,9 +8,10 @@ import { Partie } from '../js/logique/partie.js';
 import { Pitch } from '../js/jeu/pitch.js';
 import { guide } from '../js/jeu/guide.js';
 import { caser } from '../js/jeu/placement.js';
-import { EMPLACEMENTS, LIVRAISONS } from '../js/monde/plan.js';
+import { COMMERCES, EMPLACEMENTS, LIVRAISONS } from '../js/monde/plan.js';
 import { anneeNoel, cestNoel } from '../js/saison.js';
 import { charger, depassee, enregistrer } from '../js/sauvegarde.js';
+import { GAMMES } from '../js/textes.js';
 
 /** Hasard reproductible. */
 const alea = (graine) => () => {
@@ -185,6 +186,36 @@ test('chaque pack vendu fonctionne : assez de courant et pas de surchauffe', () 
   }
 });
 
+test('cinquante cartes graphiques : aucune inutile, pas de trou dans les prix, et toutes bien rangées', () => {
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  assert.equal(modeles.length, 50);
+  assert.equal(new Set(modeles.map((m) => m.nom)).size, modeles.length, 'deux cartes portent le même nom');
+  for (const m of modeles) {
+    const mieux = modeles.find((a) => a !== m && a.prix <= m.prix && a.tf >= m.tf && a.watts <= m.watts);
+    assert.equal(mieux, undefined, `${mieux?.nom} rend ${m.nom} inutile`);
+    assert.ok(m.texte?.length <= 70, `${m.nom} se présente en une ligne`);
+    assert.equal(Boolean(m.pro), ['pro', 'folle'].includes(m.gamme), m.nom);
+    for (const [site, familles] of Object.entries(GAMMES)) if (site === 'tour' || !m.pro) assert.ok(familles.some(([id]) => id === m.gamme), `${m.nom} a son rayon`);
+  }
+  const prix = modeles.map((m) => m.prix).sort((a, b) => a - b);
+  for (let i = 1; i < prix.length; i += 1) assert.ok(prix[i] <= prix[i - 1] * 1.85, `trop d’écart entre ${prix[i - 1]} et ${prix[i]} €`);
+  // En ville, quatorze cartes de joueur sur deux étagères de sept
+  const rayon = COMMERCES.composants.produits.filter((p) => p.piece === 'carteGraphique').map((p) => p.niveau);
+  assert.deepEqual([rayon.length, new Set(rayon).size], [14, 14]);
+  assert.ok(rayon.every((n) => modeles[n] && !modeles[n].pro));
+});
+
+test('les cartes d’une ancienne sauvegarde sont restées les mêmes', () => {
+  // Elle ne retient que leur numéro : une nouvelle carte s'ajoute toujours à la fin.
+  const anciennes = { 'GX 50': 10, 'GX 60': 15, 'GX 70': 23, 'GX 80': 36, 'GX 90': 60, N100: 140, N200: 320, N300: 500, 'GX 40': 6, 'GX 70 Ti': 29, 'GX 80 Ti': 47, 'GX 95': 88, N50: 80, N400: 900 };
+  assert.deepEqual(CONFIG.pieces.carteGraphique.modeles.slice(0, 14).map((m) => [m.nom, m.tf]), Object.entries(anciennes));
+  const partie = nouvelle(1e9);
+  partie.acheterLieu('grandHangar');
+  partie.installerTour('grandHangar', { tour: 3, palette: 3, carte: 13 });
+  const reprise = new Partie({ etat: restaurerEtat(JSON.parse(JSON.stringify(partie.etat))) });
+  assert.equal(puissance(reprise.emplacement('grandHangar', 0).machine), 32 * 900 * 1.5);
+});
+
 test('les contrats arrivent, réservent la puissance et paient à la fin', () => {
   const partie = nouvelle();
   monterPack(partie, 'debutant', 0);
@@ -347,7 +378,7 @@ test('une meilleure palette remplace la moins bonne, qui garde ses cartes et se 
 
 test('chaque tour complète vendue tient dans son courant', () => {
   for (const pack of CONFIG.packsTour) {
-    const partie = nouvelle(1e9);
+    const partie = nouvelle(1e11);
     partie.acheterLieu('grandHangar');
     assert.ok(partie.installerTour('grandHangar', pack), pack.nom);
     const { machine } = partie.emplacement('grandHangar', 0);

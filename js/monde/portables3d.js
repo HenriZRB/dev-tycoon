@@ -1,4 +1,4 @@
-import { CanvasTexture, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
+import { Box3, CanvasTexture, Euler, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from '../lib/three.js';
 import { jeter } from './fusion.js';
 import { DE_PRES, ECHELLE_PC, pcEntier } from './machines3d.js';
 import { CONFIG } from '../config.js';
@@ -7,6 +7,7 @@ import { modeleDeco } from './maison/deco3d.js';
 import { CAISSE, caisse } from './maison/felins.js';
 import { colis as modeleColis, modele } from './objets.js';
 import { rouleau } from './pieces/cables.js';
+import { quartierDe } from './plan.js';
 import { caisseRobot } from './robots/caisse.js';
 import { BOUCHEES, GOURMANDISES, modeleGourmandise, tailleGourmandise } from './ville/gourmandises.js';
 
@@ -59,7 +60,7 @@ const GROSSIS = { processeur: 1.8, memoire: 1.3 };
 // Les pièces posées flottent à cette hauteur ; les grosses touchent le sol.
 const HAUTEURS = { boitier: 0.02, tour: 0, palette: 0.01 };
 const LOURDS = ['boitier', 'tour', 'palette'];
-// Décalage entre deux exemplaires d'un même lot
+// Décalage entre deux exemplaires d'un même lot, au moins : un module de data center est plus épais qu'une carte
 const PILES = { palette: [0, 0.43, 0], carteGraphique: [0.012, 0.062, 0.02], memoire: [0.05, 0, 0] };
 
 /** Encombrement d'un colis. nu : un PC ou un croissant posé sans carton. */
@@ -83,11 +84,15 @@ export const carton = (articles) => (articles[0]?.chat ? caisse() : articles[0]?
 /** Une pièce, ou une petite pile si elle vient par lot. */
 function pile(type, niveau, qte = 1) {
   const n = PILES[type] ? Math.min(4, qte) : 1;
-  if (n === 1) return modele(type, niveau);
+  const premiere = modele(type, niveau);
+  if (n === 1) return premiere;
+  const pas = new Vector3().fromArray(PILES[type]);
+  if (type === 'carteGraphique') pas.y = Math.max(pas.y, new Box3().setFromObject(premiere).getSize(new Vector3()).y);
   const g = new Group();
-  for (let i = 0; i < n; i += 1) {
+  g.add(premiere);
+  for (let i = 1; i < n; i += 1) {
     const o = modele(type, niveau);
-    o.position.fromArray(PILES[type]).multiplyScalar(i);
+    o.position.copy(pas).multiplyScalar(i);
     g.add(o);
   }
   return g;
@@ -206,7 +211,7 @@ export class Portables3D {
     const base = estColis ? 0 : HAUTEURS[chose.type] ?? 0.36;
     const fins = [];
     objet.traverse((o) => { if (o.userData.fin) fins.push(o); });
-    const vue = { groupe, pivot, objet, chose, estColis, base, fins, age: 0, vol: null };
+    const vue = { groupe, pivot, objet, chose, estColis, base, fins, age: 0, vol: null, quartier: quartierDe(chose) };
     // Vient-il tout juste de quitter la main ? Alors il en part. D'un colis ouvert sortent toutes les pièces.
     const { lache } = this;
     if (lache && lache.temps === this.temps && (lache.colis || lache.type === (estColis ? 'colis' : chose.type))) {
@@ -254,7 +259,7 @@ export class Portables3D {
   /** Point à viser et taille d'un objet posé. */
   cibles() {
     this.#ramasser();
-    return [...this.vues.values()].map(({ groupe, chose, estColis, base }) => {
+    return [...this.vues.values()].filter((v) => v.groupe.visible).map(({ groupe, chose, estColis, base }) => {
       const h = estColis ? tailleColis(chose.articles, chose.nu)[1] / 2 : { boitier: 0.24, tour: 1.2, palette: 0.25 }[chose.type] ?? 0;
       const rayon = { tour: 0.7, palette: 0.45 }[chose.type] ?? (estColis || chose.type === 'boitier' ? 0.3 : 0.2);
       return { chose, estColis, point: new Vector3(groupe.position.x, groupe.position.y + base + h, groupe.position.z), rayon };
@@ -433,10 +438,13 @@ export class Portables3D {
     };
   }
 
-  avancer(dt, joueur) {
+  /** quartier : celui où l'on est. Ce qui traîne ailleurs ne se dessine pas. */
+  avancer(dt, joueur, quartier = 'centre') {
     this.temps += dt;
     for (const vue of this.vues.values()) {
       vue.age += dt;
+      vue.groupe.visible = vue.quartier === quartier;
+      if (!vue.groupe.visible) continue;
       const pres = this.camera.position.distanceTo(vue.groupe.position) < DE_PRES;
       for (const m of vue.fins) m.visible = pres;
       // Le colis du dessous est parti : celui-ci descend.

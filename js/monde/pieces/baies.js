@@ -221,19 +221,22 @@ export function tourLoin(niveau) {
   return finir(c);
 }
 
-/** Descente de câbles, du chemin de câbles jusqu'au toit de la tour. */
-export function cablesTour() {
+/** Descente de câbles, du chemin de câbles jusqu'au toit de la tour. leger : pour les tours qu'on voit de loin. */
+function descente(leger) {
   const c = atelier();
   const z0 = -Z + 0.14;
   const tuyau = (x, teinte, r, matiere, cotes) => {
-    c.cable(matiere, [[x, h - 0.01, z0], [x, h + 0.05, z0], [x + 0.012, h + 0.2, z0 + 0.012], [x + 0.045, h + 0.4, z0 + 0.06], [x + 0.055, h + 0.62, z0 + 0.1]], r, teinte, { segments: 18, cotes, trame: matiere === 'tresse' ? 0.012 : 0 });
+    c.cable(leger ? 'mat' : matiere, [[x, h - 0.01, z0], [x, h + 0.05, z0], [x + 0.012, h + 0.2, z0 + 0.012], [x + 0.045, h + 0.4, z0 + 0.06], [x + 0.055, h + 0.62, z0 + 0.1]], r, teinte, { segments: leger ? 4 : 18, cotes: leger ? Math.ceil(cotes / 2) : cotes, trame: matiere === 'tresse' && !leger ? 0.012 : 0 });
   };
   for (const x of [-0.375, -0.325, -0.275]) {
     tuyau(x, '#1d2024', 0.0155, 'tresse', 10);
+    if (leger) continue;
     c.rond('plastique', x, h - 0.002, z0, 'y', [[0.026, 0], [0.026, 0.018], [0.0225, 0.0215], [0.0225, 0.034], [0.0185, 0.039], [0.0155, 0.039]], '#101214', 14);
     c.rond('laque', x, h + 0.0075, z0, 'y', [[0.0262, 0], [0.0268, 0.0008], [0.0268, 0.0052], [0.0262, 0.006]], '#d8452e', 14);
   }
   for (let i = 0; i < 6; i += 1) tuyau(0.232 + i * 0.0165, i === 5 ? '#ffb35c' : '#2f7de0', 0.0052, 'mat', 6);
-  for (const y of [0.09, 0.27]) c.bloc('plastique', 0.273 + y * 0.09, h + y, z0 + y * 0.05, 0.106, 0.012, 0.017, '#1b1e22', 0.0018);
+  if (!leger) for (const y of [0.09, 0.27]) c.bloc('plastique', 0.273 + y * 0.09, h + y, z0 + y * 0.05, 0.106, 0.012, 0.017, '#1b1e22', 0.0018);
   return finir(c);
 }
+export const cablesTour = () => descente(false);
+export const cablesLoin = () => descente(true);

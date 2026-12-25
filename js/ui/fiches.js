@@ -4,7 +4,7 @@ import { entier, nombre } from './dom.js';
 /** Points forts d'un modèle, en quelques mots. */
 export function pointsForts(type, m) {
   switch (type) {
-    case 'carteGraphique': return [`${nombre(m.tf)} TF`, `${m.watts} W`];
+    case 'carteGraphique': return [`${nombre(m.tf)} TF`, `${entier(m.watts)} W`];
     case 'processeur': return [`Puissance ×${nombre(m.bonus)}`, `${m.watts} W`];
     case 'memoire': return [`Puissance ×${String(m.bonus).replace('.', ',')}`];
     case 'carteMere': return [m.bonus > 1 ? `Puissance ×${String(m.bonus).replace('.', ',')}` : 'Pour tout PC'];

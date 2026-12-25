@@ -1,6 +1,8 @@
 import { CONFIG } from '../../config.js';
 import { ACIER, atelier, biseau, coupe, CUIVRE, finir, NOIR, OR, plaque } from './atelier.js';
 import { DEBOUT, gamerDebout, GX, STYLE_PRO } from './cartes.js';
+import { deviner, dresser, FICHES, MODULES } from './cartes/fiches.js';
+import { alimenter, BARRE } from './cartes/module.js';
 
 /**
  * Cartes dressées sur une palette. Origine au milieu du dessous, face vers +z.
@@ -8,21 +10,7 @@ import { DEBOUT, gamerDebout, GX, STYLE_PRO } from './cartes.js';
  */
 
 const DEMI = Math.PI / 2;
-/** Où arrivent les câbles : la barre de courant de la palette, vue depuis une carte. */
-const BARRE = { y: 0.232, z: -0.112 };
-
 export const MODULE = { l: 0.112, h: 0.272, p: 0.052 };
-
-/** Câbles gainés, du haut de la carte jusqu'à la barre de courant. */
-function alimenter(c, haut, z, teintes, leger = false) {
-  (leger ? [-0.015, 0.015] : [-0.021, -0.009, 0.009, 0.021]).forEach((x, i) => {
-    const y = Math.max(haut + 0.016, BARRE.y + 0.012);
-    c.cable('tresse', [[x, haut - 0.012, z], [x, haut + 0.004, z], [x, y, z - 0.022], [x * 0.9, y + 0.003, (z + BARRE.z) / 2], [x * 0.8, BARRE.y + 0.008, BARRE.z + 0.006], [x * 0.8, BARRE.y - 0.004, BARRE.z]], leger ? 0.0056 : 0.0036, teintes[i % 2], { segments: leger ? 7 : 11, cotes: 5, trame: 0.004 });
-  });
-  c.bloc('plastique', 0, haut - 0.016, z, 0.056, 0.016, 0.011, '#111316', 0.0008);
-  // Peigne qui tient les fils ensemble
-  c.bloc('plastique', 0, Math.max(haut + 0.016, BARRE.y + 0.012) - 0.0015, (z + BARRE.z) / 2 + 0.004, 0.054, 0.0085, 0.0034, '#1b1e22', 0.0006);
-}
 
 /** Percées du capot selon le modèle, dans le bas de la façade. */
 function percees(motif) {
@@ -112,9 +100,14 @@ function module(niveau) {
   return finir(c);
 }
 
+/** Les modules N d'origine sont assez légers pour ne pas avoir besoin d'une version voisine. */
+export const sansVoisine = (niveau) => { const { nom, pro } = CONFIG.pieces.carteGraphique.modeles[niveau]; return pro && !MODULES[nom]; };
+
 /** Carte prête à poser sur une palette. « voisine » : version plus simple, pour les tours d'à côté. */
 export function carteDebout(niveau, voisine = false) {
-  if (CONFIG.pieces.carteGraphique.modeles[niveau].pro) return module(niveau);
+  const { nom, pro } = CONFIG.pieces.carteGraphique.modeles[niveau];
+  if (MODULES[nom]) return dresser(nom, { leger: voisine });
+  if (pro) return module(niveau);
   const g = GX[niveau];
   const groupe = gamerDebout(niveau, voisine ? 2 : 1);
   const [l, h, p] = [g.p * DEBOUT, g.l * DEBOUT, g.e * DEBOUT];
@@ -130,12 +123,13 @@ export function carteDebout(niveau, voisine = false) {
 /** De loin, un bloc avec sa face imprimée et sa lumière. */
 export function carteLoin(niveau) {
   const { nom, pro } = CONFIG.pieces.carteGraphique.modeles[niveau];
+  if (MODULES[nom]) return deviner(nom);
   const c = atelier();
   const g = pro ? null : GX[niveau];
   const [l, h, p] = pro ? [MODULE.l, MODULE.h, MODULE.p] : [g.p * DEBOUT, g.l * DEBOUT, g.e * DEBOUT];
   const s = pro ? STYLE_PRO[niveau] : { coque: g.coque, lueur: g.lueur };
   c.forme(pro ? 'metal' : 'plastique', biseau(l, h, p, 0.004), 0, h / 2, 0, { teinte: s.coque });
-  c.etiqueter(`loin-${nom}`, { l: l * 0.97, h: h * 0.97 }, 0, h / 2, p / 2 + 0.0012);
+  c[FICHES[nom] ? 'decalquer' : 'etiqueter'](`loin-${nom}`, { l: l * 0.97, h: h * 0.97 }, 0, h / 2, p / 2 + 0.0012);
   if (s.lueur) c.grain('lumineux', 0, pro ? 0.177 : h - 0.006, p / 2 + 0.0016, l * 0.78, 0.0036, 0.001, s.lueur);
   return finir(c);
 }

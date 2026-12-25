@@ -131,7 +131,7 @@ function lireMachine(m, genre) {
 }
 
 const lirePosition = (o) => {
-  exiger(['x', 'y', 'z'].every((k) => nombre(o[k], -500, 500)));
+  exiger(['x', 'y', 'z'].every((k) => nombre(o[k], -5000, 5000)));
   return { x: o.x, y: o.y, z: o.z, cap: nombre(o.cap, -100, 100) ? o.cap : 0 };
 };
 

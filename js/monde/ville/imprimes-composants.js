@@ -1,6 +1,7 @@
 import { CONFIG } from '../../config.js';
 import { euros } from '../../ui/dom.js';
 import { pointsForts } from '../../ui/fiches.js';
+import { COMMERCES } from '../plan.js';
 
 /** Boutique de composants : enseigne, étiquettes de prix, affiches et petits panneaux. */
 
@@ -12,7 +13,7 @@ export function imprimesComposants(e) {
   e.texte('composants', 'composants.shop', { px: 150, graisse: 600, espace: 2, couleur: '#ffffff' });
   e.texte('neon-tf', 'Jamais assez de TF', { px: 92, graisse: 400, espace: 2, couleur: '#ffffff' });
 
-  // Une étiquette de prix par pièce : le nom, ce qu'elle fait, le vrai prix du jeu
+  // Une étiquette de prix par pièce en rayon : le nom, ce qu'elle fait, le vrai prix du jeu
   const etiquette = (cle, nom, detail, prix) => e.dessin(cle, 236, 92, (x, l, h, police) => {
     x.fillStyle = '#fbfbf9';
     x.fillRect(0, 0, l, h);
@@ -27,9 +28,10 @@ export function imprimesComposants(e) {
     x.font = `600 30px ${police}`;
     x.fillText(prix, l - 11, 78, 116);
   }, 0.78);
-  for (const [type, { modeles }] of Object.entries(CONFIG.pieces)) {
-    if (type === 'tour' || type === 'palette') continue;
-    modeles.forEach((m, i) => etiquette(`prix-${type}-${i}`, m.nom, pointsForts(type, m)[0].replace(' de chaleur', '').replace('cartes graphiques', 'cartes').replace('carte graphique', 'carte'), euros(m.prix)));
+  for (const { piece, niveau } of COMMERCES.composants.produits) {
+    if (!piece) continue;
+    const m = CONFIG.pieces[piece].modeles[niveau];
+    etiquette(`prix-${piece}-${niveau}`, m.nom, pointsForts(piece, m)[0].replace(' de chaleur', '').replace('cartes graphiques', 'cartes').replace('carte graphique', 'carte'), euros(m.prix));
   }
   CONFIG.packs.forEach((p, i) => etiquette(`prix-pack-${i}`, p.nom, 'Monté, prêt', euros(Math.round(Object.entries(p.pieces).reduce((s, [t, n]) => s + CONFIG.pieces[t].modeles[n].prix, 0) * (1 + CONFIG.montageInclus)))));
 

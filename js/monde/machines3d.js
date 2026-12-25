@@ -4,7 +4,7 @@ import {
 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { fusionner, jeter } from './fusion.js';
-import { BOITIER, cablesInternes, modele, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './objets.js';
+import { animerEcran, BOITIER, cablesInternes, modele, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './objets.js';
 import { branchements } from './pieces/cables.js';
 import { APPART, EMPLACEMENTS } from './plan.js';
 
@@ -67,8 +67,9 @@ function assemblerPC(m) {
 
 /** Éteint ce qui brille quand la machine est arrêtée. */
 const eteint = (matieres) => (matiere) => {
-  if (matiere === matieres.lumineux) return matieres.lumineuxEteint;
+  if (matiere === matieres.lumineux || matiere === matieres.ecranCarte) return matieres.lumineuxEteint;
   if (matiere === matieres.gravureNeon) return matieres.gravure;
+  if (matiere === matieres.decalqueNeon) return matieres.decalque;
   return matiere === matieres.neon ? matieres.etiquette : matiere;
 };
 
@@ -425,6 +426,7 @@ export class Machines3D {
 
   avancer(dt, camera) {
     this.temps += dt;
+    animerEcran(dt, this.partie);
     this.matieres.fantome.uniforms.uTemps.value = this.temps;
     for (const vue of this.vues.values()) {
       if (vue.pancarte) {

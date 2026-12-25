@@ -16,9 +16,9 @@ export const TACHES = {
 };
 
 export const nomRobot = (id) => CONFIG.robots.noms[id];
-/** « à l'appartement », « au petit hangar », « au data center » */
-export const auLieu = (lieu) => (lieu === 'appart' ? 'à l’appartement' : `au ${CONFIG.lieux[lieu].nom.toLowerCase()}`);
-const versLieu = (lieu) => (lieu === 'appart' ? 'l’appartement' : `le ${CONFIG.lieux[lieu].nom.toLowerCase()}`);
+/** « à l'appartement », « au petit hangar », « à la remise » */
+export const auLieu = (lieu) => CONFIG.lieux[lieu].au;
+const versLieu = (lieu) => CONFIG.lieux[lieu].le;
 
 const PIECES = {
   boitier: 'le boîtier', carteMere: 'la carte mère', processeur: 'le processeur', ventirad: 'le refroidisseur', memoire: 'la mémoire',

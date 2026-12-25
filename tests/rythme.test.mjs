@@ -22,9 +22,21 @@ test('la partie avance à un bon rythme, sans blocage ni emballement', () => {
   // Les robots épargnent des gestes, sans expédier la partie.
   const seul = jouer({ robots: false }).jalons.get('fin').temps / 60;
   assert.ok(Math.abs(minutes('fin') / seul - 1) < 0.15, `${minutes('fin').toFixed(1)} min avec les robots, ${seul.toFixed(1)} sans`);
-  // Quand ils agrandissent l'affaire et qu'il ne s'occupe que de son IA, la partie va un quart plus vite environ (85 à 93 min sur trois graines, contre 114 à 116).
-  const { partie, jalons: ensemble } = jouer({ auto: true });
-  const fin = ensemble.get('fin').temps / 60;
-  assert.ok(fin > seul * 0.65 && fin < seul * 1.1, `${fin.toFixed(1)} min quand ils achètent eux-mêmes, ${seul.toFixed(1)} sans eux`);
-  assert.ok(Object.values(partie.etat.lieux).every((l) => l.achete), 'ils ont tout acheté');
+});
+
+test('au port, il y a toujours un prochain achat en vue, avec ou sans l’équipe', () => {
+  const { jalons, creux } = jouer({ dernier: 'terminal' });
+  const quand = (nom, liste = jalons) => {
+    assert.ok(liste.has(nom), `jamais atteint : ${nom}`);
+    return liste.get(nom).temps / 60;
+  };
+  const port = ['remise', 'chambreFroide', 'tonneau', 'bateaux', 'conteneurs', 'verriere', 'silo', 'terminal'];
+  port.forEach((id, i) => { if (i) assert.ok(quand(id) > quand(port[i - 1]) && quand(id) - quand(port[i - 1]) < 45, `${id} : ${quand(id).toFixed(0)} min`); });
+  assert.ok(quand('terminal') > 180 && quand('terminal') < 300, `terminal : ${quand('terminal').toFixed(0)} min`);
+  const long = creux.reduce((a, b) => (b.duree > a.duree ? b : a));
+  assert.ok(long.duree < 11 * 60, `${(long.duree / 60).toFixed(1)} min sans rien pouvoir acheter, à ${(long.temps / 60).toFixed(0)} min`);
+  // Quand ils agrandissent l'affaire et qu'il ne s'occupe que de son IA, l'affaire grandit à peu près au même pas.
+  const { partie, jalons: ensemble } = jouer({ auto: true, heuresMax: 2.6 });
+  for (const id of ['grandHangar', 'remise']) assert.ok(quand(id, ensemble) > quand(id) * 0.62 && quand(id, ensemble) < quand(id) * 1.3, `${id} : ${quand(id, ensemble).toFixed(1)} min quand ils achètent eux-mêmes, ${quand(id).toFixed(1)} sans eux`);
+  assert.ok(partie.machines('remise').some((m) => m.marche), 'et ils y montent des tours');
 });

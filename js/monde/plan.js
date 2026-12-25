@@ -4,6 +4,10 @@
  */
 
 import { CONFIG } from '../config.js';
+import { hangar, TOUR } from './hangar.js';
+import { HANGARS_PORT, QUARTIERS_LOINTAINS } from './quartiers/plan.js';
+
+export { TOUR };
 
 export const APPART = { x0: -3.4, x1: 3.4, z0: -13.4, z1: -7.2, y: 3.2, h: 2.75 };
 
@@ -88,40 +92,19 @@ export const MEUBLES = [
 /** Où les robots attendent dans l'appartement, sans gêner : [x, z, cap]. */
 export const PAUSES = [[-2.9, -11.65, Math.PI / 2], [2.25, -7.75, Math.PI], [-2.0, -7.7, Math.PI], [-2.9, -12.35, Math.PI / 2], [1.85, -8.75, -Math.PI / 2]];
 
-/** Une tour de data center : largeur, hauteur, profondeur. */
-export const TOUR = { l: 1.2, h: 2.3, p: 0.82 };
-
-/**
- * Hangars. « vers » : +1 si la façade regarde le sud, -1 le nord.
- * Repère local : u vers la droite en entrant, v vers le fond depuis la façade.
- * Pour les robots : meubles, ce qu'ils contournent en plus des tours [u, v, largeur, profondeur], et pauses, où ils attendent [u, v, cap].
- */
-function hangar({ x0, x1, z0, z1, vers, ...reste }) {
-  const cx = (x0 + x1) / 2;
-  const zf = vers > 0 ? z1 : z0;
-  const base = vers > 0 ? 0 : Math.PI;
-  return {
-    x0, x1, z0, z1, vers, cx, zf, base,
-    l: x1 - x0,
-    p: z1 - z0,
-    /** Point du monde ; « cap » local : 0 regarde l'entrée, PI/2 vers la droite. */
-    point: (u, v, y = 0, cap = 0) => ({ x: cx + u * vers, y, z: zf - vers * v, cap: base + cap }),
-    ...reste,
-  };
-}
-
 const D = Math.PI / 2;
 
+/** Tous les lieux à tours, dans l'ordre des prix (voir CONFIG.lieux). */
 export const HANGARS = {
   petitHangar: hangar({
-    x0: 7, x1: 19.4, z0: -20.4, z1: -7.6, vers: 1, h: 4.6, style: 'brut', porte: { l: 4.4, h: 3.5 },
+    x0: 7, x1: 19.4, z0: -20.4, z1: -7.6, vers: 1, h: 4.6, style: 'brut', porte: { l: 4.4, h: 3.5 }, facade: { l: 4.6, h: 0.95, y: 4.42, rideau: '#c4553a' },
     places: [[-5.35, 4.4, D], [-5.35, 6.9, D], [-5.35, 9.4, D], [5.35, 4.4, -D], [5.35, 6.9, -D], [5.35, 9.4, -D]],
     borne: [-1.1, 11.6], tableau: [1.0, 12.5], bac: [2.6, 12.1], livraison: [2.9, 1.9],
     meubles: [[-4.4, 12.1, 2.1, 0.8], [4.7, 12.2, 2.1, 0.7], [-4.95, 2.2, 1.7, 2.6]],
     pauses: [[-5.2, 5.65, D], [5.2, 5.65, -D], [-5.2, 8.15, D], [5.2, 8.15, -D], [-2.75, 11.9, 0]],
   }),
   moyenHangar: hangar({
-    x0: 9.8, x1: 28.8, z0: 7.6, z1: 23.6, vers: -1, h: 5.4, style: 'pro', porte: { l: 5, h: 4 },
+    x0: 9.8, x1: 28.8, z0: 7.6, z1: 23.6, vers: -1, h: 5.4, style: 'pro', porte: { l: 5, h: 4 }, facade: { l: 5.4, h: 0.95, y: 4.76, rideau: '#dfe3e5' },
     places: [
       [-8.6, 4.6, D], [-8.6, 7.2, D], [-8.6, 9.8, D], [-8.6, 12.4, D], [8.6, 4.6, -D], [8.6, 7.2, -D], [8.6, 9.8, -D], [8.6, 12.4, -D],
       [-0.45, 7.2, -D], [-0.45, 9.8, -D], [0.45, 7.2, D], [0.45, 9.8, D],
@@ -131,7 +114,7 @@ export const HANGARS = {
     pauses: [[-8.5, 5.9, D], [8.5, 5.9, -D], [-8.5, 8.5, D], [8.5, 8.5, -D], [-8.5, 11.1, D]],
   }),
   grandHangar: hangar({
-    x0: 20, x1: 40, z0: -30.6, z1: -7.6, vers: 1, h: 5.6, style: 'data', porte: { l: 5, h: 4 },
+    x0: 20, x1: 40, z0: -30.6, z1: -7.6, vers: 1, h: 5.6, style: 'data', porte: { l: 5, h: 4 }, facade: { l: 6.2, h: 1.1, y: 5.05, rideau: '#4d5863' },
     places: [
       ...[5.4, 8.2, 11, 13.8, 16.6].map((v) => [-9.1, v, D]),
       ...[5.4, 8.2, 11, 13.8, 16.6].map((v) => [9.1, v, -D]),
@@ -142,7 +125,20 @@ export const HANGARS = {
     meubles: [[-7.45, 22.25, 3.3, 1.0], [7.8, 22.25, 3.2, 1.0]],
     pauses: [[-9, 6.8, D], [9, 6.8, -D], [-9, 9.6, D], [9, 9.6, -D], [-9, 12.4, D]],
   }),
+  ...HANGARS_PORT,
 };
+
+/**
+ * Les quartiers du monde, si loin les uns des autres qu'on n'en voit jamais qu'un. Seul celui où l'on est se dessine et se calcule.
+ * cadre : [x0, x1, z0, z1]. route : ce qu'on lit pendant le premier voyage. arrivee : où l'on se pose en venant voir, sans lieu précis. Hors de tous les cadres, c'est le centre-ville.
+ */
+export const QUARTIERS = {
+  centre: { nom: 'Centre-ville' },
+  ...QUARTIERS_LOINTAINS,
+};
+const LOIN = Object.entries(QUARTIERS).filter(([, q]) => q.cadre);
+export const quartierDe = ({ x, z }) => LOIN.find(([, { cadre: [x0, x1, z0, z1] }]) => x > x0 && x < x1 && z > z0 && z < z1)?.[0] ?? 'centre';
+export const quartierDuLieu = (id) => HANGARS[id]?.quartier ?? 'centre';
 
 /** Présentoirs de la boutique de composants, regroupés par type de pièce, du moins cher au plus cher. */
 function exposition() {
@@ -151,7 +147,7 @@ function exposition() {
   const parPrix = (type) => [...pieces[type].modeles.keys()].sort((a, b) => pieces[type].modeles[a].prix - pieces[type].modeles[b].prix);
   /** Une rangée : premier objet, pas, dessus de l'étagère. cap : vers où regarde l'objet. h : hauteur du point à viser. */
   const rangee = (type, niveaux, [x, y, z], [dx, dz], cap, { h = 0.1, rayon = 0.24 } = {}) => niveaux.forEach((niveau, i) => liste.push({ piece: type, niveau, x: x + dx * i, y: y + h, z: z + dz * i, sol: y, cap, rayon }));
-  const cartes = parPrix('carteGraphique');
+  const cartes = parPrix('carteGraphique').filter((n) => CONFIG.boutique.cartes.includes(n));
   // Mur du fond : on le regarde vers le sud, l'est à gauche.
   rangee('ventirad', parPrix('ventirad'), [-6.75, 1.62, 13.86], [-0.66, 0], Math.PI, { h: 0.14, rayon: 0.24 });
   rangee('carteMere', parPrix('carteMere'), [-6.95, 0.98, 13.88], [-0.86, 0], Math.PI, { h: 0.2 });

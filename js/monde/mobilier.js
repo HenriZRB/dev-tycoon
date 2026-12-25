@@ -31,6 +31,9 @@ function ecranPeint(l, h, largeur = 960, hauteur = 600) {
   return { toile, texture, ecran: new Mesh(new PlaneGeometry(l, h), new MeshBasicMaterial({ map: texture })) };
 }
 
+/** Toutes les bornes affichent la même chose : une seule image pour tout le monde. */
+let bureau = null;
+
 /** Borne tactile des hangars. */
 export function borne() {
   const c = atelier();
@@ -43,7 +46,9 @@ export function borne() {
   tete.boite('plastique', 0, -0.235, -0.024, 0.74, 0.47, 0.046, libre({ teinte: '#1b1e22', arrondi: 0.016, segments: 3 }));
   tete.boite('metal', 0, -0.25, -0.04, 0.3, 0.06, 0.05, libre({ teinte: '#c4c9ce', arrondi: 0.008 }));
   const bloc = finir(tete);
-  const { toile, texture, ecran } = ecranPeint(0.68, 0.425);
+  bureau ??= ecranPeint(0.68, 0.425);
+  const { toile, texture } = bureau;
+  const ecran = new Mesh(bureau.ecran.geometry, bureau.ecran.material);
   ecran.position.set(0, 0, 0.0008);
   bloc.add(ecran);
   bloc.position.set(0, 1.16, 0.02);

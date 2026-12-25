@@ -7,6 +7,9 @@ export const AMBIANCE = {
   // 0 le jour, 1 la nuit : fenêtres de la ville, lampadaires, enseignes.
   uNuit: { value: 0 },
   uTemps: { value: 0 },
+  // Le temps qu'il fait, de 0 à 1 : sol mouillé, et neige posée sur ce qui voit le ciel (voir lumiere.js).
+  uMouille: { value: 0 },
+  uNeige: { value: 0 },
 };
 
 /** Bouquet de feuilles sur fond transparent, dessiné au démarrage. */

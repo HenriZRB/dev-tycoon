@@ -14,6 +14,7 @@ import { CONFIG } from '../js/config.js';
 import { nouvelEtat } from '../js/logique/etat.js';
 import { tourPleine } from '../js/logique/machines.js';
 import { COMMERCES, EMPLACEMENTS, HANGARS, OBJETS } from '../js/monde/plan.js';
+import { QUAI } from '../js/monde/quartiers/plan.js';
 import { PLACE, VIADUC } from '../js/monde/ville/carte.js';
 import { ETALS } from '../js/monde/ville/marche/plan.js';
 
@@ -75,7 +76,7 @@ async function ouvrir({ l = 1280, h = 720, tactile = false, manette = false, sau
   page.on('response', (r) => { if (r.status() >= 400) journal.push(`${r.status()} : ${r.url()}`); });
   await page.route(/\/js\/main\.js/, async (r) => {
     const code = await readFile(join(RACINE, 'js/main.js'), 'utf8');
-    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, robots3d, coups, pluie, largage, etoiles3d, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
+    await r.fulfill({ contentType: 'text/javascript', body: `${code}\n;globalThis.jeu = { partie, joueur, collisions, quartiers, rue, metro, commerces, entretien, portable, sauver, camera, machines, portables, frigo, actions, couette, chats, calin, robots3d, coups, pluie, largage, etoiles3d, get choix() { return choix; }, get mode() { return mode; }, get lieu() { return lieu; }, get but() { return guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans() }).cible; } };\nmoteur.dessiner = () => {};` });
   });
   await page.addInitScript((texte) => {
     let horloge = 1000;
@@ -502,6 +503,66 @@ test('toutes les pièces du catalogue ont leur image et une forme saine, seules,
   await p.ctx.close();
 });
 
+test('cinquante cartes sur un petit téléphone : la meilleure pour son budget, les familles au doigt, et un achat', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, heure: 34, argent: 5000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  Object.assign(etat.stats, { machines: 1, contrats: 1 });
+  etat.contrats.prochain = 500;
+  etat.lieux.petitHangar.achete = true;
+  const j = await ouvrir({ l: 360, h: 740, tactile: true, sauvegarde: etat });
+  const { modeles } = CONFIG.pieces.carteGraphique;
+  const toucher = async (quoi) => {
+    await j.page.waitForTimeout(350);
+    await j.page.tap(quoi);
+    await j.avancer(0.1);
+  };
+  const vu = () => j.lire(() => {
+    const fenetre = document.querySelector('.fenetre');
+    const { right } = document.getElementById('portable-fenetre').getBoundingClientRect();
+    return {
+      noms: [...document.querySelectorAll('.carte h3')].map((e) => e.textContent),
+      vedette: document.querySelector('.vedette h3')?.textContent ?? null,
+      deborde: fenetre.scrollWidth > fenetre.clientWidth || [...document.querySelectorAll('#portable-retour, #portable-solde, .carte .achat, .vedette .achat')].some((e) => e.getBoundingClientRect().right > right),
+      petits: [...document.querySelectorAll('.gammes button, .carte .achat, .vedette .achat')].filter((e) => e.offsetHeight < 44).length,
+      images: [...document.querySelectorAll('.carte img')].filter((e) => e.complete && e.naturalWidth).length,
+    };
+  });
+  const parPrix = (garder) => modeles.filter(garder).sort((a, b) => a.prix - b.prix).map((m) => m.nom);
+  const meilleure = (garder, somme) => modeles.filter((m) => garder(m) && m.prix <= somme).reduce((a, b) => (b.tf > a.tf ? b : a)).nom;
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.page.tap('#bouton-action');
+  await j.avancer(0.6);
+  await toucher('.appli-navigateur');
+  await toucher('.rayons button:nth-child(2)');
+  let rayon = await vu();
+  assert.deepEqual(rayon.noms, parPrix((m) => !m.pro), 'toutes les cartes qui vont dans un PC, de la moins chère à la plus chère');
+  assert.equal(rayon.vedette, meilleure((m) => !m.pro, 5000));
+  assert.ok(rayon.images < rayon.noms.length / 2, `${rayon.images} images chargées pour ce qui se voit`);
+  assert.deepEqual([rayon.deborde, rayon.petits], [false, 0]);
+  await toucher('[data-gamme="eau"]');
+  rayon = await vu();
+  assert.deepEqual(rayon.noms, parPrix((m) => m.gamme === 'eau'));
+  assert.equal(rayon.vedette, meilleure((m) => m.gamme === 'eau', 5000));
+
+  // Pour un hangar, les modules d'abord. Trop chers : on sait combien il manque.
+  await toucher('[data-rayon="tour"]');
+  await toucher('.rayons button:last-child');
+  await toucher('[data-quantite="1"]');
+  await toucher('[data-gamme="folle"]');
+  rayon = await vu();
+  assert.deepEqual(rayon.noms, parPrix((m) => m.gamme === 'folle'));
+  assert.equal(rayon.vedette, null);
+  assert.match(await j.page.textContent('.fenetre .conseil'), /^Il te manque 2,39\s?M€/);
+  assert.equal(rayon.deborde, false);
+  await toucher('[data-gamme="jeu"]');
+  const achat = modeles.findIndex((m) => m.nom === 'Requin 90');
+  await toucher(`[data-produit="carteGraphique-${achat}"]`);
+  assert.deepEqual(await j.lire(() => jeu.partie.etat.enRoute.map(({ lieu, articles }) => ({ lieu, articles }))), [{ lieu: 'petitHangar', articles: [{ type: 'carteGraphique', niveau: achat, qte: 1 }] }]);
+  assert.equal(await j.lire(() => jeu.mode), 'jeu', 'le laptop se referme sur la commande');
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('un contrat s’accepte depuis le mail et rapporte à la fin', async () => {
   const etat = nouvelEtat();
   etat.temps = 60;
@@ -739,8 +800,9 @@ test('entrer chez composants.shop, acheter une carte au doigt, la faire reprendr
   const { porte, produits, reprise } = COMMERCES.composants;
   assert.ok(await j.aller(porte.x, 8.6) < 0.3, 'on entre');
   assert.match(await j.page.textContent('#parole-texte'), /Salut/);
-  const carte = produits.find((p) => p.piece === 'carteGraphique' && p.niveau === 0);
-  const { nom, prix } = CONFIG.pieces.carteGraphique.modeles[0];
+  // La deuxième de l'étagère : rien ne barre le chemin depuis la porte.
+  const carte = produits.filter((p) => p.piece === 'carteGraphique')[1];
+  const { nom, prix } = CONFIG.pieces.carteGraphique.modeles[carte.niveau];
   assert.ok(await j.aller(carte.x, 12.7, 0.3) < 0.4, 'on va jusqu’au mur de cartes');
   assert.equal((await j.viser(carte)).texte, nom);
   // Toucher la carte ne dépense rien : il faut le bouton.
@@ -749,7 +811,7 @@ test('entrer chez composants.shop, acheter une carte au doigt, la faire reprendr
   assert.equal(await j.lire(() => jeu.partie.main), null);
   await j.page.tap('#bouton-action');
   await j.avancer(0.8);
-  assert.deepEqual(await j.lire(() => jeu.partie.main), { type: 'carteGraphique', niveau: 0, qte: 1 });
+  assert.deepEqual(await j.lire(() => jeu.partie.main), { type: 'carteGraphique', niveau: carte.niveau, qte: 1 });
   assert.equal(await j.lire(() => jeu.partie.etat.argent), 3000 - prix);
   // Au comptoir, le vendeur la reprend.
   assert.ok(await j.aller(-7.3, 11.95) < 0.4, 'on va au comptoir');
@@ -1223,6 +1285,114 @@ test('déménager au petit hangar et y monter une tour', async () => {
   await j.ctx.close();
 });
 
+test('le port : on achète un hangar au laptop, on s’y retrouve, le chariot livre, une tour tourne, et la partie y revient', async () => {
+  const etat = nouvelEtat();
+  Object.assign(etat, { temps: 60, argent: CONFIG.lieux.remise.prix + 60000, joueur: { x: -0.35, y: 3.2, z: -8.6, cap: 0, tangage: 0 } });
+  etat.stats.contrats = 1;
+  etat.lieux.appart.emplacements[0].machine = pcAllume();
+  const j = await ouvrir({ l: 360, h: 740, tactile: true, sauvegarde: etat });
+  /** Le temps de bâtir le quartier, sous le fondu. */
+  const arriver = async (lieu) => {
+    for (let i = 0; i < 400 && await j.lire(() => jeu.lieu) !== lieu; i += 1) {
+      await j.page.waitForTimeout(250);
+      await j.avancer(0.1);
+    }
+    assert.equal(await j.lire(() => jeu.lieu), lieu);
+    await j.avancer(1);
+  };
+  await j.viser({ x: -0.35, y: 4.06, z: -7.72 });
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.page.click('.appli-lieux');
+  assert.deepEqual(await j.lire(() => [...document.querySelectorAll('.quartier')].map((s) => s.querySelectorAll('.lieu').length)), [4, 8]);
+  assert.equal(await j.lire(() => document.querySelectorAll('.lieu.prochain').length), 1, 'un seul en grand : le prochain');
+  await j.page.click('.rayons button:nth-child(2)');
+  await j.page.click('[data-demenager="remise"]');
+  await arriver('remise');
+  assert.ok(await j.lire(() => jeu.partie.etat.argent) < 65000, 'payé une fois');
+
+  // On commande une tour à la borne : c'est le chariot du port qui l'apporte, jusque dans le hangar.
+  const { ordi } = OBJETS.remise;
+  await j.aller(ordi.x, ordi.z, 1.4);
+  assert.equal((await j.viser({ x: ordi.x, y: 1.2, z: ordi.z })).texte, 'Utiliser la borne');
+  await j.agir();
+  await j.page.waitForTimeout(250);
+  await j.page.click('.appli-navigateur');
+  await j.page.click('[data-tour="gx"]');
+  await j.avancer(CONFIG.livraison.delai - 2);
+  const chariot = () => j.lire(() => { const { arrivages: { course, porteur } } = jeu.quartiers.ici.vie; return { phase: course?.phase ?? null, visible: porteur.groupe.visible, x: porteur.groupe.position.x, z: porteur.groupe.position.z }; });
+  assert.deepEqual([(await chariot()).phase, (await chariot()).visible], ['aller', true]);
+  let entre = false;
+  for (let i = 0; i < 16; i += 1) {
+    await j.avancer(0.25);
+    const { x, z } = await chariot();
+    entre ||= x > HANGARS.remise.x0 && x < HANGARS.remise.x1 && z < HANGARS.remise.z1;
+  }
+  assert.ok(entre, 'il passe la porte');
+  assert.equal(await j.lire(() => jeu.partie.etat.colis.length), 1, 'le colis est là');
+  await j.avancer(8);
+  assert.equal((await chariot()).phase, null, 'et il est reparti');
+  await j.suivre(/^(?!.*(colis|FIT|tour|palettes|cartes graphiques|livreur))/i);
+  assert.equal(await j.lire(() => jeu.partie.emplacement('remise', 0).machine.marche), true);
+
+  // Où qu'on coure, on ne tombe pas à l'eau et on ne sort pas du port.
+  const soucis = await j.page.evaluate(({ x0, x1, z0, z1 }) => {
+    let a = 20261225;
+    const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+    const { joueur } = globalThis.jeu;
+    const trouves = [];
+    for (let i = 0; i < 40; i += 1) {
+      const [x, z] = [[344.5, 18.5], [380, 28], [456, 20], [456, -30], [410, -30], [352, -30], [405, 12], [440, 28]][i % 8];
+      joueur.placer({ x, y: 0, z, cap: r() * 6.28, tangage: 0 });
+      let virage = 0;
+      for (let t = 0; t < 40; t += 1 / 30) {
+        virage -= 1 / 30;
+        if (virage <= 0) {
+          joueur.cap += (r() - 0.5) * 3.4;
+          virage = 0.3 + r() * 2.2;
+        }
+        joueur.avancer(1 / 30, { avant: 1, cote: 0, course: r() < 0.5, saut: r() < 0.04 });
+        const p = joueur.position;
+        if (p.y < -0.45 || p.x < x0 - 0.5 || p.x > x1 + 0.1 || p.z < z0 - 0.5 || p.z > z1 + 0.1) {
+          trouves.push(`parti de ${[x, z]}, arrivé en ${[p.x, p.y, p.z].map((v) => v.toFixed(1))}`);
+          break;
+        }
+      }
+    }
+    joueur.placer({ x: 352.5, y: 0, z: -45, cap: 0, tangage: 0 });
+    return trouves;
+  }, QUAI);
+  assert.deepEqual(soucis, []);
+
+  // Devant un rideau fermé, on achète sur place : il se lève, et l'intérieur est là.
+  await j.lire(() => { jeu.partie.etat.argent = 2e7; jeu.joueur.placer({ x: 372.5, y: 0, z: -38, cap: Math.PI, tangage: 0 }); });
+  await j.avancer(0.3);
+  assert.equal((await j.viser({ x: 372.5, y: 1.5, z: -40 })).texte, 'Déménager ici : chambre froide');
+  await j.agir();
+  for (let i = 0; i < 200 && await j.lire(() => !jeu.quartiers.amenages.has('chambreFroide')); i += 1) await j.page.waitForTimeout(100);
+  await j.page.waitForTimeout(1500);
+  await j.avancer(4);
+  await j.aller(372.5, -45, 0.4);
+  assert.equal(await j.lire(() => jeu.lieu), 'chambreFroide', 'on entre par la porte');
+  await j.lire(() => jeu.joueur.placer({ x: 352.5, y: 0, z: -45, cap: 0, tangage: 0 }));
+
+  // On quitte la page : la partie reprend au même endroit, le port déjà bâti.
+  await j.avancer(0.3);
+  await j.lire(() => jeu.sauver());
+  await j.page.reload();
+  await j.page.waitForFunction(() => document.body.classList.contains('pret') && globalThis.jeu, null, { timeout: 90000, polling: 100 });
+  await j.page.click('#jouer');
+  await arriver('remise');
+  assert.ok(await j.lire(() => jeu.quartiers.ici && jeu.partie.emplacement('remise', 0).machine.marche));
+  // Et le menu ramène chez soi.
+  await j.lire(() => document.getElementById('bouton-menu').click());
+  await j.page.click('#menu-lieux button');
+  await arriver('appart');
+  assert.equal(await j.lire(() => jeu.quartiers.ici), null);
+  assert.deepEqual(j.journal, []);
+  await j.ctx.close();
+});
+
 test('commandé dans un hangar, livré dans ce hangar ; ce qu’on prend quitte le sol', async () => {
   const etat = nouvelEtat();
   Object.assign(etat, { temps: 60, argent: 90000 });
@@ -1241,7 +1411,7 @@ test('commandé dans un hangar, livré dans ce hangar ; ce qu’on prend quitte 
   await j.page.click('#portable-onglets button:first-child');
   await j.page.click('.rayons button:nth-child(2)');
   assert.match(await j.lire(() => document.querySelector('.livrer .actif').textContent), /^Petit hangar/, 'on livre là où l’on est');
-  await j.page.click('.produits .achat');
+  await j.page.click('.vedette .achat');
   await j.avancer(CONFIG.livraison.delai + 1);
   const [arrive] = await colis();
   const h = HANGARS.petitHangar;
@@ -1410,7 +1580,8 @@ test('confier « Agrandir » à deux robots : prochain achat en direct, part gar
   assert.ok(await j.page.locator('.robot-projets li:visible').count() >= 2);
   assert.match(await j.page.textContent('.robot-projets ul'), /à l’appartement\d/);
   const { achats, notes } = await j.lire(() => ({ achats: jeu.partie.etat.equipe.achats, notes: document.querySelector('#messages').textContent }));
-  assert.ok(achats.length >= 2 && achats.length <= 3);
+  // Au moins l'emplacement et la machine ; la page n'en montre jamais plus de trois.
+  assert.ok(achats.length >= 2 && achats.length <= 3, `${achats.length} achats`);
   assert.ok(!/undefined|NaN/.test(notes + await j.page.textContent('.robot-projets')));
   assert.deepEqual(j.journal, []);
   await j.ctx.close();

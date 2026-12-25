@@ -5,6 +5,8 @@ import { alimentation } from './pieces/alimentation.js';
 import { atelier, finir, libre, preparerAtelier } from './pieces/atelier.js';
 import { BOITIER, boitier, cablesInternes, STYLE_BOITIER, SUPPORTS, vitreBoitier } from './pieces/boitiers.js';
 import { carteExposee, carteGraphique, GX } from './pieces/cartes.js';
+import { EcranCarte } from './pieces/cartes/ecran.js';
+import { preparerImprimesCartes } from './pieces/cartes/imprimes.js';
 import { carteMere, memoire, PLAN_CIRCUIT, processeur } from './pieces/mere.js';
 import { ventirad } from './pieces/froid.js';
 import { preparerGravures } from './pieces/gravures.js';
@@ -19,6 +21,7 @@ import { helice, rotor, trio } from './pieces/ventilateurs.js';
 
 let matieres = null;
 let planche = null;
+let ecran = null;
 const reserve = new Map();
 
 /* Textures dessinées : circuit imprimé et tôle perforée */
@@ -177,6 +180,11 @@ export function preparerObjets(mat) {
   const imprime = { map: gravures.texture, transparent: true, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false };
   matieres.gravure = new MeshStandardMaterial({ ...imprime, roughness: 0.42 });
   matieres.gravureNeon = new MeshBasicMaterial(imprime);
+  const decalques = preparerImprimesCartes();
+  matieres.decalque = new MeshStandardMaterial({ ...imprime, map: decalques.texture, roughness: 0.42 });
+  matieres.decalqueNeon = new MeshBasicMaterial({ ...imprime, map: decalques.texture });
+  ecran = new EcranCarte();
+  matieres.ecranCarte = ecran.matiere;
   const relief = (options, texture, force) => {
     const m = new MeshStandardMaterial({ vertexColors: true, ...options, normalMap: texture });
     m.normalScale.set(force, force);
@@ -191,12 +199,15 @@ export function preparerObjets(mat) {
   matieres.circuit = new MeshStandardMaterial({ map: pistes, roughnessMap: pistesMetal, metalnessMap: pistesMetal, vertexColors: true, roughness: 1, metalness: 1 });
   const [plan, planMetal] = circuitMere(PLAN_CIRCUIT);
   matieres.circuitMere = new MeshStandardMaterial({ map: plan, roughnessMap: planMetal, metalnessMap: planMetal, vertexColors: true, roughness: 1, metalness: 1 });
-  preparerAtelier(matieres, gravures, planche);
+  preparerAtelier(matieres, gravures, planche, decalques);
   matieres.grille = new MeshStandardMaterial({ alphaMap: texturePerforee(), alphaToCoverage: true, vertexColors: true, roughness: 0.45, metalness: 0.7, side: DoubleSide });
   matieres.etiquette = new MeshStandardMaterial({ map: planche.texture, transparent: true, vertexColors: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   matieres.neon = new MeshBasicMaterial({ map: planche.texture, transparent: true, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   matieres.verreFume = new MeshStandardMaterial({ color: new Color('#0c0f13'), transparent: true, opacity: 0.32, roughness: 0.03, metalness: 0.1, depthWrite: false, vertexColors: true });
   matieres.verreFume.envMapIntensity = 2;
+  // Plexiglas : la teinte vient des sommets, et on voit à travers des deux côtés.
+  matieres.acrylique = new MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0, depthWrite: false, side: DoubleSide });
+  matieres.acrylique.envMapIntensity = 1.6;
   const lueur = document.createElement('canvas');
   lueur.width = 128;
   lueur.height = 128;
@@ -212,11 +223,13 @@ export function preparerObjets(mat) {
   xl.fillRect(0, 0, 128, 128);
   matieres.halo = new MeshBasicMaterial({ map: new CanvasTexture(lueur), vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false });
   matieres.pale = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, side: DoubleSide });
-  for (const nom of ['etiquette', 'neon', 'gravure', 'gravureNeon', 'verreFume', 'halo']) matieres[nom].userData.sansOmbre = true;
+  for (const nom of ['etiquette', 'neon', 'gravure', 'gravureNeon', 'decalque', 'decalqueNeon', 'verreFume', 'acrylique', 'halo']) matieres[nom].userData.sansOmbre = true;
   return planche;
 }
 
 export const etiquettes = () => planche;
+/** L'écran des cartes qui en ont un suit la partie. */
+export const animerEcran = (dt, partie) => ecran.avancer(dt, partie);
 
 /* Colis en carton */
 

@@ -5,6 +5,7 @@ import { euros } from '../../ui/dom.js';
 import { fusionner, jeter } from '../fusion.js';
 import { ECHELLE_PC, pcAllume } from '../machines3d.js';
 import { modele } from '../objets.js';
+import { MODULES } from '../pieces/cartes/fiches.js';
 import { COMMERCES } from '../plan.js';
 
 /**
@@ -19,6 +20,8 @@ const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(
 /** Rotations d'une pièce qui regarde vers +z, de la dernière à la première. */
 const POSES = {
   carteGraphique: [['x', -DEMI - 0.24]],
+  // Un module de data center tient debout tout seul.
+  module: [['x', -DEMI]],
   carteMere: [['x', -0.2]],
   processeur: [['x', -1.05]],
   memoire: [['x', -0.95], ['z', -DEMI], ['y', -DEMI]],
@@ -164,7 +167,8 @@ export class Etalage {
     if (occasion && !occasion.vendue) {
       const { type, niveau } = occasion;
       const place = K.produits.find((p) => p.occasion);
-      const objet = installer(modele(type === 'carteGraphique' ? 'carteExposee' : type, niveau), { x: 0, z: 0, sol: 0, cap: 0 }, type, GROSSIS[type] * (type === 'boitier' ? 0.75 : 1.1));
+      const tenue = type === 'carteGraphique' && MODULES[nomPiece(type, niveau)] ? 'module' : type;
+      const objet = installer(modele(type === 'carteGraphique' ? 'carteExposee' : type, niveau), { x: 0, z: 0, sol: 0, cap: 0 }, tenue, GROSSIS[type] * (type === 'boitier' ? 0.75 : 1.1));
       const pivot = new Group();
       pivot.add(objet);
       this.promo = fusionner(pivot, { remplacer: this.#matiere });

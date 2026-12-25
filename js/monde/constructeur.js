@@ -22,6 +22,18 @@ const couleur = new Color();
 export const CUITES = new Set(['parquet', 'briques', 'beton', 'betonPoli', 'bitume', 'trottoir', 'enduit', 'bois', 'tissu', 'bardage', 'carton',
   'peint', 'mat', 'plastique', 'laque', 'metal', 'metalSombre', 'feuille', 'feuillage', 'voilage', 'grille', 'carreaux', 'faience', 'osier', 'marbre', 'gourmand', 'paves', 'gazon']);
 
+/** Les arrondis plus petits que ce rayon sont ignorés : une boîte aux arêtes vives a vingt-cinq fois moins de triangles. */
+let plusPetitArrondi = 0;
+/** Pour un décor qu'on ne regarde pas de tout près : les arrondis de moins de « rayon » mètres restent des angles. */
+export function avecAnglesVifs(rayon, construire) {
+  plusPetitArrondi = rayon;
+  try {
+    return construire();
+  } finally {
+    plusPetitArrondi = 0;
+  }
+}
+
 /**
  * Découpe les triangles plus longs que la maille : la lumière cuite est rangée
  * dans les sommets, il en faut assez pour dessiner les dégradés.
@@ -99,6 +111,8 @@ export class Constructeur {
     this.maille = 0;
     // Repère où poser les formes suivantes, null pour celui du monde
     this.repere = null;
+    // Pour la lumière calculée sur place : les boîtes opaques posées dans chaque zone (voir quartiers/eclairage.js). null : on ne les relève pas.
+    this.blocs = null;
   }
 
   /**
@@ -159,14 +173,14 @@ export class Constructeur {
     else for (let i = 0; i < position.count; i += 1) indices.push(base + i);
   }
 
-  /** Ajoute une géométrie quelconque. Les UV de texture suivent le monde, en mètres. « silhouette » : forme plus simple pour l'ombre. */
-  forme(matiere, geometrie, x, y, z, { rx = 0, ry = 0, rz = 0, teinte, force = 1, couleurs = false, uvMonde = true, uvEchelle = 1, sx = 1, sy = 1, sz = 1, silhouette = geometrie } = {}) {
+  /** Ajoute une géométrie quelconque. Les UV de texture suivent le monde, en mètres. « silhouette » : forme plus simple pour l'ombre. « coupee » : déjà à la bonne maille. */
+  forme(matiere, geometrie, x, y, z, { rx = 0, ry = 0, rz = 0, teinte, force = 1, couleurs = false, uvMonde = true, uvEchelle = 1, sx = 1, sy = 1, sz = 1, silhouette = geometrie, coupee = false } = {}) {
     const lot = this.#lot(matiere);
     rotation.setFromEuler(euler.set(rx, ry, rz));
     matrice.compose(point.set(x, y, z), rotation, echelle.set(sx, sy, sz));
     if (this.repere) matrice.premultiply(this.repere.m);
     this.#ombre(matiere, silhouette);
-    if (this.maille > 0 && CUITES.has(matiere) && !couleurs) {
+    if (this.maille > 0 && CUITES.has(matiere) && !couleurs && !coupee) {
       geometrie.computeBoundingBox();
       const { min, max } = geometrie.boundingBox;
       const maille = this.#finesse((max.x - min.x) * sx, (max.y - min.y) * sy, (max.z - min.z) * sz, matiere);
@@ -215,13 +229,30 @@ export class Constructeur {
    */
   boite(matiere, x, y, z, l, h, p, options = {}) {
     const { arrondi = 0, solide = true, ry = 0, segments = 2 } = options;
-    const rayon = Math.min(arrondi, l / 2.02, h / 2.02, p / 2.02);
+    const rayon = arrondi < plusPetitArrondi ? 0 : Math.min(arrondi, l / 2.02, h / 2.02, p / 2.02);
     const maille = this.maille > 0 && CUITES.has(matiere) ? this.#finesse(l, h, p, matiere) : Infinity;
     const parts = (d) => Math.max(1, Math.ceil(d / maille - 0.01));
     const geometrie = rayon > 0 ? new RoundedBoxGeometry(l, h, p, segments, rayon) : new BoxGeometry(l, h, p, parts(l), parts(h), parts(p));
-    this.forme(matiere, geometrie, x, y + h / 2, z, { ...options, silhouette: new BoxGeometry(l, h, p) });
+    this.forme(matiere, geometrie, x, y + h / 2, z, { ...options, silhouette: new BoxGeometry(l, h, p), coupee: plusPetitArrondi > 0 && rayon <= 0 });
     if (solide) this.mur(x, y, z, l, h, p, ry);
+    if (this.blocs) this.#relever(matiere, x, y, z, l, h, p, options);
     return this;
+  }
+
+  /** Note une boîte qui fait de l'ombre : opaque, droite, et ni petite ni fine. gros : elle cache une lampe. */
+  #relever(matiere, x, y, z, l, h, p, { ry = 0, rx = 0, rz = 0, gros = false, sansOmbre = false }) {
+    const m = this.matieres[matiere];
+    const [a, b] = [l, h, p].sort((u, v) => v - u);
+    if (sansOmbre || !m || m.transparent || m.userData.sansOmbre || a < 0.35 || b < 0.24 || rx || rz) return;
+    let q = ry;
+    if (this.repere) {
+      q += this.repere.ry;
+      point.set(x, y, z).applyMatrix4(this.repere.m);
+      ({ x, y, z } = point);
+    }
+    if (Math.abs(Math.sin(2 * q)) > 0.02) return;
+    const [dx, dz] = Math.abs(Math.sin(q)) > 0.7 ? [p / 2, l / 2] : [l / 2, p / 2];
+    (this.blocs[this.zone] ??= []).push({ x0: x - dx, x1: x + dx, y0: y, y1: y + h, z0: z - dz, z1: z + dz, gros });
   }
 
   /** Collision seule, sans rien dessiner. */
@@ -239,9 +270,17 @@ export class Constructeur {
     return this;
   }
 
+  /**
+   * En combien de tranches couper d'avance un long cylindre : ses triangles longs et fins se multiplieraient au découpage.
+   * Au centre-ville, aucune : sa lumière est cuite pour les formes d'origine.
+   */
+  tranches(long) {
+    return plusPetitArrondi && this.maille ? Math.max(1, Math.ceil(long / this.maille - 0.01)) : 1;
+  }
+
   cylindre(matiere, x, y, z, rayon, h, options = {}) {
     const { haut = rayon, segments = 20, solide = true } = options;
-    this.forme(matiere, new CylinderGeometry(haut, rayon, h, segments), x, y + h / 2, z, options);
+    this.forme(matiere, new CylinderGeometry(haut, rayon, h, segments, this.tranches(h)), x, y + h / 2, z, options);
     if (solide) this.mur(x, y, z, Math.max(rayon, haut) * 1.8, h, Math.max(rayon, haut) * 1.8);
     return this;
   }

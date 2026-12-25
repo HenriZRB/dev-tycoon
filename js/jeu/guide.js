@@ -1,6 +1,6 @@
 import { CONFIG } from '../config.js';
 import { avecArticle, complete, consomme, manquantes, tourPleine, vaDans, watts } from '../logique/machines.js';
-import { APPART as A, COMMERCES, EMPLACEMENTS, HANGARS, lieuDe, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, COMMERCES, EMPLACEMENTS, HANGARS, lieuDe, OBJETS, PORTE, quartierDe, quartierDuLieu } from '../monde/plan.js';
 import { entier, euros } from '../ui/dom.js';
 
 /**
@@ -25,7 +25,18 @@ const tient = (partie, id, plus) => partie.charge(id) + plus <= partie.capacite(
 /** Le lieu où l'on se trouve d'abord, puis les autres lieux achetés. */
 const lieuxDepuis = (partie, lieu) => [lieu, ...Object.keys(partie.etat.lieux).filter((id) => id !== lieu)].filter((id) => partie.etat.lieux[id].achete);
 
-export function guide(partie, lieu, { porteOuverte, dedans }) {
+/** quartier : celui où l'on se trouve. */
+export function guide(partie, lieu, { quartier = quartierDuLieu(lieu), ...ou }) {
+  const etape = suite(partie, lieu, { quartier, ...ou });
+  const { cible, phrase } = etape;
+  if (!cible || quartierDe(cible) === quartier) return etape;
+  // Dans un autre quartier, on n'y va pas à pied : pas de point à suivre, mais on dit où c'est.
+  const { nom, au } = CONFIG.lieux[lieuDe(cible)];
+  const dit = [nom, au, 'chez toi', 'laptop'].some((mot) => phrase.includes(mot)) || etape.achat;
+  return { ...etape, cible: null, phrase: dit ? phrase : `${phrase} ${au}` };
+}
+
+function suite(partie, lieu, { porteOuverte, dedans, quartier }) {
   const { etat } = partie;
   if (partie.main) return enMain(partie, lieu, dedans);
   const lieux = lieuxDepuis(partie, lieu);
@@ -53,7 +64,7 @@ export function guide(partie, lieu, { porteOuverte, dedans }) {
   if (debute && etat.contrats.offres.length && !partie.robots.signe()) return { phrase: 'Tu as un mail : un contrat t’attend', cible: ordi(lieu) };
   if (achat) return achat;
   if (debute) return { phrase: 'Ton IA gagne de l’argent. Un client va t’écrire…', cible: null };
-  return prochainAchat(partie, lieu, lieux, !dedans);
+  return prochainAchat(partie, lieu, lieux, !dedans, quartier);
 }
 
 /* Les mains prises */
@@ -105,7 +116,7 @@ function destination(partie, lieu, articles) {
 
 /** Ça ne se monte pas ici : où le porter. */
 function emporter(lieu, { lieu: id, rang, ok }, colis = false) {
-  if (id !== 'appart') return { phrase: `Emporte ${colis ? 'le colis' : 'ça'} au ${CONFIG.lieux[id].nom.toLowerCase()}`, cible: portail(id) };
+  if (id !== 'appart') return { phrase: `Emporte ${colis ? 'le colis' : 'ça'} ${CONFIG.lieux[id].au}`, cible: portail(id) };
   return { phrase: colis ? 'Rentre ouvrir le colis chez toi' : ok ? 'Rentre monter ça chez toi' : 'Rapporte ça chez toi', cible: lieu === 'appart' ? emplacement(id, rang) : ENTREE };
 }
 
@@ -197,7 +208,7 @@ function ramasser(partie, id, sonne) {
 }
 
 /** Le prochain achat intéressant : le moins cher parmi ceux qui font avancer. */
-function prochainAchat(partie, lieu, lieux, dehors) {
+function prochainAchat(partie, lieu, lieux, dehors, quartier) {
   const { etat } = partie;
   // Le premier robot. Le joueur regarde la page « Robots », ou pas : on n'insiste plus.
   if (!etat.equipe.vu && etat.argent >= CONFIG.robots.conseil && partie.robots.prochain() === Object.keys(CONFIG.robots.noms)[0]) {
@@ -231,7 +242,7 @@ function prochainAchat(partie, lieu, lieux, dehors) {
   const prochain = Object.keys(HANGARS).find((id) => !etat.lieux[id].achete);
   if (prochain && !servi) {
     const { nom, prix } = CONFIG.lieux[prochain];
-    idees.push({ prix, avant: `Prochain but : ${nom.toLowerCase()}`, pret: `Tu peux déménager : ${nom.toLowerCase()}`, cible: lieu === 'appart' && dehors ? portail(prochain) : ordi(lieu) });
+    idees.push({ prix, avant: `Prochain but : ${nom.toLowerCase()}`, pret: `Tu peux déménager : ${nom.toLowerCase()}`, cible: lieu === 'appart' && dehors && quartierDuLieu(prochain) === quartier ? portail(prochain) : ordi(lieu) });
   }
   if (!idees.length) return { phrase: servi ? 'Tes robots s’occupent de tout…' : '', cible: null };
   const but = idees.sort((a, b) => a.prix - b.prix)[0];

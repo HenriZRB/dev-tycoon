@@ -47,6 +47,12 @@ export const CATEGORIES_TOUR = [
   ['carteGraphique', 'Cartes graphiques'],
 ];
 
+/** Familles de cartes graphiques, au rayon des PC et à celui des hangars. La première s'ouvre d'office. */
+export const GAMMES = {
+  pc: [['toutes', 'Toutes'], ['debuter', 'Débuter'], ['jeu', 'Jeu'], ['eau', 'Eau']],
+  tour: [['pro', 'Pro'], ['folle', 'Folles'], ['jeu', 'Jeu'], ['eau', 'Eau'], ['debuter', 'Débuter'], ['toutes', 'Toutes']],
+};
+
 /** Ce que dit le vendeur de composants, selon ce qu'on emporte. */
 export const VENTES = {
   carteGraphique: ['Elle va te plaire. Pense à l’alim !', 'Bonne pioche. Tu vises le PC, et FIT.', 'Tu me diras combien elle gagne.'],

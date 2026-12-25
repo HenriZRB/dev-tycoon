@@ -18,6 +18,9 @@ export class Partie {
   #abonnes = new Map();
   #coince = 0;
   #file = null;
+  /** Pendant un pas de temps, la puissance totale déjà comptée, ou null si quelque chose a changé. Hors d'un pas, on recompte toujours. */
+  #force = null;
+  #compte = false;
 
   constructor({ etat = nouvelEtat(), alea = Math.random } = {}) {
     this.etat = etat;
@@ -36,6 +39,7 @@ export class Partie {
   }
 
   emettre(signal, detail = {}) {
+    this.#force = null;
     if (this.#file) this.#file.push([signal, detail]);
     else this.#abonnes.get(signal)?.forEach((fonction) => fonction(detail));
   }
@@ -56,6 +60,7 @@ export class Partie {
       robot.main = this.etat.main;
       this.etat.main = main;
       this.#file = null;
+      this.#force = null;
       for (const [signal, detail] of file) if (signal !== 'main' && signal !== 'refus') this.emettre(signal, { ...detail, par: robot.id });
     }
   }
@@ -68,13 +73,25 @@ export class Partie {
       .flatMap(([, l]) => l.emplacements.map((e) => e.machine).filter(Boolean));
   }
 
+  /** Ce que donne une mesure, additionnée sur les machines allumées d'un lieu. */
+  #additionner(lieu, mesure) {
+    let s = 0;
+    for (const { machine: m } of this.etat.lieux[lieu].emplacements) if (m?.marche) s += mesure(m);
+    return s;
+  }
+
   /** Puissance totale des machines allumées, en TF. */
   puissance(lieu = null) {
-    return this.machines(lieu).reduce((s, m) => s + (m.marche ? puissance(m) : 0), 0);
+    if (lieu !== null) return this.#additionner(lieu, puissance);
+    if (this.#force !== null) return this.#force;
+    let s = 0;
+    for (const id of Object.keys(this.etat.lieux)) s += this.#additionner(id, puissance);
+    if (this.#compte) this.#force = s;
+    return s;
   }
 
   charge(lieu) {
-    return this.machines(lieu).reduce((s, m) => s + (m.marche ? watts(m) : 0), 0);
+    return this.#additionner(lieu, watts);
   }
 
   /** Les watts que fournit un lieu, à son palier électrique ou à un autre. */
@@ -114,6 +131,7 @@ export class Partie {
 
   #pas(dt) {
     const { etat } = this;
+    this.#compte = true;
     etat.temps += dt;
     etat.heure += dt / CONFIG.temps.secondesParHeure;
     this.#promouvoir();
@@ -129,6 +147,8 @@ export class Partie {
     this.evenements.avancer(dt);
     this.defis.avancer(dt);
     this.#secourir(dt);
+    this.#compte = false;
+    this.#force = null;
   }
 
   #gagner(montant) {

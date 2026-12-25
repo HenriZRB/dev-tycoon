@@ -90,14 +90,20 @@ vMatiere = vec3( aSurface.xy, force );`;
 function matiereCaisse() {
   const m = new MeshStandardMaterial({ vertexColors: true, map: planche() });
   m.onBeforeCompile = (programme) => {
-    Object.assign(programme.uniforms, { uNuit: AMBIANCE.uNuit, uTemps: AMBIANCE.uTemps });
+    Object.assign(programme.uniforms, { uNuit: AMBIANCE.uNuit, uTemps: AMBIANCE.uTemps, uNeige: AMBIANCE.uNeige });
     programme.vertexShader = programme.vertexShader
       .replace('#include <common>', `#include <common>${DECLARER}`)
       .replace('#include <color_vertex>', `#include <color_vertex>${ALLUMER}`)
       // Chaque voiture lit sa propre plaque d'immatriculation.
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nif ( uv.x > 0.01 && uv.x < 0.33 && uv.y > ${(1 - 84 / 512).toFixed(4)} && uv.y < 0.98 ) vMapUv.y -= aTeinte.w * ${PAS_PLAQUE.toFixed(6)};`);
     programme.fragmentShader = programme.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMatiere;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMatiere; uniform float uNeige;')
+      // Un peu de neige reste sur le toit et le capot.
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float neige = uNeige * smoothstep( 0.8, 0.95, inverseTransformDirection( normal, viewMatrix ).y ) * step( vMatiere.z, 0.01 );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.78, 0.83, 0.9 ), neige );
+        roughnessFactor = mix( roughnessFactor, 0.78, neige );
+        metalnessFactor = mix( metalnessFactor, 0.0, neige );`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMatiere.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMatiere.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * ( vMatiere.z < 0.0 ? vec3( 1.0, 0.84, 0.62 ) * -vMatiere.z : vec3( vMatiere.z ) );');

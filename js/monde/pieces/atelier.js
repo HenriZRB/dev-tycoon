@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, Path, Shape, TorusGeometry, TubeGeometry, Vector2, Vector3,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, Path, PlaneGeometry, Shape, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from '../../lib/three.js';
 import { Constructeur } from '../constructeur.js';
 
@@ -16,12 +16,14 @@ export const CUIVRE = '#c77b4a';
 let matieres = null;
 let gravures = null;
 let planche = null;
+let decalques = null;
 
-/** À appeler avant tout modelage : les matières du monde, la planche des gravures et celle des étiquettes. */
-export function preparerAtelier(m, g, e) {
+/** À appeler avant tout modelage : les matières du monde, la planche des gravures, celle des étiquettes et celle des décalcomanies. */
+export function preparerAtelier(m, g, e, d) {
   matieres = m;
   gravures = g;
   planche = e;
+  decalques = d;
 }
 
 const TAU = Math.PI * 2;
@@ -176,6 +178,16 @@ export class Atelier extends Constructeur {
   /** Colle une étiquette de la planche commune (voir imprimes-tours.js), face vers +z avant rotation. « neon » : elle éclaire. */
   etiqueter(cle, taille, x, y, z, { neon = false, ...o } = {}) {
     return this.forme(neon ? 'neon' : 'etiquette', planche.plan(cle, taille), x, y, z, { uvMonde: false, ...o });
+  }
+
+  /** Pose une décalcomanie (voir cartes/imprimes.js), face vers +z avant rotation. « neon » : elle éclaire. */
+  decalquer(cle, taille, x, y, z, { neon = false, ...o } = {}) {
+    return this.forme(neon ? 'decalqueNeon' : 'decalque', decalques.plan(cle, taille), x, y, z, { uvMonde: false, ...o });
+  }
+
+  /** L'écran vivant de la Ciné 85 (voir cartes/ecran.js), face vers +z avant rotation. taille : { l, h }. */
+  afficher({ l, h }, x, y, z, o = {}) {
+    return this.forme('ecranCarte', new PlaneGeometry(l, h), x, y, z, { uvMonde: false, ...o });
   }
 
   /** Bloc posé sur y, arêtes cassées. */

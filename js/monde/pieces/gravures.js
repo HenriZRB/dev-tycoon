@@ -5,7 +5,7 @@ import { Etiquettes } from '../etiquettes.js';
 
 const POLICE = 'Barlow, "Arial Narrow", Arial, sans-serif';
 
-/** Mémoire de chaque carte graphique, dans l'ordre du catalogue. */
+/** Mémoire des cartes GX et N, dans l'ordre du catalogue. Les autres fabricants ont leur propre planche : voir cartes/imprimes.js. */
 export const MEMOIRES = ['8 Go GDDR6', '12 Go GDDR6', '16 Go GDDR7', '16 Go GDDR7', '32 Go GDDR7', '80 Go HBM2', '96 Go HBM3', '192 Go HBM3', '6 Go GDDR6', '16 Go GDDR7', '24 Go GDDR7', '48 Go GDDR7', '48 Go HBM2', '288 Go HBM4'];
 
 const melange = (graine) => {
@@ -59,7 +59,7 @@ export function preparerGravures() {
   const { pieces } = CONFIG;
 
   // Cartes graphiques : logo de tranche, impression au dos, pastille de ventilateur
-  pieces.carteGraphique.modeles.forEach(({ nom, watts, pro }, i) => {
+  pieces.carteGraphique.modeles.slice(0, MEMOIRES.length).forEach(({ nom, watts, pro }, i) => {
     const [serie, numero] = pro ? [nom[0], nom.slice(1)] : [nom.slice(0, 2), nom.slice(3)];
     e.dessin(`logo-${nom}`, pro ? 250 : numero.length > 2 ? 400 : 330, 84, (x) => {
       const fin = ecrire(x, serie, 8, 68, { taille: 78, graisse: 600, couleur: '#ffffff', penche: pro ? 0 : 0.16 });

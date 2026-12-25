@@ -10,8 +10,6 @@ import { cache, classe, creer, euros, nombre, typo } from './dom.js';
 
 const { prix, noms } = CONFIG.robots;
 const ids = Object.keys(noms);
-/** Quatre lieux : des noms courts, pour tenir sur une ligne au téléphone. */
-const COURTS = { appart: 'Appart', petitHangar: 'Petit', moyenHangar: 'Moyen', grandHangar: 'Data center' };
 
 export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ouvrir, ici, chezSoi }) {
   const { robots } = partie;
@@ -44,7 +42,7 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
     const lieux = chezSoi();
     const nom = (l) => {
       const autre = entretien && robots.mainteneur(l) !== id ? robots.mainteneur(l) : null;
-      return (lieux.length > 3 ? COURTS[l] : CONFIG.lieux[l].nom) + (autre ? ` (${nomRobot(autre)})` : '');
+      return (lieux.length > 3 ? CONFIG.lieux[l].court : CONFIG.lieux[l].nom) + (autre ? ` (${nomRobot(autre)})` : '');
     };
     return creer('div', { classe: 'robot-reglages' },
       choisir('Tâche', ROLES.map((r) => [r, TACHES[r].nom]), role, (r) => robots.regler(id, { role: r })),
@@ -86,7 +84,10 @@ export function creerPageRobots(partie, { page, bouton, suivre, veiller, livrer,
 
   /** Ceux qui agrandissent l'affaire : leur prochain achat, ce qu'ils laissent au joueur, et leurs trois derniers achats. */
   function projets() {
-    const prochain = () => (robots.plan ? typo(`Prochain achat : ${nomAchat(robots.plan)}`) : 'Tout est plein : plus rien à acheter pour l’instant.');
+    const prochain = () => {
+      if (robots.plan) return typo(`Prochain achat : ${nomAchat(robots.plan)}`);
+      return robots.liste.some((r) => r.chantier !== null) ? 'Ils finissent de monter ce qui est arrivé.' : 'Tout est plein : plus rien à acheter pour l’instant.';
+    };
     const quand = suivre(creer('span', { classe: 'quand' }), () => (robots.plan ? `${euros(robots.plan.cout)}, ${delai(partie)}` : ''));
     const cote = suivre(creer('p'), () => (partie.etat.equipe.garder ? `${euros(partie.etat.equipe.cote)} de côté pour toi. Ils n’y touchent pas.` : 'Ils dépensent tout ce qui rentre.'));
     const derniers = [0, 1, 2].map((i) => {
