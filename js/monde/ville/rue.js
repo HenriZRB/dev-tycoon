@@ -22,8 +22,9 @@ export class Rue {
   constructor({ scene, gens, collisions, sons, partie, surParole, surSonnette }) {
     this.sons = sons;
     this.voitures = new Voitures3D(scene);
-    for (const garee of GAREES) this.voitures.ajouter(garee);
-    collisions.ajouter(GAREES.flatMap(volumes));
+    /** Les voitures garées, et les volumes qui arrêtent le joueur : un pouvoir peut les faire partir un moment. */
+    this.garees = GAREES.map((garee) => ({ voiture: this.voitures.ajouter(garee), boites: volumes(garee) }));
+    collisions.ajouter(this.garees.flatMap(({ boites }) => boites));
     this.circulation = new Circulation({
       creer: (options) => {
         const voiture = this.voitures.ajouter(options);

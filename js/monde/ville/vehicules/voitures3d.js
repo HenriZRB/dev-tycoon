@@ -3,6 +3,7 @@ import {
   MeshStandardMaterial, PlaneGeometry, Quaternion, Sphere, Vector3,
 } from '../../../lib/three.js';
 import { AMBIANCE } from '../../matieres.js';
+import { morceaux } from '../../pouvoirs/carcasse.js';
 import { LAMPADAIRES } from '../carte.js';
 import { conducteur } from './conducteur.js';
 import { PAS_PLAQUE, PLAQUES, planche } from './imprimes.js';
@@ -15,6 +16,8 @@ import { roue } from './roues.js';
  */
 
 const PLACES = 20;
+/** Autant de morceaux de chaque sorte quand une voiture se défait (voir pouvoirs/). */
+const MORCEAUX = 10;
 /** Finesse, jusqu'à quelle distance, et pour combien de voitures au plus : les plus proches passent d'abord. */
 const FINESSES = [[2, 7, 2], [1, 24, 4], [0, 130, PLACES]];
 /** Jusqu'où l'on voit l'ombre d'une voiture et la tache sous sa caisse. */
@@ -34,6 +37,8 @@ class Voiture {
   constructor({ modele, teinte, plaque = 0, x = 0, z = 0, cap = 0, y = -0.12, habit = null }) {
     Object.assign(this, { x, y, z, cap });
     this.visible = true;
+    /** Sa place exacte quand elle quitte la route, sens dessus dessous : une matrice, ou null. */
+    this.libre = null;
     /** Angle des roues avant (vers la gauche), distance parcourue, et caisse qui plonge ou penche. */
     this.braquage = 0;
     this.distance = 0;
@@ -41,6 +46,8 @@ class Voiture {
     this.roulis = 0;
     /** De 0 à 1 : les roues de droite sur le trottoir. */
     this.devers = 0;
+    /** Elle monte (positif) ou descend : tout entière, roues comprises. */
+    this.pente = 0;
     /** Feux : 0 éteints, 0,5 feux de jour, 1 phares. frein : 0 ou 1. cligno : 1 à droite, -1 à gauche, 2 des deux côtés. */
     this.feux = 0;
     this.frein = 0;
@@ -160,6 +167,9 @@ export class Voitures3D {
     /** Les mêmes, de la plus proche à la plus lointaine. */
     this.rangees = [];
     this.lots = new Map();
+    /** Morceaux détachés, dessinés comme le reste : { cle, matrice, visible, couleur, plaque, feux, frein, cligno, eclat }. */
+    this.pieces = [];
+    this.mesures = {};
     const caisse = matiereCaisse();
     const glace = new MeshStandardMaterial({ color: '#1b2226', roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false, envMapIntensity: 1.4 });
     const silhouette = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: DoubleSide });
@@ -169,6 +179,10 @@ export class Voitures3D {
         const pieces = carrosserie(modele, n);
         this.#lot(`${modele}-${n}`, pieces.corps, caisse);
         if (pieces.glace) this.#lot(`${modele}-${n}-glace`, pieces.glace, glace, 3);
+      }
+      for (const [nom, { geometrie, place, demi }] of Object.entries(morceaux(modele))) {
+        this.#lot(`${modele}-${nom}`, geometrie, caisse, 0, MORCEAUX);
+        this.mesures[`${modele}-${nom}`] = { place, demi };
       }
       const { maille } = this.#lot(`${modele}-ombre`, ombre(modele), silhouette);
       Object.assign(maille, { castShadow: true, receiveShadow: false });
@@ -235,7 +249,10 @@ export class Voitures3D {
   /** dehors : quelqu'un voit-il la rue ? */
   avancer(camera, { nuit, dehors }) {
     for (const lot of this.lots.values()) lot.n = 0;
-    if (dehors) this.#trier(camera, nuit);
+    if (dehors) {
+      this.#trier(camera, nuit);
+      for (const piece of this.pieces) if (piece.visible) this.#ecrire(piece.cle, piece.matrice, piece);
+    }
     for (const { maille, teinte, etat, n } of this.lots.values()) {
       maille.count = n;
       maille.visible = n > 0;
@@ -256,7 +273,9 @@ export class Voitures3D {
     let places = FINESSES[0][2];
     for (const v of this.rangees) {
       if (!v.visible) continue;
-      poser(base, v.x, v.y, v.z, 0, v.cap - Math.PI / 2, 0);
+      if (v.libre) base.copy(v.libre);
+      else poser(base, v.x, v.y, v.z, 0, v.cap - Math.PI / 2, 0);
+      if (v.pente) base.multiply(poser(locale, 0, 0, 0, 0, 0, v.pente));
       if (v.devers) base.multiply(poser(locale, 0, 0.06 * v.devers, 0, -0.073 * v.devers, 0, 0));
       const modele = v.modele === 'taxi' ? 'berline' : v.modele;
       // Son ombre peut se voir sans elle.
@@ -283,8 +302,8 @@ export class Voitures3D {
       for (const [lx, lz] of LAMPADAIRES) v.eclat += Math.exp(-((v.x - lx) ** 2 + (v.z - lz) ** 2) / 26);
       v.eclat = Math.min(1, v.eclat) * nuit;
     }
-    if (v.loin < TACHE) this.#ecrire('tache', matrice.multiplyMatrices(base, poser(locale, (av - ar) / 2, 0.014, 0, 0, 0, 0, av + ar + 0.7, 1, m.large * 2 + 0.75)), v);
-    if (v.feux > 0.75 && nuit > 0.05) this.#ecrire('faisceau', matrice.multiplyMatrices(base, poser(locale, av + 3.9, 0.03, 0, 0, 0, 0, 7.6, 1, 4.6)), v);
+    if (v.loin < TACHE && !v.libre) this.#ecrire('tache', matrice.multiplyMatrices(base, poser(locale, (av - ar) / 2, 0.014, 0, 0, 0, 0, av + ar + 0.7, 1, m.large * 2 + 0.75)), v);
+    if (v.feux > 0.75 && nuit > 0.05 && !v.libre) this.#ecrire('faisceau', matrice.multiplyMatrices(base, poser(locale, av + 3.9, 0.03, 0, 0, 0, 0, 7.6, 1, 4.6)), v);
     const { x: essieux, r, voie, large, style } = m.roues;
     if (n) {
       // De quel côté regarde-t-on la voiture ? Les roues de l'autre côté se devinent à peine.

@@ -18,7 +18,7 @@ const fin = { solide: false };
 export const HORLOGE = { y: 13.15, z: -1.62, rayon: 0.92 };
 
 /** Tronc de pyramide : le toit. */
-function comble(l0, p0, l1, p1, h) {
+export function comble(l0, p0, l1, p1, h) {
   const [a, b, c, d] = [l0 / 2, p0 / 2, l1 / 2, p1 / 2];
   const faces = [
     [[-a, 0, b], [a, 0, b], [c, h, d], [-c, h, d]],
@@ -176,8 +176,12 @@ export function construireMairie(c) {
     c.forme('peint', new CylinderGeometry(0.86, 0.86, 1.2, 18, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), x, 11.2, -0.72, { teinte: ARDOISE, sy: 0.5 });
   }
   for (const s of [-1, 1]) c.boite('briques', s * 5.4, 10.4, z0 - 1.4, 0.9, 3.4, 1.5, { teinte: '#c98f78', ...fin });
+  // Pour qui arrive par les airs : les pentes du toit, en deux marches
+  c.mur(0, 9.5, z0, l - 1.6, 1.9, p - 2);
+  c.mur(0, 11.4, z0, l - 4.5, 1.7, p - 5.1);
   // Campanile : l'horloge, le beffroi ouvert et le dôme
   const zc = -3.1;
+  c.mur(0, 9.6, zc, 3.2, 9.6, 3.1);
   c.boite('enduit', 0, 9.6, zc, 3.0, 4.9, 2.9, { teinte: PIERRE, ...fin });
   c.boite('enduit', 0, 14.5, zc, 3.36, 0.22, 3.26, { teinte: CLAIRE, ...fin });
   for (const s of [-1, 1]) c.boite('enduit', s * 1.36, 9.72, zc + 1.42, 0.3, 4.78, 0.14, { teinte: CLAIRE, ...fin });

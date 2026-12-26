@@ -131,10 +131,10 @@ export const HANGARS = {
 
 /**
  * Les quartiers du monde, si loin les uns des autres qu'on n'en voit jamais qu'un. Seul celui où l'on est se dessine et se calcule.
- * cadre : [x0, x1, z0, z1]. route : ce qu'on lit pendant le premier voyage. arrivee : où l'on se pose en venant voir, sans lieu précis. pesanteur : si elle n'est pas de 1. Hors de tous les cadres, c'est le centre-ville.
+ * cadre : [x0, x1, z0, z1]. route : ce qu'on lit pendant le premier voyage. arrivee : où l'on se pose en venant voir, sans lieu précis. pesanteur : si elle n'est pas de 1. ciel : jusqu'où l'on vole, rangé comme le cadre ; plafond : jusqu'à quelle hauteur, sous un dôme. Hors de tous les cadres, c'est le centre-ville.
  */
 export const QUARTIERS = {
-  centre: { nom: 'Centre-ville' },
+  centre: { nom: 'Centre-ville', ciel: [-94, 45.8, -37.5, 34] },
   ...QUARTIERS_LOINTAINS,
 };
 const LOIN = Object.entries(QUARTIERS).filter(([, q]) => q.cadre);
@@ -166,6 +166,20 @@ function exposition() {
   liste.push({ occasion: true, x: -9.25, y: 1.14, z: 9.1, sol: 0.98, cap: Math.PI, rayon: 0.32 });
   return liste;
 }
+
+/** Chez Flottin, rien n'est droit. Ses planches du fond : de où à où sur x, hauteur au milieu, pente, et les pouvoirs posés dessus. */
+const PLANCHES = [
+  { de: -23.42, a: -21.36, y: 1.21, pente: 0.05, z: -13.32, p: 0.5, bocaux: ['zap', 'plume'] },
+  { de: -21.24, a: -18.98, y: 1.17, pente: -0.045, z: -13.32, p: 0.5, bocaux: ['cafe', 'clin'] },
+  { de: -23.05, a: -19.45, y: 0.44, pente: 0.03, z: -13.02, p: 0.54, bocaux: ['bulle', 'peche', 'zero'] },
+];
+
+/** Un gros bocal par pouvoir. sol : le dessus de sa planche. */
+const bocaux = () => PLANCHES.flatMap(({ de, a, y, pente, z, bocaux: ici }) => ici.map((pouvoir, i) => {
+  const x = de + ((a - de) * (i + 0.5)) / ici.length;
+  const sol = y + (x - (de + a) / 2) * pente;
+  return { pouvoir, x, y: sol + 0.28, z, sol, rayon: 0.32 };
+}));
 
 /**
  * Commerces où l'on entre, en repère du monde. facade : plan de la devanture. vers : +1 si elle regarde le sud, -1 le nord.
@@ -209,6 +223,22 @@ export const COMMERCES = {
       viktor: { x: -14.75, y: 0, z: -8.35, cap: 0.35, attitude: 'debout' },
     },
   },
+  // Les pouvoirs en bocal. Le fond : un mur de planches de travers ; le comptoir, à droite en entrant.
+  flottin: {
+    nom: 'Bocaux Flottin', x0: -23.55, x1: -17.25, z0: -13.6, z1: -7.27, h: 3.02, facade: -7.0, vers: 1,
+    large: [-23.55, -17.25],
+    teinte: '#4a2b45', cloche: true,
+    porte: { x: -22.5, l: 1.02, h: 2.2, gond: -1 },
+    accueil: { x: -18.12, z: -10.9, cap: -D, de: -12.2, a: -9.5 },
+    planches: PLANCHES,
+    produits: bocaux(),
+    // Taille des grands bocaux, contenu compris
+    grand: 1.35,
+    // Au bout de sa potence, d'où part la chaîne de l'enseigne
+    enseigne: { x: -20.15, y: 3.12, z: -6.24 },
+    // Où l'on essaie un pouvoir : sur le trottoir d'en face de la porte, les voitures devant soi
+    essai: { x: -21.2, y: 0, z: -5.1, cap: 0.12, tangage: -0.1 },
+  },
 };
 
 /** Dans quel commerce se trouve ce point ? null dehors. */
@@ -248,18 +278,24 @@ export const OBJETS = {
   }])),
 };
 
+/** Sans façade, le panneau « à vendre » est dedans, un peu devant celui qui arrive. */
+export const VENTES = Object.fromEntries(Object.entries(HANGARS).filter(([, h]) => !h.facade).map(([id, h]) => [id, h.point(h.arrivee[0] - 1.9, h.arrivee[1] + 3.4, 0, 0.5)]));
+
 /** Où l'on apparaît en arrivant dans chaque lieu : dos à l'entrée. */
 export const ARRIVEES = {
   appart: DEPART,
   ...Object.fromEntries(Object.entries(HANGARS).map(([id, h]) => [id, { ...h.point(...(h.arrivee ?? [0, 2.6]), 0, Math.PI), tangage: -0.04 }])),
 };
 
-/** Dans quel lieu se trouve ce point ? La rue compte pour l'appartement. */
-export function lieuDe({ x, z }) {
+/** Où l'on se pose en venant voir ce quartier, même sans rien y posséder. */
+export const arriveeDans = (quartier) => QUARTIERS[quartier].arrivee ?? ARRIVEES[Object.keys(HANGARS).find((id) => quartier !== 'centre' && HANGARS[id].quartier === quartier) ?? 'appart'];
+
+/** Dans quel lieu se trouve ce point ? La rue compte pour l'appartement, le toit d'un hangar pour la rue. */
+export function lieuDe({ x, y = 0, z }) {
   for (const [id, h] of Object.entries(HANGARS)) {
-    if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1) return id;
+    if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && y < h.h - 0.2) return id;
   }
   return 'appart';
 }
 
-export const dansAppart = ({ x, y, z }) => x < PORTE.x + 0.05 && x > APPART.x0 && z > APPART.z0 && z < APPART.z1 && y > APPART.y - 0.5;
+export const dansAppart = ({ x, y, z }) => x < PORTE.x + 0.05 && x > APPART.x0 && z > APPART.z0 && z < APPART.z1 && y > APPART.y - 0.5 && y < APPART.y + APPART.h;

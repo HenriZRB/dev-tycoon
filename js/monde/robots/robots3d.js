@@ -308,6 +308,43 @@ export class Robots3D {
     return v.suite;
   }
 
+  /** Emporté par un pouvoir du joueur : il s'écroule et part dans cette direction. cris : ce qu'il peut dire. */
+  projeter(id, dir, { force = 4.5, haut = 3.6, vrille = 3, cris = PAROLES.vole } = {}) {
+    const v = this.#vue(id);
+    const { corps } = v;
+    if (!corps.visible) return;
+    v.dernierCoup = this.temps;
+    corps.decoiffer(dir, force);
+    if (corps.etat === 'pantin') corps.t = Math.min(corps.t, 0.55);
+    else {
+      corps.tomber(null);
+      this.robots.renverser(id, 0.4);
+      this.#tenir(v, null);
+      this.#dire(v, auHasard(cris), 1.6);
+    }
+    corps.pantin.frapper(dir, { force, haut, y: corps.pantin.milieu.y, large: 3, vrille });
+  }
+
+  /** Plus rien ne pèse : il reste en l'air, à cette hauteur au-dessus du sol. null : il retombe. À rappeler à chaque image tant que ça dure. */
+  flotter(id, haut) {
+    const { corps } = this.#vue(id);
+    if (corps.etat !== 'pantin') return;
+    const { pantin } = corps;
+    if (haut === null) pantin.flotte = null;
+    else {
+      pantin.flotte ??= pantin.milieu.y + haut;
+      corps.t = Math.min(corps.t, 0.3);
+    }
+  }
+
+  /** Au bout d'une ligne : il pend sous ce point. null : on le lâche. */
+  tirer(id, point, dt = 0) {
+    const { corps } = this.#vue(id);
+    if (corps.etat !== 'pantin' || !point) return;
+    corps.pantin.tirer(point, dt);
+    corps.t = Math.min(corps.t, 0.3);
+  }
+
   #sol(lieu) {
     return lieu === 'appart' ? APPART.y : 0;
   }

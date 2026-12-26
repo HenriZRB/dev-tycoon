@@ -33,14 +33,17 @@ export class Quartiers {
     return id === 'centre' || this.faits.has(id);
   }
 
-  /** Construit ce quartier s'il ne l'est pas encore, et l'intérieur des hangars qu'on y possède. La page répond entre chaque étape. */
+  /**
+   * Construit ce quartier s'il ne l'est pas encore, et l'intérieur des hangars qu'on y possède. Un lieu sans façade se visite
+   * avant de l'acheter : il se construit toujours. La page répond entre chaque étape.
+   */
   async preparer(id) {
     if (id === 'centre') return;
     const neufs = [];
     await souffler();
     if (!this.faits.has(id)) neufs.push(await this.#batir(id));
     const { lieux } = this.partie.etat;
-    for (const [lieu, h] of Object.entries(HANGARS)) if (h.quartier === id && lieux[lieu].achete && !this.amenages.has(lieu)) neufs.push(await this.#amenager(id, lieu));
+    for (const [lieu, h] of Object.entries(HANGARS)) if (h.quartier === id && (lieux[lieu].achete || !h.facade) && !this.amenages.has(lieu)) neufs.push(await this.#amenager(id, lieu));
     if (neufs.length) await echauffer({ moteur: this.moteur, scene: this.scene, reflets: this.reflets, racines: neufs });
   }
 
@@ -81,7 +84,7 @@ export class Quartiers {
     return groupe;
   }
 
-  /** L'intérieur d'un hangar : on ne le construit que si on le possède. */
+  /** L'intérieur d'un hangar. */
   async #amenager(id, lieu) {
     this.amenages.add(lieu);
     const { groupe, eclairages } = this.faits.get(id);

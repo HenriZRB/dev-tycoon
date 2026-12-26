@@ -7,6 +7,7 @@ import { membre } from '../surfaces.js';
 import { DEMI, LAITON } from './commun.js';
 import { imprimesVille } from './imprimes.js';
 import { installerMarche } from './marche/marchands.js';
+import { FLOTTIN } from '../../textes-pouvoirs.js';
 
 /** Ce qui bouge dans les commerces : la porte qui s'ouvre devant le client, et ceux qui y travaillent. */
 
@@ -71,6 +72,7 @@ export class Commerces3D {
     this.#boulangerie(gens);
     this.#composants(gens);
     this.#horizon(gens);
+    this.#flottin(gens);
     const marche = installerMarche(gens);
     Object.assign(this.vendeurs, marche.vendeurs);
     this.equipe.push(...marche.equipe);
@@ -130,6 +132,15 @@ export class Commerces3D {
     Object.assign(curieuse, { x: -15.55, z: 11.9, cap: -DEMI + 0.1, attitude: 'debout', lieu: 'composants' });
     this.vendeurs.composants = { personne: sacha, accueil, axe: 'z', bornes: [accueil.de, accueil.a], bonjour: 'Salut ! Tout est branché, tout se touche. Fais comme chez toi.', etat: 'attend', reste: 0, salue: false };
     this.equipe.push(sacha, curieuse);
+  }
+
+  /** Il a renversé un bocal en 1987 : depuis, il ne touche plus terre. */
+  #flottin(gens) {
+    const { accueil } = COMMERCES.flottin;
+    const flottin = gens.ajouter({ tenue: ['boucles', 'lunettes', 'moustache', 'veste', 'echarpe'], couleurs: { haut: '#6b3f63', bas: '#3a4a52', cheveux: '#e9e4da', accent: '#e2ab3f', peau: '#efc3a4', chaussures: '#8a5a36' }, taille: 0.96 });
+    Object.assign(flottin, { x: accueil.x, z: accueil.z, cap: accueil.cap, attitude: 'debout', lieu: 'flottin', vivre: (temps) => { flottin.y = 0.27 + 0.055 * Math.sin(temps * 1.25); } });
+    this.vendeurs.flottin = { personne: flottin, accueil, axe: 'z', bornes: [accueil.de, accueil.a], repos: 'debout', bonjour: FLOTTIN.bonjour, etat: 'attend', reste: 0, salue: false };
+    this.equipe.push(flottin);
   }
 
   /** Le vendeur tend ce qu'on vient d'acheter. */

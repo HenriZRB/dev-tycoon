@@ -8,6 +8,7 @@ import { pointsForts } from './fiches.js';
 import { Gains } from './gains.js';
 import { icone } from './icones.js';
 import { creerPageLieux } from './page-lieux.js';
+import { creerPagePouvoirs } from './page-pouvoirs.js';
 import { creerPageProgres } from './page-progres.js';
 import { creerPageRobots } from './page-robots.js';
 import { creerRayonCartes } from './rayon-cartes.js';
@@ -18,7 +19,7 @@ import { creerRayonCartes } from './rayon-cartes.js';
  */
 
 /** Les sites ouverts dans le Navigateur, un onglet chacun : [onglet, adresse]. */
-const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'], deco: ['Déco', 'maison.shop'], refuge: ['Refuge', 'refuge-des-moustaches.fr'] };
+const SITES = { pc: ['PC', 'composants.shop'], tour: ['Data center', 'datacenter.shop'], deco: ['Déco', 'maison.shop'], refuge: ['Refuge', 'refuge-des-moustaches.fr'], pouvoirs: ['Pouvoirs', 'bocaux-flottin.fr'] };
 
 /** « Cartes graphiques » donne « cartes-graphiques », pour la barre d'adresse. */
 const enAdresse = (nom) => nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replaceAll(' ', '-');
@@ -180,6 +181,8 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
       else contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'D’abord un premier PC' }), creer('p', { texte: 'Fais tourner ton IA, puis reviens ici pour aménager ton appartement.' })));
     } else if (rayon === 'refuge') {
       refuge(contenu);
+    } else if (rayon === 'pouvoirs') {
+      pagePouvoirs(contenu);
     } else if (!hangars().length) {
       contenu.append(creer('div', { classe: 'verrou' }, creer('strong', { texte: 'Il te faut un hangar' }),
         creer('p', { texte: `Les tours ne rentrent pas dans un appartement. Le petit hangar est juste à côté de chez toi : ${euros(CONFIG.lieux.petitHangar.prix)}, dans « Lieux ».` })));
@@ -492,9 +495,10 @@ export function creerPortable(partie, { lieu, surFermer, surPartir, surRevendre 
     return [titre, liste];
   }
 
-  const pageRobots = creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ici: lieu, chezSoi: () => ['appart', ...hangars()], ouvrir: (nom, seule) => (seule ? rafraichir(nom) : ouvrir(nom)) });
+  const pageRobots = creerPageRobots(partie, { page, bouton, suivre, veiller, livrer, ici: () => (partie.etat.lieux[lieu()].achete ? lieu() : 'appart'), chezSoi: () => ['appart', ...hangars()], ouvrir: (nom, seule) => (seule ? rafraichir(nom) : ouvrir(nom)) });
 
   const pageLieux = creerPageLieux(partie, { page, bouton, veiller, ici: lieu, partir: surPartir });
+  const pagePouvoirs = creerPagePouvoirs(partie, { vignette, bouton, ouvrir });
   const pageProgres = creerPageProgres(partie, { page, suivre, veiller, ouvrir, surRevendre });
 
   const ECRANS = {

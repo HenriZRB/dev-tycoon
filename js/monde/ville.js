@@ -4,9 +4,11 @@ import { construireHangars } from './hangars.js';
 import { etiquettes } from './objets.js';
 import { APPART as A, HANGARS, PORTE, RUE } from './plan.js';
 import { arbre, banc, corbeille, fenetreFacade, hasard, immeuble, lampadaire, LUEURS, vitrine } from './ville/batiments.js';
+import { construireArriere } from './ville/arriere.js';
 import { construireBoulangerie } from './ville/boulangerie.js';
 import { LAMPES, PASSAGES, VIADUC, VOIES } from './ville/carte.js';
 import { construireComposants } from './ville/composants.js';
+import { construireFlottin } from './ville/flottin.js';
 import { construireHorizon } from './ville/horizon.js';
 import { construireMarche } from './ville/marche/index.js';
 import { construirePlace } from './ville/place.js';
@@ -29,7 +31,7 @@ function monImmeuble(c) {
   c.murPerce('briques', 'x', A.x0 - 0.2, x1, z1 + 0.0, A.y - 0.14, 3.05, 0.14, [{ de: FENETRE_APPART.de, a: FENETRE_APPART.a, bas: FENETRE_APPART.bas + 0.14, haut: FENETRE_APPART.haut + 0.14 }], { ...mur, solide: false });
   c.murPerce('briques', 'z', A.z0 - 0.2, z1 - 0.07, x1 + 0.1, A.y - 0.14, 3.05, 0.1, [{ de: PORTE.de - 0.055, a: PORTE.a + 0.055, bas: 0, haut: PORTE.haut + 0.19 }], { ...mur, solide: false });
   c.boite('briques', cx, 6.11, (z0 + z1) / 2, l, 6.4, z1 - z0, mur);
-  c.boite('beton', cx, 12.5, (z0 + z1) / 2, l + 0.3, 0.36, z1 - z0 + 0.3, { teinte: '#d8d1c6', solide: false });
+  c.boite('beton', cx, 12.5, (z0 + z1) / 2, l + 0.3, 0.36, z1 - z0 + 0.3, { teinte: '#d8d1c6' });
   c.boite('beton', cx, 3.02, z1 + 0.06, l + 0.1, 0.16, 0.24, { teinte: '#d8d1c6', solide: false });
   c.boite('beton', (FENETRE_APPART.de + FENETRE_APPART.a) / 2, A.y + FENETRE_APPART.bas - 0.12, z1 + 0.14, FENETRE_APPART.a - FENETRE_APPART.de + 0.3, 0.1, 0.24, { teinte: '#e6dfd4', solide: false });
   fenetreFacade(c, -5.0, 3.95, z1, 1.15, 1.6, 1, '#ffca80');
@@ -361,12 +363,17 @@ export function construireVille(c) {
   c.dans('ouest');
   // Assez profond pour toucher l'immeuble de la place : entre les deux, on sortait du décor.
   immeuble(c, { ...nord, x0: -43.6, x1: -30, fond: 12.1, etages: 5, matiere: 'briques', teinte: '#dcb9a4', graine: 22, boutique: { teinte: '#31404f', store: '#c8553d', nom: 'ÉPICERIE', commerce: 0 } });
-  immeuble(c, { ...nord, x0: -29.6, x1: -17, fond: 11, etages: 4, matiere: 'enduit', teinte: '#e3d3ba', graine: 23, boutique: { teinte: '#5a3b2a', store: '#8a5d3a', nom: 'BISTROT', commerce: 3 } });
+  // Le bistrot à gauche, plein ; Flottin à droite, où l'on entre.
+  immeuble(c, { ...nord, x0: -29.6, x1: -17, fond: 11, etages: 4, matiere: 'enduit', teinte: '#e3d3ba', graine: 23, creux: 6.9 });
+  c.boite('enduit', -26.62, 0, -10.45, 5.56, 3.1, 6.9, { teinte: '#e3d3ba' });
+  vitrine(c, -29.2, -24.0, -7.0, 1, { teinte: '#5a3b2a', store: '#8a5d3a', nom: 'BISTROT', commerce: 3 });
+  construireFlottin(c);
   c.dans('centre');
   immeuble(c, { ...nord, x0: -16.6, x1: -6.8, fond: 11, etages: 5, matiere: 'briques', teinte: '#c9a898', graine: 24, creux: 7.5 });
   construireHorizon(c);
   c.dans('lointain', 0);
   lointain(c);
+  construireArriere(c);
   c.dans('place', 1.5);
   construirePlace(c);
   construireMarche(c);

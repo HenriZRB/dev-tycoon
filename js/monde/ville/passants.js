@@ -65,8 +65,10 @@ export class Passants {
       const ligne = miennes[Math.floor(i / 4) % 2];
       const q = {
         personne: gens.ajouter(habits(i)), ligne, s: ligne.long * ((i * 0.618 + 0.1) % 1), ecart: 0, prefere: ((i * 0.37) % 1) * 0.3 - 0.15,
-        envie: 1.12 + ((i * 0.37) % 1) * 0.42, present: null, dx: 0, dz: 1, contourne: null, attente: 0, traverse: null, engage: false, reflechit: 0, borne: Infinity,
-        boite: collisions.mobile({ x0: 0, x1: 0, y0: 0, y1: 1.7, z0: 0, z1: 0, active: false }),
+        envie: 1.12 + ((i * 0.37) % 1) * 0.42, present: null, dx: 0, dz: 1, contourne: null, attente: 0, traverse: null, engage: false, reaction: null, reflechit: 0, borne: Infinity,
+        /** hors : pris ailleurs, dans une bagarre (voir bagarre/bagarre3d.js), il ne suit plus sa promenade. parTerre : on lui passe à côté sans se cogner. */
+        hors: false, parTerre: false, presse: 0,
+        boite: collisions.mobile({ x0: 0, x1: 0, y0: 0, y1: 1.7, z0: 0, z1: 0, active: false, doux: true }),
         trace: { passage: -1, t: 0, sens: 1, bord: true, x: 0, z: 0 }, vise: { x: 0, y: 0.9, z: 0 },
       };
       this.#replacer(q);
@@ -77,7 +79,8 @@ export class Passants {
   /** Met la personne là où elle en est de sa promenade, tournée dans le bon sens. */
   #replacer(q) {
     lire(q.ligne, q.s, q.ecart, place);
-    Object.assign(q, { dx: place.dx, dz: place.dz, traverse: this.#passage(q), attente: 0, contourne: null });
+    Object.assign(q, { dx: place.dx, dz: place.dz, traverse: this.#passage(q), attente: 0, contourne: null, reaction: null });
+    q.personne.attitude = 'debout';
     q.engage = q.traverse !== null;
     Object.assign(q.personne, { x: place.x, z: place.z, cap: Math.atan2(place.dx, place.dz), allure: q.envie });
   }
@@ -121,17 +124,69 @@ export class Passants {
     this.traversants.length = 0;
     this.liste.forEach((q, i) => {
       const p = q.personne;
-      if (q.present !== i < voulus && (cache || q.present === null || !this.#vu(joueur, p.x, p.z))) {
+      if (!q.hors && q.present !== i < voulus && (cache || q.present === null || !this.#vu(joueur, p.x, p.z))) {
         q.present = i < voulus;
         if (q.present) this.#replacer(q);
       }
       p.visible = q.present;
-      if (q.present) this.#marcher(q, dt, joueur);
+      if (q.hors) this.#signaler(q);
+      else if (q.present) this.#marcher(q, dt, joueur);
       const loin = Math.hypot(joueur.position.x - p.x, joueur.position.z - p.z);
-      q.boite.active = p.visible && loin < 12;
+      q.boite.active = p.visible && loin < 12 && !q.parTerre;
       Object.assign(q.boite, { x0: p.x - CORPS, x1: p.x + CORPS, y0: p.y, y1: p.y + 1.7, z0: p.z - CORPS, z1: p.z + CORPS });
-      if (loin < 4.2) p.regarde = joueur.yeux;
+      if (loin < 4.2 && !q.hors) p.regarde = joueur.yeux;
     });
+  }
+
+  /**
+   * Quelque chose d'énorme vient d'arriver là : ceux qui l'ont vu s'arrêtent, se retournent, applaudissent ou râlent. Jamais au milieu de la rue.
+   * Renvoie celui qui a la meilleure place, ou null.
+   */
+  reagir({ x, z }, rayon = 20) {
+    let [mieux, proche] = [null, rayon];
+    for (const q of this.liste) {
+      const p = q.personne;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (!p.visible || q.traverse || q.hors || d > rayon) continue;
+      q.reaction = { retard: 0.15 + d * 0.02 + Math.random() * 0.3, reste: 2.4 + Math.random() * 1.8, geste: Math.random() < 0.6 ? 'applaudir' : 'raler', cap: Math.atan2(x - p.x, z - p.z) };
+      if (d < proche) [mieux, proche] = [q, d];
+    }
+    return mieux && { personne: mieux.personne, geste: mieux.reaction.geste };
+  }
+
+  /** Il s'arrête pour regarder. Faux quand il reprend sa promenade. */
+  #admirer(q, dt) {
+    const { reaction: r, personne: p } = q;
+    r.retard -= dt;
+    if (r.retard > 0) return false;
+    r.reste -= dt;
+    p.allure = Math.max(0, p.allure - dt * 6);
+    p.cap = tourner(p.cap, r.cap, Math.min(1, dt * 7));
+    p.attitude = r.geste;
+    if (r.reste > 0) return true;
+    p.attitude = 'debout';
+    q.reaction = null;
+    return false;
+  }
+
+  /** Tombé ou planté sur la chaussée : les voitures s'arrêtent avant lui. */
+  #signaler(q) {
+    const { personne: p, trace } = q;
+    if (Math.abs(p.z) > ATTENTE + 0.3) return;
+    Object.assign(trace, { passage: -1, t: 0, sens: 1, bord: false, x: p.x, z: p.z });
+    this.traversants.push(trace);
+  }
+
+  /** Il reprend sa promenade d'où il est : sa ligne passe un peu plus loin, il la rejoint en marchant. presse : il s'enfuit, tant de secondes. */
+  reprendre(q, presse = 0) {
+    this.#demiTour(q);
+    Object.assign(q, { hors: false, parTerre: false, presse, reaction: null });
+    q.personne.attitude = presse > 0 ? 'peur' : 'debout';
+  }
+
+  /** Peut-on se tenir là ? */
+  libre(x, z) {
+    return this.gene(x, z) !== 2;
   }
 
   /** Personne ne regarde : on les retire de la scène sans rien calculer. */
@@ -146,7 +201,14 @@ export class Passants {
     const p = q.personne;
     const { position } = joueur;
     p.regarde = null;
-    let allure = this.#traverser(q, dt, q.envie);
+    if (q.reaction && this.#admirer(q, dt)) return;
+    // Celui qui s'enfuit court, et ne s'arrête pas pour papoter.
+    if (q.presse > 0) {
+      q.presse = Math.max(0, q.presse - dt);
+      if (!q.presse) p.attitude = 'debout';
+    }
+    const envie = q.presse > 0 ? 3.3 : q.envie;
+    let allure = this.#traverser(q, dt, envie);
     let cote = q.prefere;
     // Les autres : on suit, ou l'on serre à droite pour se croiser.
     let serre = false;

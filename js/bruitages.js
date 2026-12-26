@@ -133,6 +133,93 @@ export function paf(sr, alea = Math.random) {
   return serrer(piece(s, sr, 0.36, 0.45, alea), sr, 1.45);
 }
 
+/** Des grains de bruit jetés au hasard : ça craque, ça crépite. de, a : en secondes ; nombre de grains ; frequences possibles. */
+function grains(s, sr, { de, a, nombre, frequences, chute = 0.004, force }, alea) {
+  for (let i = 0; i < nombre; i += 1) {
+    const u = alea();
+    salve(s, sr, { debut: de + (a - de) * u * u, chute: chute * (0.6 + alea()), frequence: frequences[Math.floor(alea() * frequences.length)] * (0.8 + alea() * 0.4), q: 1.4, force: force * (1 - u * 0.75) * (0.5 + alea() * 0.5) }, alea);
+  }
+}
+
+/** Un bruit dont le filtre glisse de « f0 » à « f1 », avec un ventre au milieu : de l'air qu'on déchire. */
+function souffler(s, sr, { debut = 0, duree, f0, f1, q = 1.1, force, ventre = 0.35 }, alea) {
+  const i0 = Math.round(debut * sr);
+  const n = Math.min(s.length - i0, Math.round(duree * sr));
+  let [x1, x2, y1, y2] = [0, 0, 0, 0];
+  for (let i = 0; i < n; i += 1) {
+    const u = i / n;
+    const w = (TAU * f0 * (f1 / f0) ** u) / sr;
+    const a = Math.sin(w) / (2 * q);
+    const x = alea() * 2 - 1;
+    const y = (a * (x - x2) + 2 * Math.cos(w) * y1 - (1 - a) * y2) / (1 + a);
+    [x2, x1, y2, y1] = [x1, x, y1, y];
+    s[i0 + i] += y * force * 2.2 * (u < ventre ? (u / ventre) ** 1.6 : ((1 - u) / (1 - ventre)) ** 1.4);
+  }
+}
+
+/** BOUM : une claque, un ventre énorme, la rue qui répond, puis des miettes de tôle. Renvoie [gauche, droite]. */
+export function boum(sr, alea = Math.random) {
+  const s = new Float32Array(Math.round(1.9 * sr));
+  const k = 0.94 + alea() * 0.12;
+  // Le ventre plonge très bas ; saturé, il garde des harmoniques que même un téléphone sait rendre.
+  note(s, sr, { de: 210 * k, a: 46 * k, plonge: 0.07, chute: 0.24, force: 1.1 });
+  note(s, sr, { de: 460 * k, a: 118 * k, plonge: 0.05, chute: 0.12, force: 0.75 });
+  chauffer(s, 3.2);
+  for (let i = 0; i < s.length; i += 1) s[i] *= 0.6;
+  salve(s, sr, { chute: 0.004, frequence: 4200, q: 0.5, force: 1.5 }, alea);
+  salve(s, sr, { chute: 0.03, frequence: 1500 * k, q: 0.6, force: 1.7 }, alea);
+  salve(s, sr, { debut: 0.004, chute: 0.095, frequence: 620 * k, q: 0.6, force: 2.1 }, alea);
+  salve(s, sr, { debut: 0.02, chute: 0.21, frequence: 300 * k, q: 0.7, force: 1.5 }, alea);
+  grains(s, sr, { de: 0.03, a: 0.75, nombre: 44, frequences: [700, 1300, 2200], chute: 0.012, force: 0.75 }, alea);
+  // Des tôles retombent dans l'écho.
+  for (let i = 0; i < 9; i += 1) note(s, sr, { debut: 0.22 + alea() * 0.75, de: (620 + alea() * 1900) * k, chute: 0.05 + alea() * 0.07, force: 0.1 });
+  const canaux = piece(s, sr, 0.42, 1.1, alea);
+  // La façade d'en face renvoie tout, une fois de chaque côté.
+  canaux.forEach((c, cote) => {
+    const d = Math.round((cote ? 0.137 : 0.103) * sr);
+    for (let i = c.length - 1; i >= d; i -= 1) c[i] += c[i - d] * 0.3;
+  });
+  return serrer(canaux, sr, 1.9);
+}
+
+/** La pelote part : l'air se déchire et le courant saute. Renvoie [gauche, droite]. */
+export function zapper(sr, alea = Math.random) {
+  const s = new Float32Array(Math.round(0.62 * sr));
+  const k = 0.95 + alea() * 0.1;
+  salve(s, sr, { chute: 0.006, frequence: 3600, q: 0.6, force: 1.5 }, alea);
+  note(s, sr, { de: 1750 * k, a: 240 * k, plonge: 0.055, chute: 0.075, force: 0.6 });
+  note(s, sr, { de: 940 * k, a: 130 * k, plonge: 0.06, chute: 0.1, force: 0.6 });
+  chauffer(s, 2.4);
+  souffler(s, sr, { duree: 0.5, f0: 2600, f1: 620, force: 0.8, ventre: 0.12 }, alea);
+  grains(s, sr, { de: 0, a: 0.4, nombre: 26, frequences: [2600, 4200, 5600], chute: 0.003, force: 1 }, alea);
+  return serrer(piece(s, sr, 0.25, 0.5, alea), sr, 1.6);
+}
+
+/** Le fil fait ses tours autour d'une voiture : neuf coups de fouet, de plus en plus aigus. Renvoie [gauche, droite]. */
+export function ficeler(sr, alea = Math.random) {
+  const s = new Float32Array(Math.round(0.6 * sr));
+  for (let i = 0; i < 9; i += 1) {
+    const t = i * 0.046;
+    souffler(s, sr, { debut: t, duree: 0.085, f0: 700 + i * 170, f1: 2100 + i * 260, q: 1.6, force: 0.55 + i * 0.04, ventre: 0.6 }, alea);
+    note(s, sr, { debut: t, de: 180 + i * 46, a: 210 + i * 54, plonge: 0.03, chute: 0.03, force: 0.3 });
+  }
+  grains(s, sr, { de: 0.05, a: 0.5, nombre: 30, frequences: [3200, 4800], chute: 0.0025, force: 0.8 }, alea);
+  return serrer(piece(s, sr, 0.22, 0.35, alea), sr, 1.5);
+}
+
+/** Une voiture se défait : des tôles, des ressorts, un enjoliveur qui tourne. Renvoie [gauche, droite]. */
+export function defaire(sr, alea = Math.random) {
+  const s = new Float32Array(Math.round(1.3 * sr));
+  salve(s, sr, { chute: 0.02, frequence: 1100, q: 0.6, force: 1.5 }, alea);
+  salve(s, sr, { chute: 0.055, frequence: 420, q: 0.7, force: 1.2 }, alea);
+  for (let i = 0; i < 8; i += 1) {
+    const [t, k] = [i ? 0.05 + alea() * 0.6 : 0, 0.7 + alea() * 0.9];
+    salve(s, sr, { debut: t, chute: 0.012, frequence: 2300 * k, q: 0.7, force: 0.8 }, alea);
+    [[331, 0.1, 0.24], [587, 0.13, 0.2], [913, 0.11, 0.17], [1511, 0.07, 0.1], [2377, 0.05, 0.06]].forEach(([f, chute, force]) => note(s, sr, { debut: t, de: f * k * 1.03, a: f * k, chute, force: force * (i ? 0.75 : 1) }));
+  }
+  return serrer(piece(s, sr, 0.3, 0.6, alea), sr, 1.5);
+}
+
 /** Résonances de la bouche pour chaque voyelle, en hertz. */
 const VOYELLES = { a: [760, 1250, 2550], i: [290, 2300, 3000], ou: [330, 820, 2300], e: [430, 2000, 2750], o: [470, 900, 2500] };
 /** Ce que crie un robot : [voyelles, hauteurs au début, au sommet et à la fin, durée]. */

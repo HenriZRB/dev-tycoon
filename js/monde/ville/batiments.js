@@ -87,7 +87,7 @@ export function immeuble(c, { x0, x1, fond, z, vers, etages, matiere, teinte, gr
     for (const [x, s] of [[x0, 1], [x1, -1]]) c.boite(matiere, x + s * 0.1, 0, z - vers * (creux / 2), 0.2, 3.1, creux, { teinte });
     c.boite(matiere, (x0 + x1) / 2, 0, z - vers * (creux + fond) / 2, l, 3.1, fond - creux, { teinte });
   } else c.boite(matiere, (x0 + x1) / 2, 0, cz, l, h, fond, { teinte });
-  c.boite('beton', (x0 + x1) / 2, h, cz, l + 0.24, 0.32, fond + 0.24, { teinte: '#d8d1c6', solide: false });
+  c.boite('beton', (x0 + x1) / 2, h, cz, l + 0.24, 0.32, fond + 0.24, { teinte: '#d8d1c6' });
   c.boite('beton', (x0 + x1) / 2, 3.05, z + vers * 0.06, l + 0.06, 0.18, 0.2, { teinte: '#d8d1c6', solide: false });
   const n = Math.max(2, Math.floor(l / 2.7));
   const pas = l / n;
@@ -105,7 +105,7 @@ export function immeuble(c, { x0, x1, fond, z, vers, etages, matiere, teinte, gr
   // Toiture : cheminées, climatisations, antenne
   for (let i = 0; i < 3; i += 1) {
     const px = x0 + 1 + r() * (l - 2);
-    c.boite('metalSombre', px, h + 0.32, cz + (r() - 0.5) * fond * 0.5, 0.9 + r() * 0.8, 0.7 + r() * 0.5, 0.9, { teinte: '#8b9096', solide: false, arrondi: 0.03 });
+    c.boite('metalSombre', px, h + 0.32, cz + (r() - 0.5) * fond * 0.5, 0.9 + r() * 0.8, 0.7 + r() * 0.5, 0.9, { teinte: '#8b9096', arrondi: 0.03 });
   }
   c.cylindre('metalSombre', x0 + 1.2 + r() * 2, h + 0.3, cz, 0.03, 2.6, { teinte: '#3b3f45', solide: false, segments: 6 });
 }

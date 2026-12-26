@@ -145,6 +145,8 @@ function retenue(v, ecart, autre, garde, temps) {
   return min(ELAN * (voulu / max(0.05, ecart)) ** 2, max(FREIN * 1.2, besoin * 1.3));
 }
 
+/** Dessus de la chaussée. */
+const SOL = -0.12;
 const [avantRoue, arriereRoue, essai, proj] = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0, cap: 0 }, { s: 0, d: 0, tx: 0, tz: 0 }];
 
 export class Circulation {
@@ -201,6 +203,18 @@ export class Circulation {
     c.vue.visible = false;
     c.course = null;
     this.fourgons.push(c);
+  }
+
+  /** Cette voiture quitte la rue d'un coup, emportée par un pouvoir. Une autre viendra plus tard par le bout. Pas un fourgon en livraison. */
+  retirer(c) {
+    if (c.course || !this.enRoute.includes(c)) return false;
+    this.enRoute.splice(this.enRoute.indexOf(c), 1);
+    Object.assign(c, { leve: false, ecarte: 0 });
+    Object.assign(c.vue, { visible: false, libre: null, y: SOL, pente: 0 });
+    this.#equiper(c);
+    this.garage.push(c);
+    this.entree = max(this.entree, 5 + this.alea() * 4);
+    return true;
   }
 
   /** Personne ne regarde : le fourgon est déjà garé. */
@@ -286,6 +300,12 @@ export class Circulation {
     let devant = null;
     for (const c of this.enRoute) {
       if (c.course?.garee && !this.#repartir(c, dt, nuit)) continue;
+      // Soulevée par un pouvoir : elle attend de retoucher terre, et les autres derrière elle.
+      if (c.leve) {
+        Object.assign(c, { v: 0, a: 0 });
+        devant = c;
+        continue;
+      }
       this.#conduire(c, devant, dt, marcheurs, nuit);
       devant = c;
     }
@@ -340,10 +360,10 @@ export class Circulation {
   }
 
   /** Le joueur traverse-t-il, ou s'apprête-t-il à le faire à un passage ? */
-  #regarder({ position, vitesse, cap }, dt) {
+  #regarder({ position, vitesse, cap, bulle = 0 }, dt) {
     const j = this.joueur;
-    Object.assign(j, { x: position.x, y: position.y, z: position.z, vx: vitesse.x, vz: vitesse.z, passage: -1 });
-    if (j.y > 1.6) return;
+    Object.assign(j, { x: position.x, y: position.y, z: position.z, vx: vitesse.x, vz: vitesse.z, passage: -1, bulle });
+    if (j.y > 1.6 || bulle) return;
     for (let i = 0; i < PASSAGE_LIVREUR; i += 1) {
       const p = CHEMINS[i];
       const t = avancee(i, j.x, j.z);
@@ -386,7 +406,8 @@ export class Circulation {
 
     // Le joueur, où qu'il soit : sur la chaussée, au bord, ou prêt à s'engager
     const pres = j.y < 2.6 ? distance(m, c.vue, j.x, j.z) : Infinity;
-    if (pres < 34) {
+    if (j.bulle && pres < 9) allure = min(allure, 3.4 + pres * 0.35);
+    else if (pres < 34) {
       if (min(pres, distance(m, c.vue, j.x + j.vx * 0.25, j.z + j.vz * 0.25)) < CONTACT + 0.05) {
         frein = URGENCE + ELAN;
         if (pres < CONTACT + 0.05) c.motif = j.y > 0.4 && pres < 0.3 ? 'dessus' : 'contre';
@@ -492,7 +513,7 @@ export class Circulation {
     const { joueur: j } = this;
     if (devant && c.s + voulu + c.avant > devant.s - devant.arriere - 0.4) return -1;
     this.#situer(c, c.s + voulu, essai);
-    if (j.y < c.toit + 1.2 && distance(c.m, essai, j.x, j.z) < CONTACT) return -1;
+    if (!j.bulle && j.y < c.toit + 1.2 && distance(c.m, essai, j.x, j.z) < CONTACT) return -1;
     for (const p of marcheurs) if (!p.bord && distance(c.m, essai, p.x, p.z) < 0.4) return -1;
     return voulu;
   }
@@ -531,6 +552,24 @@ export class Circulation {
     c.roule += ((penche - vue.roulis) * 50 - c.roule * 8) * dt;
     vue.tangage += c.tangue * dt;
     vue.roulis += c.roule * dt;
+    this.#enjamber(c);
+  }
+
+  /** Le joueur est dans sa bulle : la voiture monte dessus, glisse, et redescend de l'autre côté. */
+  #enjamber({ vue, m, s }) {
+    const { bulle, x, y, z } = this.joueur;
+    const milieu = s - m.roues.x[0];
+    let haut = 0;
+    if (bulle && y < 1.6 && hypot(vue.x - x, vue.z - z) < bulle + 6) {
+      this.trajet.projeter(x, z, milieu - 9, milieu + 9, proj);
+      const cote = max(0, proj.d - m.large * 0.8);
+      if (cote < bulle) haut = Math.sqrt(bulle * bulle - cote * cote) + 0.12;
+    }
+    // Une bosse aussi longue que la bulle et la voiture ensemble
+    const demi = bulle + 2.7;
+    const u = haut ? borner((milieu - proj.s) / demi, -1, 1) * Math.PI : 0;
+    vue.y = SOL + (haut * (1 + cos(u))) / 2;
+    vue.pente = atan2(-haut * Math.PI * sin(u), 2 * demi);
   }
 
   /**

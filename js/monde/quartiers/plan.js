@@ -94,7 +94,7 @@ export const HANGARS_AILLEURS = {
 
 /** Où l'on se pose en venant voir le port : sur le quai, les portiques devant soi. */
 export const QUARTIERS_LOINTAINS = {
-  port: { nom: 'Port', route: 'En route pour le port…', cadre: [300, 560, -150, 200], arrivee: { x: 344.5, y: 0, z: 18.5, cap: D - 0.12, tangage: 0.03 } },
+  port: { nom: 'Port', route: 'En route pour le port…', cadre: [300, 560, -150, 200], ciel: [336, 470, -66, 52], arrivee: { x: 344.5, y: 0, z: 18.5, cap: D - 0.12, tangage: 0.03 } },
   // pesanteur : celle de la Terre vaut 1.
-  lune: { nom: 'Lune', route: 'Décollage pour la Lune…', cadre: [-620, -240, -620, -260], pesanteur: 0.3 },
+  lune: { nom: 'Lune', route: 'Décollage pour la Lune…', cadre: [-620, -240, -620, -260], ciel: [-417, -383, -420, -384], plafond: 7, pesanteur: 0.3 },
 };

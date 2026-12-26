@@ -23,6 +23,8 @@ const MESURES = {
   ronron: compteur('calin'), moustaches: (p) => p.etat.chats.length, gourmand: plats, soif: compteur('boisson'), sieste: compteur('sieste'),
   deco: (p) => p.etat.deco.length, musee: (p) => p.etat.deco.length, pigeons: compteur('pigeon'), marcheur: compteur('pas'), ressort: compteur('saut'), hibou: compteur('nuit'),
   pluie: compteur('billet'), parachute: compteur('largage'),
+  decollage: compteur('vol'), longCourrier: compteur('vol'), casse: compteur('voiture'),
+  bagarre: compteur('bagarre'), champion: compteur('bagarre'),
   etoile: (p) => p.etoiles.nombre, constellation: (p) => p.etoiles.nombre,
 };
 export const DEFIS = Object.keys(CONFIG.defis);

@@ -1,5 +1,6 @@
 import { CONFIG } from '../config.js';
 import { dansAppart, lieuDe } from '../monde/plan.js';
+import { Bagarre } from './bagarre.js';
 import { Cerveau } from './cerveau.js';
 import { Defis } from './defis.js';
 import { nouvelEtat } from './etat.js';
@@ -8,6 +9,7 @@ import { Evenements } from './evenements.js';
 import {
   allure, avecArticle, complete, essayer, infos, manquantes, nouveauPC, nouvelleTour, piecesDe, prixPiece, puissance, prete, retenue, tourPleine, vaDans, watts,
 } from './machines.js';
+import { Pouvoirs } from './pouvoirs.js';
 import { Robots } from './robots.js';
 
 /**
@@ -26,7 +28,9 @@ export class Partie {
     this.etat = etat;
     this.alea = alea;
     this.etoiles = new Etoiles(this);
+    this.bagarre = new Bagarre(this);
     this.robots = new Robots(this);
+    this.pouvoirs = new Pouvoirs(this);
     this.cerveau = new Cerveau(this);
     this.defis = new Defis(this);
     this.evenements = new Evenements(this);
@@ -144,6 +148,7 @@ export class Partie {
     this.#livrer(dt);
     this.#contrats(dt);
     this.robots.avancer(dt);
+    this.pouvoirs.avancer(dt);
     this.evenements.avancer(dt);
     this.defis.avancer(dt);
     this.#secourir(dt);

@@ -9,7 +9,7 @@ const RAYON_MANCHE = 52;
 const REGARD = { cap: 2.7, elan: 1.5, tangage: 1.75 };
 
 export class Controles {
-  constructor(surface, { surAction, surTouche, surPoser, surTourner, surKick, surClaque, surMode }) {
+  constructor(surface, { surAction, surTouche, surPoser, surTourner, surKick, surClaque, surPouvoir, surPouvoirSuivant, surPouvoirNumero, surMode }) {
     this.surface = surface;
     this.surAction = surAction;
     this.surTouche = surTouche;
@@ -17,11 +17,14 @@ export class Controles {
     this.surTourner = surTourner;
     this.surKick = surKick;
     this.surClaque = surClaque;
+    Object.assign(this, { surPouvoir, surPouvoirSuivant, surPouvoirNumero });
     this.surMode = surMode;
     this.touches = new Set();
     this.dCap = 0;
     this.dTangage = 0;
     this.saut = false;
+    /** Le bouton « Sauter » reste enfoncé : on monte, quand on vole. */
+    this.monte = false;
     this.courir = false;
     this.elan = 0;
     this.manche = { id: null, x: 0, y: 0, vx: 0, vy: 0 };
@@ -48,6 +51,7 @@ export class Controles {
       this.#lacherManche();
       this.vue.id = null;
       this.courir = false;
+      this.monte = false;
       if (document.pointerLockElement) document.exitPointerLock();
     }
   }
@@ -74,8 +78,14 @@ export class Controles {
       if (e.code === 'KeyC') this.surClaque();
       if (e.code === 'KeyG') this.surPoser();
       if (e.code === 'KeyR') this.surTourner();
+      if (e.code === 'KeyQ') this.surPouvoir(true);
+      const numero = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (numero) this.surPouvoirNumero(Number(numero[1]) - 1);
     });
-    addEventListener('keyup', (e) => this.touches.delete(e.code));
+    addEventListener('keyup', (e) => {
+      this.touches.delete(e.code);
+      if (e.code === 'KeyQ') this.surPouvoir(false);
+    });
     addEventListener('blur', () => this.touches.clear());
   }
 
@@ -84,13 +94,18 @@ export class Controles {
       if (e.pointerType !== 'mouse' || !this.actif) return;
       if (document.pointerLockElement === this.surface) {
         if (e.button === 0) this.surAction();
+        if (e.button === 2) this.surPouvoir(true);
         return;
       }
       const demande = this.surface.requestPointerLock?.();
       demande?.catch?.(() => { this.glisse = true; });
       this.glisse = true;
     });
-    addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') this.glisse = false; });
+    addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      this.glisse = false;
+      if (e.button === 2) this.surPouvoir(false);
+    });
     // Le premier mouvement après la capture compte le trajet du curseur depuis bien plus tôt : on l'oublie.
     document.addEventListener('pointerlockchange', () => { this.neuve = document.pointerLockElement === this.surface; });
     document.addEventListener('mousemove', (e) => {
@@ -102,6 +117,36 @@ export class Controles {
       // Sans capture de la souris, on regarde en gardant le bouton enfoncé.
       if (document.pointerLockElement === this.surface || this.glisse) this.#regarder(e.movementX, e.movementY, 0.0021);
     });
+  }
+
+  /** Un bouton qu'on garde appuyé : agir(vrai), puis agir(faux). Le doigt peut glisser dessus pour viser, sans le lâcher. */
+  tenir(bouton, agir) {
+    let doigt = null;
+    let [x, y] = [0, 0];
+    bouton.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (doigt !== null || !this.actif) return;
+      [doigt, x, y] = [e.pointerId, e.clientX, e.clientY];
+      try {
+        bouton.setPointerCapture(doigt);
+      } catch {
+        // Sans capture, le bouton marche quand même tant que le doigt reste dessus.
+      }
+      agir(true);
+    });
+    bouton.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== doigt || e.pointerType === 'mouse') return;
+      this.#regarder(e.clientX - x, e.clientY - y, 0.0056);
+      [x, y] = [e.clientX, e.clientY];
+    });
+    const lever = (e) => {
+      if (e.pointerId !== doigt) return;
+      doigt = null;
+      agir(false);
+    };
+    for (const fin of ['pointerup', 'pointercancel', 'lostpointercapture']) bouton.addEventListener(fin, lever);
+    bouton.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   }
 
   #regarder(dx, dy, force) {
@@ -215,6 +260,7 @@ export class Controles {
       avant: Math.max(-1, Math.min(1, avant - this.manche.vy)),
       cote: Math.max(-1, Math.min(1, cote + this.manche.vx)),
       saut: this.saut,
+      monte: this.monte || oui('Space') === 1 || Boolean(manette?.branchee && this.actif && manette.tenus.has('croix')),
       course: oui('ShiftLeft', 'ShiftRight') === 1 || this.manche.loin === true || this.courir,
       dCap: this.dCap,
       dTangage: this.dTangage,

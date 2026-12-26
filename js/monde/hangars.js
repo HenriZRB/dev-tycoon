@@ -313,6 +313,15 @@ function data(c, id, h) {
 
 const STYLES = { brut, pro, data };
 
+/** Le toit porte celui qui s'y pose : plat, ou en gradins sous les pentes du petit. */
+function toiture(c, { cx, z0, z1, l, p, h, style }) {
+  const pentu = style === 'brut';
+  for (let i = 0; i < (pentu ? 4 : 1); i += 1) c.mur(cx, h - 0.1, (z0 + z1) / 2, (l + 0.3) * (1 - i / 4), pentu ? 0.35 + i * 0.33 : 0.32, p + 0.3);
+}
+
 export function construireHangars(c) {
-  for (const [id, h] of Object.entries(HANGARS)) if (h.quartier === 'centre') STYLES[h.style](c, id, h);
+  for (const [id, h] of Object.entries(HANGARS)) if (h.quartier === 'centre') {
+    STYLES[h.style](c, id, h);
+    toiture(c, h);
+  }
 }

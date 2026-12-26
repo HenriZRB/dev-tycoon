@@ -11,9 +11,10 @@ const GACHETTES = new Set(['l2', 'r2']);
 const SECOUSSES = {
   fit: [0.5, 0.9, 60], cable: [0.25, 0.7, 45], prendre: [0, 0.35, 28], poser: [0.35, 0.15, 40], porte: [0.25, 0.1, 70], carton: [0.3, 0.4, 80],
   allumer: [0.3, 0.6, 420], eteindre: [0.3, 0, 160], refus: [0.55, 0.1, 130], disjoncte: [1, 1, 320], sonnette: [0.15, 0.45, 170], victoire: [0.3, 0.7, 260], atterrir: [0.35, 0.1, 45], croc: [0.2, 0.5, 40], bouchee: [0.15, 0.1, 40], bam: [1, 0.8, 190], claque: [0.55, 0.9, 90],
+  zap: [0.5, 1, 140], ficelle: [0.2, 0.7, 420], boum: [1, 1, 480], defait: [0.6, 0.5, 200], vide: [0.3, 0, 90], envol: [0.5, 0.5, 240], pose: [0.3, 0.1, 60], ralentir: [0.7, 0.3, 260], coeur: [0.35, 0, 70], clin: [0.1, 0.6, 60], lancer: [0.1, 0.3, 60], ferrer: [0.6, 0.6, 180], jeter: [0.7, 0.4, 150], legers: [0.2, 0.6, 380], bulle: [0.2, 0.3, 160], boing: [0.45, 0.3, 90], eclate: [0.3, 0.8, 70],
 };
 /** Au doigt, seuls les gestes forts font vibrer le téléphone, et très peu. */
-const TELEPHONE = { fit: 14, cable: 12, allumer: 40, refus: 30, disjoncte: 90, bam: 45, claque: 22 };
+const TELEPHONE = { fit: 14, cable: 12, allumer: 40, refus: 30, disjoncte: 90, bam: 45, claque: 22, zap: 25, boum: 110, vide: 15, envol: 25 };
 
 const estSony = (id) => /dualsense|dualshock|playstation|054c|sony|wireless controller/i.test(id) && !/xbox/i.test(id);
 

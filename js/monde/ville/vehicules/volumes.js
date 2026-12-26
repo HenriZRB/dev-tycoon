@@ -81,7 +81,8 @@ export class Obstacles {
 
   suivre({ x, z }) {
     for (const { voiture, boites } of this.groupes) {
-      const liste = voiture.visible && Math.hypot(voiture.x - x, voiture.z - z) < PORTEE ? TRANCHES[voiture.modele] : [];
+      // En l'air, elle n'arrête personne.
+      const liste = voiture.visible && !voiture.libre && voiture.y < 0.1 && Math.hypot(voiture.x - x, voiture.z - z) < PORTEE ? TRANCHES[voiture.modele] : [];
       for (let i = 0; i < 3; i += 1) boites[i].suivre(voiture, liste[i]);
     }
   }

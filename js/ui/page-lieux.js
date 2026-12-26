@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { quartierDuLieu } from '../monde/plan.js';
+import { HANGARS, quartierDuLieu } from '../monde/plan.js';
 import { creer, classe, entier, nombre } from './dom.js';
 
 /**
@@ -32,16 +32,23 @@ export function creerPageLieux(partie, { page, bouton, veiller, ici, partir }) {
     return `${posees.length} ${quoi} sur ${place}, ${marche ? `${nombre(partie.puissance(id))} TF` : 'rien en marche'}`;
   }
 
+  /** Aller voir un quartier sans rien y acheter. */
+  const lien = (texte, quartier) => creer('button', { type: 'button', classe: 'lien', 'data-visiter': quartier, texte, clic: () => partir(quartier) });
+
   function ligne(id, enGrand) {
     const { nom, texte, prix } = lieux[id];
+    const la = id === ici();
+    const quartier = quartierDuLieu(id);
+    // Acheté sur place, on y est déjà.
     const acheter = () => { if (aMoi(id) || partie.acheterLieu(id)) partir(id); };
+    const visiter = !HANGARS[id]?.facade && !la && id !== 'appart';
     return creer(
       'li', { classe: enGrand ? 'lieu prochain' : 'lieu' },
       creer('img', { src: `assets/vignettes/lieu-${id}.webp`, alt: '', width: 480, height: 300, decoding: 'async', loading: 'lazy' }),
       creer('div', {}, creer('h4', { texte: nom }), aMoi(id) ? null : creer('p', { classe: 'presentation', texte }), creer('p', { texte: etat(id) })),
-      id === ici() ? creer('span', { classe: 'ici', texte: 'Tu es ici' })
-        : aMoi(id) ? bouton('Y aller', null, acheter, { 'data-aller': id })
-          : bouton('Acheter', prix, acheter, { classe: 'achat plein', 'data-demenager': id }),
+      creer('div', { classe: 'lieu-choix' },
+        ...(aMoi(id) ? [la ? creer('span', { classe: 'ici', texte: 'Tu es ici' }) : bouton(id === 'appart' ? 'Rentrer' : 'Y aller', null, acheter, { 'data-aller': id })]
+          : [bouton('Acheter', prix, acheter, { classe: 'achat plein', 'data-demenager': id }), visiter ? lien('Visiter', quartier) : null])),
     );
   }
 
@@ -53,7 +60,7 @@ export function creerPageLieux(partie, { page, bouton, veiller, ici, partir }) {
       const visite = voir && !liste.some(aMoi) && quartierDuLieu(ici()) !== quartier;
       return creer('section', { classe: 'quartier', 'data-quartier': quartier },
         creer('header', {}, creer('h3', { texte: titre }), phrase ? creer('p', { texte: phrase }) : null,
-          visite ? creer('button', { type: 'button', classe: 'lien', 'data-visiter': quartier, texte: voir, clic: () => partir(quartier) }) : null),
+          visite ? lien(voir, quartier) : null),
         creer('ul', {}, ...liste.map((id) => ligne(id, id === prochain))));
     });
     const boite = page('lieux');

@@ -98,6 +98,9 @@ export class Visibilite {
       this.dehors = false;
       return;
     }
+    // Du ciel, on passe par-dessus les façades : plus rien ne les cache, et les vitrines ne montrent plus rien.
+    const haut = camera.position.y > 9;
+    this.haut = haut;
     let dehors = true;
     let appart = ici === 'appart';
     if (ici === 'appart') {
@@ -115,16 +118,16 @@ export class Visibilite {
     this.#montrer('viaduc', dehors && voit(BOUT_DE_RUE));
     // La cour, derrière l'immeuble, se voit du palier, de la rue juste devant et du hangar d'en face.
     const { x } = camera.position;
-    this.#montrer('cour', dehors && (ici === 'rue' ? x > -8 && x < 26 : ici === 'moyenHangar' || (ici === 'appart' && porteOuverte && voit(ENTREE))));
+    this.#montrer('cour', dehors && (ici === 'rue' ? haut || (x > -8 && x < 26) : ici === 'moyenHangar' || (ici === 'appart' && porteOuverte && voit(ENTREE))));
     for (const [id, k, vitres] of DEVANTURES) {
       const { x: px, z: pz } = camera.position;
       const devant = (pz - k.facade) * k.vers > -0.3;
       const distance = Math.hypot(px - Math.max(k.large[0], Math.min(k.large[1], px)), pz - k.facade);
-      const vu = id === ici || (dehors && devant && distance < PORTEE_VITRINE && voit(vitres));
+      const vu = id === ici || (dehors && devant && !haut && distance < PORTEE_VITRINE && voit(vitres));
       this.#montrer(id, vu);
       for (const m of this.details[id]) m.visible = vu && (id === ici || distance < PORTEE_DETAILS);
     }
-    this.#etaler(camera.position, dehors, voit);
+    this.#etaler(camera.position, dehors, voit, haut);
     this.#montrer('appart', appart);
     this.decorAppart.visible = appart;
     this.dehors = dehors;
@@ -132,10 +135,10 @@ export class Visibilite {
   }
 
   /** Le marché : les étals dès qu'on en voit un, la marchandise de chacun seulement de près. */
-  #etaler({ x, z }, dehors, voit) {
+  #etaler({ x, z }, dehors, voit, haut) {
     let vu = false;
     for (const e of ETALAGES) {
-      const visible = dehors && voit(e.volume) && parLaRue(x, z, e.fond);
+      const visible = dehors && voit(e.volume) && (haut || parLaRue(x, z, e.fond));
       vu ||= visible;
       this.#montrer(e.id, visible && Math.hypot(x - e.x, z - e.z) < PORTEE_DETAILS);
     }
@@ -147,7 +150,7 @@ export class Visibilite {
     if (id === ici) return true;
     if (!this.alentours || distance >= 52 || quartierDuLieu(id) !== this.quartier) return false;
     const { zf, vers, baies } = HANGARS[id];
-    if (!baies && (this.z - zf) * vers < 0) return false;
+    if (!baies && (this.haut || (this.z - zf) * vers < 0)) return false;
     return OUVERTURES[id].some((b) => this.champ.intersectsBox(b));
   }
 }

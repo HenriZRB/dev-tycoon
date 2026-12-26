@@ -43,6 +43,8 @@ export function nouvelEtat() {
     robots: [],
     // Ceux qui agrandissent l'affaire : la part de l'argent qu'ils laissent au joueur, combien ça fait, et leurs derniers achats. vu : le joueur connaît leur page.
     equipe: { garder: 0, cote: 0, achats: [], vu: false },
+    // Pouvoirs : le niveau de ceux qu'on a, celui qu'on a en main, l'énergie. vu : le joueur est déjà entré chez Flottin.
+    pouvoirs: { niveaux: {}, choisi: null, energie: CONFIG.pouvoirs.energie.max, vu: false },
     joueur: null,
     numero: 1,
     stats: { gagne: 0, contrats: 0, machines: 0, pieces: 0 },
@@ -53,6 +55,8 @@ export function nouvelEtat() {
     neurones: 0,
     cerveau: Object.fromEntries(Object.keys(CONFIG.cerveau.branches).map((id) => [id, 0])),
     // Étoiles : combien de fois il a tout revendu, et ce qu'il avait gagné en tout à ce moment-là.
+    /** Les coups appris au dojo (voir CONFIG.bagarre.coups). */
+    coups: [],
     etoiles: { nombre: 0, depuis: 0, seuil: CONFIG.etoiles.seuil },
     // Cartes graphiques payées avant une hausse de prix, par modèle : { 49: 8 }. Elles se revendent d'après ce qu'elles ont coûté.
     anciennes: {},
@@ -186,6 +190,17 @@ function lireRobots(liste, e) {
   }
 }
 
+/** Les pouvoirs sont arrivés après tout le reste : ce qu'on ne reconnaît pas est oublié, sans jamais gêner la partie. */
+function lirePouvoirs(brut, e) {
+  if (!estObjet(brut)) return;
+  const { liste, energie } = CONFIG.pouvoirs;
+  for (const id of Object.keys(liste)) if (entier(brut.niveaux?.[id], 1, liste[id].prix.length)) e.niveaux[id] = brut.niveaux[id];
+  const acquis = Object.keys(e.niveaux);
+  e.choisi = acquis.includes(brut.choisi) ? brut.choisi : acquis[0] ?? null;
+  if (nombre(brut.energie, 0, energie.max)) e.energie = brut.energie;
+  e.vu = brut.vu === true;
+}
+
 /** Les cartes payées avant la hausse. Une partie qui ne les a jamais comptées n'a que celles-là : on compte tout ce qu'elle possède. */
 function lireAnciennes(brut, e) {
   const { modeles } = CONFIG.pieces.carteGraphique;
@@ -213,6 +228,7 @@ function lireProgres(brut, e) {
     const { avant } = CONFIG.etoiles;
     e.etoiles = { nombre: n, depuis, seuil: nombre(seuil, 1) ? seuil : avant.seuil * avant.pas ** n };
   }
+  if (Array.isArray(brut.coups)) e.coups = Object.keys(CONFIG.bagarre.coups).filter((id) => brut.coups.includes(id));
   if (!estObjet(brut.cerveau)) {
     e.neurones = versions.slice(0, e.ia.version + 1).reduce((s, n) => s + n, 0);
     return;
@@ -324,6 +340,7 @@ export function restaurerEtat(brut) {
 
     if (estObjet(brut.capital)) lireCapital(brut.capital, e.capital);
     lireRobots(brut.robots, e);
+    lirePouvoirs(brut.pouvoirs, e.pouvoirs);
     lireEquipe(brut.equipe, brut.automatique, e);
 
     if (estObjet(brut.joueur)) {

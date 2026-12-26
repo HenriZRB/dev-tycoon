@@ -99,6 +99,15 @@ body:not([data-ecran="jeu"]) #hud { visibility: hidden; }
 
 #parole::after { content: ""; position: absolute; bottom: 4px; left: 0; width: 1px; height: 12px; background: #fff; box-shadow: 0 0 3px rgba(0, 0, 0, 0.5); }
 
+/* Le souffle d'un adversaire : trois petits ronds au-dessus de sa tête, qui se vident quand il tombe. */
+#souffle { position: absolute; top: 0; left: 0; width: 0; height: 0; display: flex; justify-content: center; gap: 7px; }
+
+#souffle i { flex: none; width: 10px; height: 10px; margin-top: -12px; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16), inset 0 0 0 1px rgba(0, 0, 0, 0.16); transform: scale(0.8); transition: background 0.25s, transform 0.25s; }
+
+#souffle i.plein { background: #fff; transform: none; }
+
+body:has(#souffle:not([hidden])) #parole { margin-top: -14px; }
+
 #messages { position: absolute; left: 50%; top: calc(50px + var(--haut)); transform: translateX(-50%); display: grid; justify-items: center; gap: 3px; width: min(460px, 100% - 32px); }
 
 .message { font-size: 15.5px; text-align: center; text-wrap: balance; animation: venir 0.2s ease-out; }
@@ -249,9 +258,48 @@ body:not([data-mode="tactile"]) #bouton-slap { bottom: calc(84px + var(--bas)); 
 
 :is(#bouton-kick, #bouton-slap) kbd { width: 21px; height: 21px; display: grid; place-items: center; border: 1.3px solid #fff; border-radius: 4px; font: 600 13px/1 Barlow, system-ui, sans-serif; }
 
+/* Le pouvoir en main : l'énergie fait le tour du bouton, la charge le remplit. Toucher son nom passe au suivant. */
+#pouvoir { position: absolute; display: flex; align-items: center; gap: 4px; }
+
+#pouvoir-nom { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 10px; font-size: 15.5px; font-weight: 600; pointer-events: auto; }
+
+#pouvoir:not(.seul) #pouvoir-nom span { text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.45); text-decoration-thickness: 1px; text-underline-offset: 5px; }
+
+#pouvoir-touche { display: contents; }
+
+#pouvoir-touche kbd { width: 21px; height: 21px; display: grid; place-items: center; border: 1.3px solid #fff; border-radius: 4px; font: 600 13px/1 Barlow, system-ui, sans-serif; }
+
+#bouton-pouvoir { position: relative; display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: rgba(12, 14, 16, 0.14); font-size: 14px; font-weight: 600; pointer-events: auto; touch-action: none; }
+
+#bouton-pouvoir > * { grid-area: 1 / 1; }
+
+#bouton-pouvoir svg { width: 66px; height: 66px; transform: rotate(-90deg); border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+
+#bouton-pouvoir circle { fill: none; stroke: #fff; stroke-width: 2.6; stroke-dasharray: 100; stroke-dashoffset: 0; }
+
+#pouvoir-charge { width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, 0.3); transform: scale(0); }
+
+#bouton-pouvoir span { opacity: 0.6; transition: opacity 0.15s; }
+
+.pret #bouton-pouvoir span { opacity: 1; }
+
+body[data-mode="tactile"] #pouvoir { right: calc(180px + var(--droite)); bottom: calc(189px + var(--bas)); }
+
+body:not([data-mode="tactile"]) #pouvoir { right: calc(26px + var(--droite)); bottom: calc(146px + var(--bas)); flex-direction: row-reverse; gap: 0; pointer-events: none; }
+
+body:not([data-mode="tactile"]) #pouvoir-nom { min-height: 34px; padding: 0 0 0 9px; }
+
+body:not([data-mode="tactile"]) :is(#bouton-pouvoir, #bouton-pouvoir svg) { width: 26px; height: 26px; }
+
+body:not([data-mode="tactile"]) #bouton-pouvoir circle { stroke-width: 6; }
+
+body:not([data-mode="tactile"]) #bouton-pouvoir span { display: none; }
+
+body:not([data-mode="tactile"]) #pouvoir-charge { width: 20px; height: 20px; }
+
 /* Allongé sur le lit : on ne marche pas, l'image se repose. */
 
-body:is([data-repos="lit"], [data-repos="calin"]) :is(#manche, #bouton-saut, #bouton-kick, #bouton-slap, #viseur, #touches) { visibility: hidden; }
+body:is([data-repos="lit"], [data-repos="calin"], [data-repos="penche"]) :is(#pouvoir, #pouvoir button), body:is([data-repos="lit"], [data-repos="calin"]) :is(#manche, #bouton-saut, #bouton-kick, #bouton-slap, #viseur, #touches) { visibility: hidden; }
 
 #hud::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse 78% 82% at 50% 46%, transparent 55%, rgba(6, 8, 12, 0.62)); opacity: 0; transition: opacity 0.9s; }
 
@@ -324,7 +372,7 @@ body[data-mode="manette"] #penche #penche-actions .choisi { border-color: #fff; 
 
 /* Conversation : ce qu'on te dit, puis tes réponses. */
 
-body[data-repos="dialogue"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-kick, #bouton-slap, #viseur, #touches, #invite, #repere, #objectif, #messages, .ligne) { visibility: hidden; }
+body[data-repos="dialogue"] :is(#manche, #bouton-saut, #bouton-action, #bouton-poser, #bouton-tourner, #bouton-kick, #bouton-slap, #pouvoir, #viseur, #touches, #invite, #repere, #objectif, #messages, .ligne) { visibility: hidden; }
 
 body[data-repos="dialogue"] #hud::after { opacity: 1; background: linear-gradient(transparent 30%, rgba(6, 8, 12, 0.5) 58%, rgba(6, 8, 12, 0.82)); transition-duration: 0.45s; }
 
@@ -353,6 +401,15 @@ body[data-repos="dialogue"] #hud::after { opacity: 1; background: linear-gradien
 #dialogue-manette { justify-content: center; margin-top: 10px; font-size: 13px; }
 
 /* Fondu au noir pendant un changement de lieu */
+
+/* Clin d'œil : deux paupières. --ferme : de 0 à 1. */
+#paupieres { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+#paupieres i { position: absolute; left: -20%; right: -20%; height: 60%; background: #1a1413; }
+
+#paupieres i:first-child { top: 0; border-radius: 0 0 50% 50% / 0 0 24% 24%; transform: translateY(calc((var(--ferme, 0) - 1) * 100%)); }
+
+#paupieres i:last-child { bottom: 0; border-radius: 50% 50% 0 0 / 24% 24% 0 0; transform: translateY(calc((1 - var(--ferme, 0)) * 100%)); }
 
 #voile { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 
@@ -655,7 +712,9 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .quartier header p { flex: 1 1 auto; font-size: 15px; }
 
-.quartier header .lien { min-height: 44px; color: var(--noir); text-decoration: underline; text-underline-offset: 5px; }
+.quartier .lien { min-width: 44px; min-height: 44px; color: var(--noir); text-decoration: underline; text-underline-offset: 5px; }
+
+.lieu-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
 
 .lieu { display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; align-items: center; gap: 22px; padding: 12px 0; border-top: 1px solid var(--trait); }
 
@@ -673,7 +732,7 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
 .prochain > div { grid-row: 2; }
 
-.prochain > .achat { grid-row: 3; justify-self: start; }
+.prochain > .lieu-choix { grid-row: 3; justify-self: start; }
 
 .prochain h4 { font-size: 26px; letter-spacing: -0.01em; }
 
@@ -956,8 +1015,20 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
   #dialogue-choix button { flex: none; width: 100%; max-width: 420px; min-height: 48px; }
 
+  /* Debout, le pouvoir se range sous l'invite, son nom au-dessus de l'anneau. */
+  body[data-mode="tactile"] #pouvoir { flex-direction: column; align-items: flex-end; gap: 0; right: calc(186px + var(--droite)); bottom: calc(88px + var(--bas)); }
+
+  body[data-mode="tactile"] #pouvoir-nom { min-height: 44px; padding: 0 2px; }
+
+  /* Ce qu'on vise passe avant : le nom du pouvoir lui laisse la place. */
+  #invite:not([hidden]) ~ #pouvoir #pouvoir-nom { visibility: hidden; }
+
   /* Sur les petits téléphones, l'invite reste au-dessus de l'anneau d'action. */
   body[data-mode="tactile"] #invite { top: min(57%, calc(100% - 262px)); }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+  body[data-mode="tactile"] #pouvoir { right: calc(170px + var(--droite)); bottom: calc(100px + var(--bas)); }
 }
 
 @media (max-width: 640px) {
@@ -1008,13 +1079,13 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 
   .lieu > :last-child { justify-self: start; align-self: start; }
 
-  .lieu > .ici { min-height: 44px; }
+  .lieu .ici { min-height: 44px; }
 
   .lieu .presentation { display: none; }
 
   .lieu.prochain { grid-template: none / minmax(0, 1fr); gap: 12px; }
 
-  .prochain img, .prochain > div, .prochain > .achat { grid-row: auto; }
+  .prochain img, .prochain > div, .prochain > .lieu-choix { grid-row: auto; }
 
   .prochain .presentation { display: block; }
 
@@ -1049,6 +1120,9 @@ body:not([data-mode="clavier"]) .aide-clavier, body:not([data-mode="tactile"]) .
 }
 
 @media (max-height: 460px) {
+  /* Deux messages à la fois : le troisième tomberait sur le pouvoir. */
+  .message:nth-last-child(n + 3) { display: none; }
+
   #objectif { max-width: min(420px, 100% - 330px); font-size: 16px; }
 
   #accueil h1 { font-size: 46px; }

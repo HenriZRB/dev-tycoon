@@ -18,16 +18,19 @@ import { auDessus, Commerces3D } from './monde/ville/commerces3d.js';
 import { ETALS, etalDe } from './monde/ville/marche/plan.js';
 import { Trouvailles } from './monde/ville/marche/trouvailles.js';
 import { Etalage } from './monde/ville/etalage.js';
+import { Bocaux } from './monde/pouvoirs/bocaux.js';
 import { Fontaine3D } from './monde/ville/fontaine3d.js';
 import { Horloge } from './monde/ville/horloge.js';
 import { Metro } from './monde/ville/metro.js';
 import { Noel3D } from './monde/ville/noel.js';
+import { Etourdi } from './jeu/etourdi.js';
+import { Bagarre3D } from './monde/bagarre/bagarre3d.js';
 import { Largage } from './monde/ville/largage.js';
 import { Pigeons } from './monde/ville/pigeons.js';
 import { Pluie } from './monde/ville/pluie.js';
 import { Rue } from './monde/ville/rue.js';
 import { Gens3D } from './monde/gens/gens3d.js';
-import { peser } from './monde/robots/pantin.js';
+import { peser } from './monde/pantin.js';
 import { Robots3D } from './monde/robots/robots3d.js';
 import { FORMES } from './monde/maison/boissons.js';
 import { Chats3D } from './monde/chat/chat3d.js';
@@ -45,7 +48,7 @@ import { Reflets } from './monde/reflets.js';
 import { Lumiere } from './monde/lumiere.js';
 import { Meteo } from './monde/meteo/meteo.js';
 import { Visibilite } from './monde/visibilite.js';
-import { APPART, ARRIVEES, COMMERCES, commerceDe, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE, quartierDe, quartierDuLieu, QUARTIERS } from './monde/plan.js';
+import { APPART, arriveeDans, ARRIVEES, COMMERCES, commerceDe, dansAppart, DEPART, EMPLACEMENTS, HANGARS, lieuDe, LIT, LIVRAISONS, OBJETS, PORTE, quartierDe, quartierDuLieu, QUARTIERS } from './monde/plan.js';
 import { Quartiers } from './monde/quartiers/quartiers.js';
 import { Collisions, Joueur } from './jeu/joueur.js';
 import { Controles } from './jeu/controles.js';
@@ -56,6 +59,8 @@ import { Penche } from './jeu/penche.js';
 import { Entretien } from './jeu/entretien.js';
 import { Calin } from './jeu/calin.js';
 import { Coups } from './jeu/coups.js';
+import { creerEssai } from './jeu/pouvoirs/essai.js';
+import { PouvoirsJeu } from './jeu/pouvoirs/index.js';
 import { Placement } from './jeu/placement.js';
 import { guide } from './jeu/guide.js';
 import { creerHud } from './ui/hud.js';
@@ -65,6 +70,7 @@ import { creerPortable } from './ui/portable.js';
 import { $, cache, creer, dureeTexte, euros, heureTexte, nombre, texte } from './ui/dom.js';
 import { anneeNoel, cestNoel } from './saison.js';
 import { client, MARCHE, MERCIS, VENTES } from './textes.js';
+import { FLOTTIN } from './textes-pouvoirs.js';
 import { activite, annonceAchat, auLieu, blocage, nomRobot } from './textes-robots.js';
 import { DEFIS, EVENEMENTS } from './textes-mecaniques.js';
 import { Sons } from './son.js';
@@ -152,6 +158,7 @@ const particules = new Particules(scene);
 const gens = new Gens3D(scene);
 const commerces = new Commerces3D({ scene, gens, visibilite, partie, surPorte: (_, cloche) => sons.jouer(cloche ? 'clochette' : 'porte'), surParole: (...parole) => dire(...parole) });
 const etalage = new Etalage(scene, partie, matieres);
+const bocaux = new Bocaux(scene);
 const trouvailles = new Trouvailles(scene, partie);
 const fontaine = new Fontaine3D(scene);
 const horloge = new Horloge(scene);
@@ -270,18 +277,41 @@ const tourner = () => {
   sons.jouer('tourner');
 };
 
-const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surTourner: tourner, surKick: () => actions.kick(), surClaque: () => actions.claque(), surMode: () => presenterCommandes() });
+const controles = new Controles($('jeu'), { surAction: agir, surTouche: toucher, surPoser: poser, surTourner: tourner, surKick: () => actions.kick(), surClaque: () => actions.claque(), surPouvoir: (oui) => actions.pouvoir(oui), surPouvoirNumero: (n) => { if (mode === 'jeu') pouvoirs.choisir(n); }, surMode: () => presenterCommandes() });
 controles.sensibilite = reglages.sensibilite;
 
 const hud = creerHud({
   taille: moteur.taille,
-  surSaut: () => { controles.saut = true; },
   surAction: agir,
   surPoser: poser,
   surTourner: tourner,
   surKick: () => actions.kick(),
   surClaque: () => actions.claque(),
+  surPouvoirSuivant: () => { if (mode === 'jeu') pouvoirs.suivant(); },
   surMenu: () => ouvrirMenu(true),
+});
+controles.tenir($('bouton-pouvoir'), (oui) => actions.pouvoir(oui));
+controles.tenir($('bouton-saut'), (oui) => {
+  controles.monte = oui;
+  if (oui) controles.saut = true;
+});
+const etourdi = new Etourdi();
+/** Le joueur est-il dans une rue du centre-ville ? */
+let aLaRue = false;
+const pouvoirs = new PouvoirsJeu({ scene, camera, partie, joueur, collisions, rue, gens, robots3d, pigeons, sons, dire: (...parole) => dire(...parole), objets: () => portables.cibles(), saisir: ({ chose, estColis }) => (estColis ? actions.prendreColis(chose.id) : actions.prendrePiece(partie.bonnePiece(chose.id).id)) });
+/** Première claque reçue de la partie : on explique comment l'éviter. */
+let prevenu = false;
+const bagarre = new Bagarre3D({
+  rue, collisions, partie, sons, particules, pouvoirs, dire: (...parole) => dire(...parole),
+  surPrend: (dir, tombe) => {
+    etourdi.encaisser(tombe);
+    joueur.vitesse.x += dir.x * 4.5;
+    joueur.vitesse.z += dir.z * 4.5;
+    pouvoirs.effets.etoile(joueur.regard(new Vector3()).multiplyScalar(0.75).add(joueur.yeux), 0.2, 0.18);
+    if (prevenu && !tombe) return;
+    prevenu = true;
+    hud.message(tombe ? 'Par terre ! Recule d’un pas quand il lève le bras, puis frappe.' : 'Il rend les coups ! Recule quand il lève le bras.');
+  },
 });
 
 /* Manette, vibrations et veille de l'écran */
@@ -312,7 +342,7 @@ function presenterCommandes() {
   }
   const aides = {
     'accueil-manette': [['croix', 'jouer'], [['stickGauche', 'stickDroit'], 'marcher et regarder'], ['carre', 'agir']],
-    'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter'], ...(partie.robots.liste.length ? [['r1', 'kick'], ['l1', 'slap']] : [])],
+    'menu-manette': [['stickGauche', 'marcher, enfoncé pour courir'], ['stickDroit', 'regarder'], [['carre', 'r2'], 'agir'], ['rond', 'poser'], ['croix', 'sauter'], ...(partie.robots.liste.length ? [['r1', 'kick'], ['l1', 'slap']] : []), ...(partie.pouvoirs.acquis.length ? [['l2', 'pouvoir, à garder ou à presser']] : [])],
     'penche-manette': [['croix', 'choisir'], ['stickDroit', 'tourner autour'], ['rond', 'reculer']],
     'dialogue-manette': [['croix', 'répondre'], ['rond', 'partir']],
     'portable-manette': [['croix', 'choisir'], ['rond', 'retour'], [['l1', 'r1'], 'rayons'], ['stickDroit', 'défiler']],
@@ -364,6 +394,9 @@ function piloter(dt) {
     else if (manette.appui('triangle')) tourner();
     else if (manette.appui('r1')) actions.kick();
     else if (manette.appui('l1')) actions.claque();
+    if (manette.appui('l2')) actions.pouvoir(true);
+    else if (pouvoirs.tenu && !manette.tenus.has('l2')) actions.pouvoir(false);
+    if (manette.appui('gauche', 'droite')) pouvoirs.suivant(manette.appui('gauche') ? -1 : 1);
     if (manette.appui('croix')) controles.saut = true;
     return;
   }
@@ -500,6 +533,7 @@ const actions = {
   },
   kick: () => frapper('pied', 'kick'),
   claque: () => { if (!partie.main) frapper('main', 'claque'); },
+  pouvoir: (oui) => { if (mode === 'jeu' || !oui) pouvoirs.presser(oui); },
   caresser: (id) => {
     if (mode !== 'jeu' || partie.main || !calin.ouvrir(id)) return;
     mode = 'calin';
@@ -580,6 +614,12 @@ const actions = {
     const quoi = occasion ? 'occasion' : avant - partie.etat.argent > 9000 ? 'tresor' : pack === undefined ? piece : 'pc';
     commerces.servir('composants', auHasard(VENTES[quoi] ?? VENTES.autre));
   },
+  acheterPouvoir: (id) => {
+    if (!partie.pouvoirs.acheter(id)) return;
+    sons.jouer('argent');
+    commerces.servir('flottin', partie.pouvoirs.niveau(id) > 1 ? auHasard(FLOTTIN.mieux) : FLOTTIN.achat[id]);
+  },
+  essayerPouvoir: (id) => essayer(id),
   reprendre: () => {
     if (!partie.reprendre()) return;
     sons.jouer('argent');
@@ -682,15 +722,24 @@ const actions = {
   },
 };
 
-/** Un coup part, même dans le vide. Il touche le robot qui est devant quand le pied ou la main arrive. */
+/** Un coup part, même dans le vide. Il touche ce qui est le plus près devant quand le pied ou la main arrive : un robot, un passant, une voiture. */
 function frapper(membre, quoi) {
-  if (mode !== 'jeu') return;
+  if (mode !== 'jeu' || etourdi.actif) return;
   const parti = coups.lancer(membre, () => {
     const vise = robots3d.aPortee(joueur, 2.4);
-    if (!vise) return;
+    const passant = aLaRue ? bagarre.aPortee(joueur, 2.2) : null;
+    const auto = aLaRue ? bagarre.voiture(joueur) : null;
+    const loin = (o) => (o ? o.distance ?? Math.hypot(o.x - joueur.position.x, o.z - joueur.position.z) : Infinity);
+    const mieux = Math.min(loin(vise), loin(passant), loin(auto));
+    if (mieux === Infinity) return;
     const { x, z } = joueur.regard(new Vector3()).setY(0).normalize();
     // La claque part de la droite : il s'écroule vers la gauche.
-    const suite = robots3d.frapper(vise.id, quoi, quoi === 'claque' ? { x: x * 0.45 + z * 0.9, z: z * 0.45 - x * 0.9 } : { x, z });
+    const dir = quoi === 'claque' ? { x: x * 0.45 + z * 0.9, z: z * 0.45 - x * 0.9 } : { x, z };
+    if (loin(auto) === mieux) {
+      bagarre.cogner(auto, quoi, new Vector3(x, 0, z));
+      return;
+    }
+    const suite = loin(vise) === mieux ? robots3d.frapper(vise.id, quoi, dir) : bagarre.frapper(passant.q, quoi, dir);
     if (!suite) return;
     partie.compter(quoi);
     partie.compter('jongle', Math.max(0, suite - (partie.etat.compteurs.jongle ?? 0)));
@@ -828,6 +877,8 @@ const calin = new Calin({
 });
 const interactions = new Interactions({ partie, joueur, collisions, portables, porte, frigo, deco: deco3d, chats, robots: robots3d, largage, placement, dedans, actions });
 
+const essayer = creerEssai({ partie, joueur, pouvoirs, libre: () => mode === 'jeu', message: (texte) => hud.message(texte, 'bonne'), surRetour: () => commerces.servir('flottin', auHasard(FLOTTIN.retour)) });
+
 /* Laptop et bornes */
 
 const portable = creerPortable(partie, {
@@ -835,7 +886,7 @@ const portable = creerPortable(partie, {
   surFermer: () => quitterOrdi(),
   surPartir: (l) => {
     quitterOrdi();
-    voyager(ARRIVEES[l] ?? QUARTIERS[l].arrivee);
+    voyager(ARRIVEES[l] ?? arriveeDans(l));
   },
   // Tout s'en va pendant que l'écran est noir : on rouvre les yeux dans l'appartement vide.
   surRevendre: () => {
@@ -992,6 +1043,8 @@ function rendreParole(dt) {
   if (parole) parole.reste -= dt;
   if (parole?.reste <= 0 || !parole?.personne.visible) parole = null;
   hud.parole(parole && mode === 'jeu' ? auDessus(parole.personne, pointParole) : null, parole?.phrase, camera);
+  const adversaire = mode === 'jeu' && !etourdi.actif ? bagarre.adversaire : null;
+  hud.souffle(adversaire ? auDessus(adversaire.personne, pointParole) : null, adversaire?.reste, camera);
 }
 
 /* Signaux de la partie */
@@ -1062,6 +1115,10 @@ partie.sur('allumage', ({ lieu: l, rang, par }) => {
   const { position } = vues(l).repere(l, rang, 'boitier', 0);
   particules.etincelles(position.add(new Vector3(0, l === 'appart' ? 0.35 : 1.4, 0.2)), 26);
 });
+partie.sur('pouvoir', ({ id, niveau }) => {
+  sons.jouer('victoire');
+  hud.message(niveau > 1 ? `${CONFIG.pouvoirs.liste[id].nom} passe au niveau ${niveau}.` : `${CONFIG.pouvoirs.liste[id].nom} : c’est à toi !`, 'bonne');
+});
 partie.sur('extinction', () => sons.jouer('eteindre'));
 partie.sur('disjoncte', () => {
   sons.jouer('disjoncte');
@@ -1121,6 +1178,10 @@ partie.sur('defi', ({ ids, euros: montant, neurones }) => {
   const quoi = ids.length > 1 ? `${ids.length} défis déjà réussis` : `Défi réussi, ${DEFIS[ids[0]][0].toLowerCase()}`;
   const lot = [montant && `+${euros(montant)}`, neurones && `${neurones > 1 ? `${neurones} neurones` : 'un neurone'} pour ton IA`].filter(Boolean).join(' et ');
   hud.message(`${quoi} : ${lot}`, 'bonne');
+});
+partie.sur('bagarre-gagnee', ({ euros: gain }) => {
+  sons.jouer('argent');
+  hud.message(`Bagarre gagnée : +${euros(gain)}`, 'bonne');
 });
 partie.sur('etoile', ({ nombre: n, gain, argent }) => {
   sons.jouer('etoile');
@@ -1285,7 +1346,7 @@ const sauverEnJeu = () => { if (mode !== 'accueil') sauver(); };
 // Caché, l'onglet ne bouge plus : il n'écrit plus rien non plus, le jeu est peut-être ouvert dans un autre.
 setInterval(() => { if (!document.hidden) sauverEnJeu(); }, CONFIG.sauvegarde.intervalle * 1000);
 setInterval(() => { if (mode === 'jeu' && cestNoel()) partie.offrir('sapin', anneeNoel()); }, 6000);
-for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin', 'robot', 'robot-voyage', 'robot-regle', 'robot-achat']) partie.sur(signal, sauverEnJeu);
+for (const signal of ['commande', 'monte', 'deco', 'machine', 'emplacement', 'electricite', 'contrat-fini', 'ia-amelioree', 'recyclage', 'colis', 'lieu-achete', 'installation', 'investissement', 'rachat', 'regal', 'achat-boutique', 'achat-marche', 'reprise', 'chat', 'calin', 'robot', 'robot-voyage', 'robot-regle', 'robot-achat', 'pouvoir', 'pouvoir-choisi']) partie.sur(signal, sauverEnJeu);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) sauverEnJeu();
   else if (depassee()) {
@@ -1338,7 +1399,7 @@ function animer(maintenant) {
   const vitesse = mode === 'lit' ? CONFIG.lit.vitesse : 1;
   // « Pause » arrête vraiment le temps : gains, contrats et objectifs attendent.
   if (mode !== 'accueil' && mode !== 'menu') partie.avancer(Math.min(brut, CONFIG.temps.rattrapageMax) * vitesse);
-  AMBIANCE.uTemps.value += dt;
+  AMBIANCE.uTemps.value += dt * pouvoirs.tempo;
 
   piloter(dt);
   veille.avancer(brut, mode !== 'accueil', mode === 'lit');
@@ -1381,7 +1442,7 @@ function animer(maintenant) {
   lumiere.regler(ciel.radiance, AMBIANCE.uNuit.value, lampe, interieurLisse);
   scene.environmentIntensity = MathUtils.lerp(0.8, 1, interieurLisse);
   // L'œil s'habitue : on ouvre un peu plus en intérieur.
-  moteur.rendu.toneMappingExposure = MathUtils.lerp(1.05, 1.3, interieurLisse);
+  moteur.rendu.toneMappingExposure = MathUtils.lerp(1.05, 1.3, interieurLisse) * (1 + 0.3 * pouvoirs.eclat);
   // Le laptop couvre tout l'écran : rien à dessiner derrière. Pareil le temps de mesurer la cadence.
   const repos = portable.ouvert || (pret && moteur.cadence === null);
   if (!repos && !change) reflets.avancer({ heure: partie.etat.heure, lieu: abri, point: pointDeVue(abri), cacher: [portables.main], force: !pret });
@@ -1389,24 +1450,31 @@ function animer(maintenant) {
   visibilite.avancer(camera, abri, porte.angle < -0.01, quartier);
   battant.visible = !loin;
   quartiers.avancer(dt, { ciel: ciel.radiance, nuit: AMBIANCE.uNuit.value, courant: lampe, joueur, camera, lieu, dehors: visibilite.alentours, sons, heure: partie.etat.heure });
-  meteo.avancer(mode === 'menu' ? 0 : dt, camera.position, { dehors: 1 - interieurLisse, dessiner: !repos && visibilite.alentours, nuit: AMBIANCE.uNuit.value });
+  meteo.avancer(mode === 'menu' ? 0 : dt * pouvoirs.tempo, camera.position, { dehors: 1 - interieurLisse, dessiner: !repos && visibilite.alentours, nuit: AMBIANCE.uNuit.value });
   if (abri === 'horizon') partie.etat.capital.vu = true;
+  if (abri === 'flottin') partie.etat.pouvoirs.vu = true;
   const boutique = visibilite.montre('composants');
   if (boutique && !repos) refletsBoutique.avancer({ heure: partie.etat.heure, lieu: 'composants', point: pointDeVue('composants'), cacher: [portables.main, etalage.groupe] });
   const { large, facade } = COMMERCES.composants;
   etalage.avancer(dt, { visible: boutique, dedans: abri === 'composants', distance: Math.hypot(position.x - MathUtils.clamp(position.x, ...large), position.z - facade) });
   trouvailles.avancer(dt, camera, visibilite.montre('brocante'));
+  bocaux.avancer(dt, camera, { dedans: visibilite.montre('flottin') && Math.hypot(position.x + 21, position.z + 10) < 24, dehors: visibilite.dehors });
   commerces.avancer(dt, joueur, COMMERCES[abri] ? abri : abri === 'rue' ? etalDe(position) : null, entretien.actif ? entretien.qui : null);
-  // Allongé, la rue aussi va deux fois plus vite ; en pause, elle attend.
-  rue.avancer(mode === 'menu' ? 0 : dt * vitesse, joueur, camera, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors && !portable.ouvert, dedans: abri !== 'rue', calme: mode !== 'jeu' });
+  if (mode !== 'jeu') pouvoirs.annuler();
+  pouvoirs.avancer(mode === 'menu' ? 0 : dt);
+  // Allongé, la rue aussi va deux fois plus vite ; en pause, elle attend. Un gros choc la fige un instant.
+  rue.avancer(mode === 'menu' ? 0 : dt * vitesse * pouvoirs.tempo, joueur, camera, { nuit: AMBIANCE.uNuit.value, dehors: visibilite.dehors && !portable.ouvert, dedans: abri !== 'rue', calme: mode !== 'jeu' });
+  aLaRue = abri === 'rue';
+  bagarre.avancer(mode === 'menu' ? 0 : dt * pouvoirs.tempo, joueur, { dehors: !loin && visibilite.dehors && !portable.ouvert, calme: mode !== 'jeu' || etourdi.actif });
+  etourdi.avancer(dt);
   coups.avancer(dt);
-  robots3d.avancer(mode === 'menu' ? 0 : dt, joueur, lieu, camera, { attend: mode !== 'jeu', visiteurs: rue.livreurs.tournees.liste.filter((t) => t.sorti).map((t) => ({ x: t.personne.x, z: t.personne.z, lieu: t.lieu })) });
-  gens.avancer(dt, camera);
+  robots3d.avancer(mode === 'menu' ? 0 : dt * pouvoirs.fige, joueur, lieu, camera, { attend: mode !== 'jeu', visiteurs: rue.livreurs.tournees.liste.filter((t) => t.sorti).map((t) => ({ x: t.personne.x, z: t.personne.z, lieu: t.lieu })) });
+  gens.avancer(dt * pouvoirs.tempo, camera);
   horloge.avancer(partie.etat.heure, visibilite.dehors);
   const eau = fontaine.avancer(camera, visibilite.dehors);
   sons.fontaine(mode === 'accueil' || abri !== 'rue' ? 0 : Math.max(0, 1 - eau / 24) ** 2);
   noel?.avancer(visibilite.dehors);
-  pigeons.avancer(dt, joueur, visibilite.dehors, Boolean(partie.main?.repas));
+  pigeons.avancer(dt * pouvoirs.tempo, joueur, visibilite.dehors, Boolean(partie.main?.repas));
   partie.evenements.rue = Math.hypot(position.x, position.z) < 90;
   pluie.avancer(mode === 'menu' ? 0 : dt, joueur, visibilite.dehors);
   largage.avancer(mode === 'menu' ? 0 : dt, joueur);
@@ -1439,9 +1507,14 @@ function animer(maintenant) {
     const { main } = partie;
     portables.viserPose(main && !main.boisson && !main.cable && !fantome && !portables.geste ? viserSol(!main.type && !main.repas) : null);
     hud.invite(choix, portables.geste ? '' : main ? (main.boisson || main.deco ? 'Ranger' : 'Poser') : choix?.second?.court ?? '');
-    hud.coups({ la: robots3d.pres(joueur, 4.5), proche: robots3d.aPortee(joueur) !== null, mains: main !== null });
+    hud.pouvoir(pouvoirs.affiche);
+    hud.coups({
+      la: !etourdi.actif && (robots3d.pres(joueur, 4.5) || (aLaRue && (bagarre.pres(joueur, 4.5) || bagarre.voiture(joueur, 2.4) !== null))),
+      proche: robots3d.aPortee(joueur) !== null || (aLaRue && (bagarre.aPortee(joueur) !== null || bagarre.voiture(joueur) !== null)),
+      mains: main !== null,
+    });
     consigne.attente -= dt;
-    if (consigne.attente <= 0) Object.assign(consigne, aSaisir() ?? guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans(), quartier }), { attente: 0.2 });
+    if (consigne.attente <= 0) Object.assign(consigne, (pouvoirs.conseil && { phrase: pouvoirs.conseil, cible: null }) ?? aSaisir() ?? guide(partie, lieu, { porteOuverte: porte.ouverte, dedans: dedans(), quartier }), { attente: 0.2 });
     hud.objectif(consigne.phrase);
     hud.repere(consigne.cible, camera, position);
   } else if (mode === 'penche') {
@@ -1488,13 +1561,13 @@ function animer(maintenant) {
   ronronner();
   const ecoute = mode === 'accueil' || loin ? 0 : abri === 'rue' ? 1 : visibilite.dehors ? 0.3 : 0.16;
   sons.exterieur(ecoute, AMBIANCE.uNuit.value, dt);
-  metro.avancer(dt, { champ: visibilite.champ, dehors: visibilite.dehors, position, nuit: AMBIANCE.uNuit.value, ecoute });
+  metro.avancer(dt * pouvoirs.tempo, { champ: visibilite.champ, dehors: visibilite.dehors, position, nuit: AMBIANCE.uNuit.value, ecoute });
 
   if (repos) {
     moteur.reposer(brut);
     return;
   }
-  moteur.mainVisible = (portables.tient || coups.actif !== null) && (mode === 'jeu' || mode === 'penche');
+  moteur.mainVisible = (portables.tient || coups.actif !== null || pouvoirs.mainVisible) && (mode === 'jeu' || mode === 'penche');
   moteur.dessiner();
   if (mode !== 'accueil') moteur.surveiller(brut);
 }
@@ -1534,25 +1607,29 @@ function bouger(dt) {
     return;
   }
   if (mode !== 'jeu') {
-    joueur.avancer(dt, {});
+    if (!pouvoirs.deplacer(dt, null)) joueur.avancer(dt, {});
     return;
   }
   joueur.tourner(commandes.dCap, commandes.dTangage);
+  if (!pouvoirs.deplacer(dt, commandes)) marcher(dt, commandes);
+  // Au bout du décor, on dit pourquoi on ne passe pas, sans insister.
+  if (joueur.limite && AMBIANCE.uTemps.value > rappel) {
+    rappel = AMBIANCE.uTemps.value + 10;
+    hud.message(joueur.limite);
+  }
+  if (joueur.position.y < -3) joueur.placer(arriveeDans(quartier));
+}
+
+function marcher(dt, commandes) {
   const avant = Math.floor(joueur.pas * 2);
   forme = Math.max(0, forme - dt);
-  joueur.avancer(dt, { ...commandes, elan: forme > 0 ? CONFIG.boissons.elan : 1 });
+  joueur.avancer(dt, etourdi.actif ? {} : { ...commandes, elan: (forme > 0 ? CONFIG.boissons.elan : 1) * pouvoirs.elan });
   if (Math.floor(joueur.pas * 2) !== avant && joueur.auSol) sons.jouer('pas');
   if (joueur.aSaute) {
     sons.jouer('saut');
     partie.compter('saut');
   }
   joueur.aSaute = false;
-  // Au bout du décor, on dit pourquoi on ne passe pas, sans insister.
-  if (joueur.limite && AMBIANCE.uTemps.value > rappel) {
-    rappel = AMBIANCE.uTemps.value + 10;
-    hud.message(joueur.limite);
-  }
-  if (joueur.position.y < -3) joueur.placer(QUARTIERS[quartier].arrivee ?? DEPART);
   if (joueur.atterrit) sons.jouer('atterrir');
 }
 
@@ -1577,6 +1654,8 @@ function cadrer(dt, maintenant) {
   } else {
     camera.position.copy(joueur.yeux);
     camera.rotation.set(Math.min(1.5, joueur.tangage + portables.tete + coups.secousse), Math.PI + joueur.cap, 0);
+    if (mode === 'jeu') pouvoirs.cadrer(camera, moteur.champ);
+    etourdi.cadrer(camera, joueur.position.y);
   }
   camera.updateMatrixWorld();
 }

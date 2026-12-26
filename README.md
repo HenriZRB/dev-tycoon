@@ -19,6 +19,7 @@ Une manette Bluetooth est reconnue dès qu'on appuie sur un de ses boutons.
 | Poser, éteindre, ranger | second bouton | rond | G |
 | Tourner un meuble | bouton « Tourner » | triangle | R |
 | Sauter | bouton flèche | croix | Espace |
+| Pouvoir | bouton « Pouvoir », à garder appuyé pour charger ; son nom pour en changer | L2, croix directionnelle pour en changer | A, 1 à 7 pour choisir |
 | Menu | bouton en haut à droite | Options | M |
 | Laptop et menus | toucher | croix choisir, rond retour, L1 et R1 rayons, stick droit défiler | souris |
 
@@ -40,6 +41,12 @@ par la meilleure pour ton budget.
 Chaque jour, une pièce d'occasion à −30 % l'attend sur le socle de l'entrée, et le comptoir reprend les pièces et les PC
 plus cher que le bac de recyclage.
 
+À côté du bistrot, sous une enseigne qui voudrait s'envoler, Monsieur Flottin vend des pouvoirs en bocal depuis 1987. On en essaie un vingt secondes
+dehors avant de l'acheter, puis on le renforce sur le laptop. Gros zap fait sauter les voitures (le conducteur part sur son siège à ressort et descend
+en parachute, vexé mais entier), Poids plume fait voler jusque sur les toits, Triple café endort la rue, Clin d'œil emmène là où l'on regarde,
+Grosse bulle fait passer les voitures par-dessus, Pêche au gros attrape de loin une voiture, un robot ou un colis, et Zéro kilo soulève tout le quartier.
+Personne n'est jamais blessé, et rien de ce qui est au joueur ne se perd.
+
 Au bout de la rue, à l'ouest, une grande place : la mairie et son horloge à l'heure du jeu, un jardin avec sa fontaine, des pigeons,
 et le marché sous ses auvents. On y achète des fruits, des crêpes et des bouquets, et le brocanteur propose chaque jour trois décos d'occasion.
 À l'est, le métro passe sur son viaduc.
@@ -57,7 +64,7 @@ le montage. Et comme ce sont des robots, on peut leur mettre un kick ou une claq
 Sur le laptop, le refuge du quartier cherche des maisons pour six chats. Ils arrivent en caisse, puis ils vivent leur vie : ils dorment sur
 le PC le plus chaud, grimpent partout, inspectent les cartons, accourent quand le frigo s'ouvre. Une caresse, et l'IA tourne un peu mieux.
 
-Dans « Mon IA », quarante-quatre défis paient dès qu'ils sont réussis, et certains donnent un neurone. Les neurones se placent dans le cerveau
+Dans « Mon IA », quarante-sept défis paient dès qu'ils sont réussis, et certains donnent un neurone. Les neurones se placent dans le cerveau
 de l'IA, une branche après l'autre : elle gagne plus, négocie mieux ses contrats, obtient des remises. De temps en temps, quelque chose arrive
 sans prévenir : un buzz qui double les gains, une pluie de billets à attraper dans la rue, ou une caisse perdue par un avion. Et quand
 l'entreprise vaut assez cher, on peut tout revendre contre une étoile : on repart de l'appartement avec ses robots, ses chats, sa déco et son

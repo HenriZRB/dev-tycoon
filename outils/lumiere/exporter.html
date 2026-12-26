@@ -27,7 +27,8 @@ gestionnaire.onLoad = () => {
   const portails = [];
   const ajouter = (groupe, a, b, c) => portails.push(groupe, ...a.toArray(), ...b.toArray(), ...c.toArray());
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const ids = Object.keys(HANGARS);
+  // Les hangars du centre seulement : les quartiers lointains calculent leur lumière sur l'appareil.
+  const ids = Object.keys(HANGARS).filter((h) => h in LIEUX);
   // Toute la largeur éclairée derrière chaque devanture, fournil compris.
   const BOUTIQUES = Object.fromEntries(Object.entries(COMMERCES).map(([id, k]) => [id, { ...k, x0: k.large?.[0] ?? k.x0, x1: k.large?.[1] ?? k.x1 }]));
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
@@ -38,14 +39,14 @@ gestionnaire.onLoad = () => {
       const n = b.clone().sub(a).cross(c.clone().sub(a)); const aire = n.length() / 2; if (aire < 0.15) continue; n.normalize();
       if (zone === 'appart') { if (n.z > 0.5) ajouter(1, a, b, c); continue; }
       // Devantures : le jour entre par les vitres tournées vers la rue.
-      const boutique = Object.entries(BOUTIQUES).find(([, k]) => a.x > k.x0 - 0.1 && a.x < k.x1 + 0.1 && Math.abs(a.z - k.facade) < 0.3);
+      const boutique = Object.entries(BOUTIQUES).find(([, k]) => a.x > k.x0 - 0.1 && a.x < k.x1 + 0.1 && Math.abs(a.z - k.facade) < 0.5);
       if (boutique) { if (n.z * boutique[1].vers > 0.5) ajouter(LIEUX[boutique[0]], a, b, c); continue; }
       const id = ids.find((h) => a.x > HANGARS[h].x0 - 0.5 && a.x < HANGARS[h].x1 + 0.5 && a.z > HANGARS[h].z0 - 0.5 && a.z < HANGARS[h].z1 + 0.5);
-      if (id && (n.y > 0.5 || n.z * HANGARS[id].vers > 0.5)) ajouter(2 + ids.indexOf(id), a, b, c);
+      if (id && (n.y > 0.5 || n.z * HANGARS[id].vers > 0.5)) ajouter(LIEUX[id], a, b, c);
     }
   }
-  for (const [id, h] of Object.entries(HANGARS)) {
-    const g = 2 + ids.indexOf(id); const l = h.porte.l / 2; const z = h.zf + h.vers * 0.02;
+  for (const id of ids) {
+    const h = HANGARS[id]; const g = LIEUX[id]; const l = h.porte.l / 2; const z = h.zf + h.vers * 0.02;
     const q = [V(h.cx - l, 0.02, z), V(h.cx + l, 0.02, z), V(h.cx + l, h.porte.h, z), V(h.cx - l, h.porte.h, z)];
     if (h.vers > 0) { ajouter(g, q[0], q[1], q[2]); ajouter(g, q[0], q[2], q[3]); } else { ajouter(g, q[1], q[0], q[3]); ajouter(g, q[1], q[3], q[2]); }
   }
@@ -57,7 +58,7 @@ gestionnaire.onLoad = () => {
   window.portails = portails;
   for (const [zone, liste] of Object.entries(zones)) for (const m of liste) {
     const nom = m.name.split('/')[1];
-    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace', 'imprimeMarche'].includes(nom)) continue;
+    if (['etiquette', 'neon', 'vitre', 'vitrine', 'aura', 'imprimeVille', 'enseigneVille', 'imprimePlace', 'enseignePlace', 'imprimeMarche', 'imprimeFlottin', 'enseigneFlottin', 'verreBocal'].includes(nom)) continue;
     let g = m.geometry; let drapeaux = 0;
     if (nom === 'ligne') {
       // Seule la face avant éclaire : sinon les panneaux collés aux lignes brûlent.

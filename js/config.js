@@ -419,7 +419,19 @@ export const CONFIG = {
     ronron: [10, 800, 0], moustaches: [2, 500, 0], gourmand: [8, 1500, 1], soif: [10, 300, 0], sieste: [180, 1000, 0],
     deco: [10, 2500, 0], musee: [25, 10000, 1], pigeons: [30, 600, 0], marcheur: [5000, 2000, 0], ressort: [200, 500, 0], hibou: [1, 300, 0],
     pluie: [250, 5000, 0], parachute: [3, 5000, 1],
+    decollage: [100, 1500, 0], longCourrier: [10000, 40000, 1], casse: [10, 5000, 1],
     etoile: [1, 0, 2], constellation: [3, 0, 3],
+    bagarre: [1, 500, 0], champion: [15, 20000, 1],
+  },
+
+  /*
+   * La bagarre avec les passants. souffle : combien de fois un bagarreur tombe avant de s'avouer vaincu ; joueur : combien de claques avant que
+   * ce soit nous. bagarreurs, peureux : part de ceux qui rendent les coups, et de ceux qui s'enfuient. secondes, min : ce que donne un vaincu,
+   * en secondes de gains. voiture : combien de coups avant qu'elle saute. coups : ceux qu'on apprend au dojo.
+   */
+  bagarre: {
+    souffle: 3, joueur: 3, bagarreurs: 0.5, peureux: 0.25, secondes: 20, min: 60, voiture: 3,
+    coups: { moufle: { prix: 4000 }, ressort: { prix: 15000 }, boum: { prix: 40000 }, toupie: { prix: 90000 }, acier: { prix: 150000 } },
   },
 
   /*
@@ -526,6 +538,27 @@ export const CONFIG = {
     },
     // La ronde de maintenance : ces gestes à la suite devant chaque machine allumée, en secondes.
     ronde: { verifier: 1.6, visser: 2.6, depoussierer: 2.4, valider: 0.9 },
+  },
+
+  /*
+   * Les pouvoirs des bocaux Flottin. Une seule réserve d'énergie pour tous, qui remonte toute seule : ce qu'elle regagne par seconde,
+   * et le calme qu'il lui faut avant. essai : secondes offertes avant d'acheter. conseil : à partir de cette somme, la consigne parle de la boutique, une fois.
+   * prix : pour l'avoir, puis pour les niveaux 2 et 3. cout : énergie d'un lancer, ou par seconde s'il dure tant qu'on veut (continu).
+   * repos : secondes avant de le relancer. Une liste de trois donne une valeur par niveau. L'ordre est celui des touches 1 à 7 : on ajoute à la fin.
+   */
+  pouvoirs: {
+    energie: { max: 100, regagne: 13, calme: 0.7 },
+    essai: 20,
+    conseil: 3600,
+    liste: {
+      zap: { nom: 'Gros zap', prix: [3000, 25000, 180000], cout: [26, 22, 18], repos: 0.45, charge: [1.5, 1.2, 0.9], souffle: [3.4, 4.8, 6.6], texte: 'Une pelote de foudre. Garde appuyé, elle grossit. Lâche, et une voiture change de métier.' },
+      plume: { nom: 'Poids plume', prix: [12000, 80000, 500000], cout: [4.2, 2.8, 1.7], continu: true, repos: 0.3, vitesse: [9, 12, 15], texte: 'Tu décolles et tu vas où tu regardes. Les toits sont à toi.' },
+      cafe: { nom: 'Triple café', prix: [30000, 150000, 800000], cout: [45, 40, 34], repos: 1, duree: [6, 8, 11], elan: [2.6, 3, 3.5], ralenti: [0.42, 0.32, 0.22], texte: 'Tu cours si vite que la rue a l’air de dormir.' },
+      clin: { nom: 'Clin d’œil', prix: [90000, 350000, 1500000], cout: [20, 15, 10], repos: 0.3, portee: [16, 26, 40], texte: 'Tu clignes des yeux, et tu es déjà là-bas.' },
+      bulle: { nom: 'Grosse bulle', prix: [250000, 800000, 2500000], cout: [40, 34, 28], repos: 0.8, duree: [9, 13, 18], rayon: [2.1, 2.3, 2.6], texte: 'Du savon très solide : les voitures glissent par-dessus, et toi tu rebondis.' },
+      peche: { nom: 'Pêche au gros', prix: [700000, 2000000, 5000000], cout: [28, 23, 18], repos: 0.6, portee: [18, 26, 38], force: [15, 19, 24], texte: 'Une ligne de lumière. Tu ferres une voiture, un robot ou un colis, et tu relances.' },
+      zero: { nom: 'Zéro kilo', prix: [2000000, 4500000, 9000000], cout: [60, 52, 44], repos: 1.5, duree: [6, 8, 11], rayon: [11, 15, 20], texte: 'Autour de toi, plus rien ne pèse. Même les robots.' },
+    },
   },
 
   /*

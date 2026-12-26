@@ -1,4 +1,5 @@
-import { BufferGeometry, Color, Float32BufferAttribute } from '../lib/three.js';
+import { BufferGeometry, Color, Float32BufferAttribute, mergeGeometries, Vector3 } from '../lib/three.js';
+import { lisse, surface } from '../monde/surfaces.js';
 
 /**
  * La main du joueur, ouverte, prête à claquer. Une vraie peau d'une seule pièce : on fond ensemble des os arrondis,
@@ -89,8 +90,12 @@ function pente(x, y, z, sortie) {
   return sortie;
 }
 
+let faite = null;
+/** La main ouverte. Elle ne se fabrique qu'une fois : ensuite, on rend des copies. */
+export const main = () => (faite ??= tendre()).clone();
+
 /** La peau tendue sur les os, avec ses couleurs : un point par case traversée, posé pile sur la surface. */
-export function main(teinte = '#b97f5b') {
+function tendre(teinte = '#b97f5b') {
   const [sx, sy] = [NX + 1, (NX + 1) * (NY + 1)];
   const champ = new Float32Array(sy * (NZ + 1)).fill(1);
   // Par blocs : loin de la peau, inutile de tout mesurer.
@@ -186,3 +191,80 @@ export const ongles = ONGLES.map(({ de, a, cote }) => {
     return sortie.set(place(0), place(1), place(2));
   };
 });
+
+/** La peau et ses ongles, d'une seule pièce. */
+export function mainEntiere() {
+  const [peauSeule, vernis] = [main(), new Color('#dba893')];
+  const griffes = ongles.map((f) => {
+    const g = surface(f, 8, 8, { ferme: false, envers: true });
+    g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [vernis.r, vernis.g, vernis.b]).flat(), 3));
+    return g;
+  });
+  return mergeGeometries([peauSeule, ...griffes]);
+}
+
+/** Chaque doigt, puis le pouce : ses articulations au repos, et l'axe autour duquel il se plie. */
+const RAYONS_DOIGTS = [...DOIGTS.map(({ base, os, ecart, plis }) => {
+  const points = [base];
+  let pli = 0;
+  os.forEach((long, i) => {
+    pli += plis[i];
+    const p = points[i];
+    points.push([p[0] + Math.sin(ecart) * Math.cos(pli) * long, p[1] + Math.cos(ecart) * Math.cos(pli) * long, p[2] + Math.sin(pli) * long]);
+  });
+  return points;
+}), POUCE].map((points) => {
+  const p = points.map(([x, y, z]) => new Vector3(x, y, z));
+  const os = p.slice(1).map((b, i) => b.clone().sub(p[i]).normalize());
+  return { p, os, axe: new Vector3(os[0].y, -os[0].x, 0).normalize() };
+});
+
+/** Plie les doigts vers la paume. angles : par doigt puis pour le pouce, en radians à chaque articulation. Change la forme donnée. */
+export function plier(g, angles) {
+  const { position, normal } = g.attributes;
+  const [repos, v, nv, e] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  const distance = ({ p, os }) => {
+    let d = 1;
+    os.forEach((dir, i) => {
+      const t = Math.max(0, Math.min(p[i].distanceTo(p[i + 1]), e.copy(repos).sub(p[i]).dot(dir)));
+      d = Math.min(d, e.copy(p[i]).addScaledVector(dir, t).distanceTo(repos));
+    });
+    return d;
+  };
+  for (let i = 0; i < position.count; i += 1) {
+    repos.fromBufferAttribute(position, i);
+    if (repos.y < 0.03) continue;
+    let [k, mieux] = [0, 1];
+    RAYONS_DOIGTS.forEach((r, j) => {
+      const d = distance(r);
+      if (d < mieux) [k, mieux] = [j, d];
+    });
+    const { p, os, axe } = RAYONS_DOIGTS[k];
+    v.copy(repos);
+    nv.fromBufferAttribute(normal, i);
+    // Du bout du doigt vers la main : chaque articulation emporte ce qui est après elle.
+    for (let j = 2; j >= 0; j -= 1) {
+      const large = j ? 0.007 : 0.012;
+      const part = lisse(Math.min(1, Math.max(0, (e.copy(repos).sub(p[j]).dot(os[j]) + large) / (2 * large))));
+      if (!part) continue;
+      const a = -(angles[k][j] ?? angles[k][0]) * part;
+      v.sub(p[j]).applyAxisAngle(axe, a).add(p[j]);
+      nv.applyAxisAngle(axe, a);
+    }
+    position.setXYZ(i, v.x, v.y, v.z);
+    normal.setXYZ(i, nv.x, nv.y, nv.z);
+  }
+  return g;
+}
+
+/** La main gauche : la droite dans un miroir. */
+export function refleter(g) {
+  const { position, normal } = g.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    position.setX(i, -position.getX(i));
+    normal.setX(i, -normal.getX(i));
+  }
+  const { array } = g.index;
+  for (let i = 0; i < array.length; i += 3) [array[i], array[i + 1]] = [array[i + 1], array[i]];
+  return g;
+}

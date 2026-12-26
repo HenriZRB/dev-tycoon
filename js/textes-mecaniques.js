@@ -21,6 +21,8 @@ export const DEFIS = {
   commercial: ['Bon commercial', 'Termine 10 contrats'],
   requin: ['Requin', 'Termine 50 contrats'],
   legendeMails: ['Légende des mails', 'Termine 250 contrats'],
+  bagarre: ['Premier round', 'Gagne une bagarre avec un passant'],
+  champion: ['Champion du quartier', 'Gagne quinze bagarres'],
   etoile: ['Nouvelle vie', 'Revends toute ton entreprise contre une étoile'],
   constellation: ['Constellation', 'Aie trois étoiles'],
   associe: ['Associés', 'Convaincs un investisseur'],
@@ -46,6 +48,9 @@ export const DEFIS = {
   hibou: ['Hibou', 'Promène-toi dans la rue à trois heures du matin'],
   pluie: ['Pêche aux billets', 'Attrape 250 billets'],
   parachute: ['Tombé du ciel', 'Ouvre trois caisses parachutées'],
+  decollage: ['Décollage', 'Vole cent mètres'],
+  longCourrier: ['Long-courrier', 'Vole dix kilomètres en tout'],
+  casse: ['Casse auto', 'Fais sauter dix voitures'],
 };
 
 /** Les rubriques de la page, dans l'ordre. */
@@ -53,7 +58,7 @@ export const RUBRIQUES = [
   ['Ton usine', ['demarrage', 'quatuor', 'hangar', 'dixTours', 'foret', 'mainsNoires', 'cent', 'mille', 'dixMille', 'centMille', 'million']],
   ['Tes affaires', ['tirelire', 'coffre', 'empire', 'planete', 'contrat', 'commercial', 'requin', 'legendeMails', 'associe', 'maitre', 'etoile', 'constellation']],
   ['Tes robots', ['collegue', 'equipe', 'entretien', 'kick', 'kicks', 'claque', 'claques', 'jongleur']],
-  ['Ta vie', ['ronron', 'moustaches', 'gourmand', 'soif', 'sieste', 'deco', 'musee', 'pigeons', 'marcheur', 'ressort', 'hibou', 'pluie', 'parachute']],
+  ['Ta vie', ['ronron', 'moustaches', 'gourmand', 'soif', 'sieste', 'deco', 'musee', 'pigeons', 'marcheur', 'ressort', 'hibou', 'pluie', 'parachute', 'bagarre', 'champion', 'casse', 'decollage', 'longCourrier']],
 ];
 
 const pourcent = (v) => `+${Math.round(v * 100)}\u00a0%`;
@@ -70,7 +75,7 @@ export const BRANCHES = {
 /** Ce qui part avec l'entreprise quand on la revend contre une étoile, et ce qui reste. */
 export const REVENTE = {
   laisse: ['Tes machines et tes hangars', 'Ton argent et tes contrats', 'Ton IA repart à la v1'],
-  garde: ['Tes robots et tes chats', 'Ta déco', 'Ton cerveau et tes défis'],
+  garde: ['Tes robots et tes chats', 'Ta déco', 'Ton cerveau, tes défis et tes pouvoirs'],
 };
 
 /** Ce qu'on annonce quand ça arrive, et la consigne qui reste. */

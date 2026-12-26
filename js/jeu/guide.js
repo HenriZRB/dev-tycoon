@@ -17,6 +17,8 @@ const portail = (id) => ({ x: HANGARS[id].cx, y: 2.4, z: HANGARS[id].zf });
 /** La porte de l'appartement, vue du palier ou de la rue. */
 const ENTREE = { x: PORTE.x, y: A.y + 1.5, z: (PORTE.de + PORTE.a) / 2 };
 
+const FLOTTIN = { x: COMMERCES.flottin.porte.x, y: 2, z: COMMERCES.flottin.facade };
+
 const TOUR = CONFIG.packsTour[0];
 const WATTS_TOUR = watts(tourPleine(TOUR));
 /** L'installation de ce lieu, poussée au maximum, porterait-elle ces watts en plus ? */
@@ -214,6 +216,8 @@ function prochainAchat(partie, lieu, lieux, dehors, quartier) {
   if (!etat.equipe.vu && etat.argent >= CONFIG.robots.conseil && partie.robots.prochain() === Object.keys(CONFIG.robots.noms)[0]) {
     return { phrase: 'Achète un robot : il montera tes PC à ta place', cible: ordi(lieu) };
   }
+  // Flottin et ses pouvoirs en bocal : une invitation, jusqu'à ce qu'on pousse sa porte.
+  if (!etat.pouvoirs.vu && etat.argent >= CONFIG.pouvoirs.conseil) return { phrase: 'Une drôle de boutique a ouvert dans ta rue', cible: FLOTTIN };
   const idees = [];
   // Des robots agrandissent l'affaire : lieux, emplacements, machines et courant, c'est leur travail. Au joueur, il reste son IA.
   const servi = partie.robots.equipe().length > 0;

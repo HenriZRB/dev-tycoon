@@ -1,4 +1,4 @@
-import { bam, cri, CRIS, paf } from './bruitages.js';
+import { bam, boum, cri, CRIS, defaire, ficeler, paf, zapper } from './bruitages.js';
 
 /**
  * Sons fabriqués à la volée avec Web Audio : aucun fichier à charger.
@@ -374,6 +374,7 @@ export class Sons {
     if (force >= 1) this.surJouer?.(nom);
     if (!this.contexte || this.muet || this.contexte.state !== 'running') return;
     const { sortie } = this;
+    this.force = Math.max(0, Math.min(1, force));
     if (force < 1) {
       this.sortie = this.contexte.createGain();
       this.sortie.gain.value = Math.max(0, force);
@@ -391,36 +392,226 @@ export class Sons {
     this.#souffle(debut, 0.045, { volume: volume * 1.3, frequence: 2300 * k, q: 0.7 });
   }
 
-  /** Un coup et le cri qui le suit, calculés d'avance (voir bruitages.js). genre : 'bam' ou 'paf'. */
-  #coup(genre) {
-    const fabriques = {
-      bam: () => bam(this.contexte.sampleRate), paf: () => paf(this.contexte.sampleRate),
-      cri: () => [cri(this.contexte.sampleRate, CRIS[Math.floor(Math.random() * CRIS.length)])],
-    };
-    this.reserve ??= { bam: [], paf: [], cri: [] };
-    const tirer = (nom) => {
-      const liste = this.reserve[nom];
-      // Quatre de chaque, jamais deux fois le même de suite.
-      if (liste.length < 4) {
-        const canaux = fabriques[nom]();
-        const b = this.contexte.createBuffer(canaux.length, canaux[0].length, this.contexte.sampleRate);
-        canaux.forEach((d, k) => b.copyToChannel(d, k));
-        liste.push(b);
-        return b;
-      }
-      liste.push(liste.shift());
-      return liste[Math.floor(Math.random() * 3)];
-    };
-    const t = this.contexte.currentTime;
-    for (const [nom, retard, volume] of [[genre, 0, 1], ['cri', 0.16, 0.6]]) {
-      const lu = this.contexte.createBufferSource();
-      const g = this.contexte.createGain();
-      lu.buffer = tirer(nom);
-      lu.playbackRate.value = 0.96 + Math.random() * 0.08;
-      g.gain.value = volume;
-      lu.connect(g).connect(this.franc);
-      lu.start(t + retard);
+  /** Un grand son calculé d'avance (voir bruitages.js) : quatre de chaque au plus, jamais deux fois le même de suite. */
+  #tirer(nom, combien = 4) {
+    const sr = this.contexte.sampleRate;
+    const fabrique = { bam, paf, boum, zapper, ficeler, defaire, cri: () => [cri(sr, CRIS[Math.floor(Math.random() * CRIS.length)])] }[nom];
+    const liste = (this.reserve ??= {})[nom] ??= [];
+    if (liste.length < combien) {
+      const canaux = fabrique(sr);
+      const b = this.contexte.createBuffer(canaux.length, canaux[0].length, sr);
+      canaux.forEach((d, k) => b.copyToChannel(d, k));
+      liste.push(b);
+      return b;
     }
+    liste.push(liste.shift());
+    return liste[Math.floor(Math.random() * (combien - 1))];
+  }
+
+  /** Fabrique ces sons un par un, sans jamais retenir une image : le premier ne se fait pas attendre. */
+  preparer(...noms) {
+    const suivant = () => {
+      if (!this.contexte) return void setTimeout(suivant, 1500);
+      const nom = noms.shift();
+      if (!nom) return;
+      if (!this.reserve?.[nom]?.length) this.#tirer(nom);
+      setTimeout(suivant, 60);
+    };
+    setTimeout(suivant, 400);
+  }
+
+  /** Joue un son de la réserve sans passer par le compresseur. */
+  #lire(nom, volume = 1, { retard = 0, vitesse = 0.96 + Math.random() * 0.08, combien = 4 } = {}) {
+    const lu = this.contexte.createBufferSource();
+    const g = this.contexte.createGain();
+    lu.buffer = this.#tirer(nom, combien);
+    lu.playbackRate.value = vitesse;
+    g.gain.value = volume * (this.force ?? 1);
+    lu.connect(g).connect(this.franc);
+    lu.start(this.contexte.currentTime + retard);
+  }
+
+  /** Un coup, et le cri qui le suit. genre : 'bam' ou 'paf'. */
+  #coup(genre) {
+    this.#lire(genre);
+    this.#lire('cri', 0.6, { retard: 0.16 });
+  }
+
+  /* Les pouvoirs */
+
+  _boum() {
+    this.#lire('boum', 1, { vitesse: 0.92 + Math.random() * 0.14, combien: 3 });
+  }
+
+  _zap() {
+    this.#lire('zapper', 0.8, { combien: 3 });
+  }
+
+  _ficelle() {
+    this.#lire('ficeler', 0.72, { combien: 2 });
+  }
+
+  _defait() {
+    this.#lire('defaire', 0.8, { combien: 3 });
+  }
+
+  /** Une tôle ou une roue tape le sol. */
+  _debris() {
+    this.#tole(0, 0.1, 0.7 + Math.random() * 1.1);
+  }
+
+  /** Un parachute qui s'ouvre d'un coup. */
+  _voile() {
+    this.#souffle(0, 0.07, { volume: 0.3, frequence: 420, q: 0.6 });
+    this.#souffle(0.03, 0.4, { volume: 0.12, frequence: 1500, vers: 500, q: 0.5 });
+  }
+
+  /** On décolle : l'air part sous les pieds, puis une note qui monte avec nous. */
+  _envol() {
+    this.#souffle(0, 0.42, { volume: 0.34, frequence: 240, vers: 1250, q: 0.7 });
+    this.#souffle(0.05, 0.16, { volume: 0.22, frequence: 120, q: 0.8 });
+    this.#note(330, 0.02, 0.34, { volume: 0.07, vers: 880, forme: 'sine' });
+  }
+
+  /** On se pose, sur la pointe des pieds. */
+  _pose() {
+    this.#souffle(0, 0.2, { volume: 0.16, frequence: 210, q: 0.8 });
+    this.#note(620, 0.01, 0.12, { volume: 0.04, vers: 410, forme: 'sine' });
+  }
+
+  /** Le café fait effet : le monde se traîne. Puis il repart. */
+  _ralentir() {
+    this.#note(640, 0, 0.55, { volume: 0.1, vers: 92, forme: 'sawtooth' });
+    this.#souffle(0, 0.6, { volume: 0.22, frequence: 2600, vers: 190, q: 0.7 });
+  }
+
+  _relancer() {
+    this.#note(110, 0, 0.4, { volume: 0.08, vers: 620, forme: 'sawtooth' });
+    this.#souffle(0, 0.42, { volume: 0.16, frequence: 220, vers: 2400, q: 0.7 });
+  }
+
+  /** Un cœur qui a bu trois cafés. */
+  _coeur() {
+    for (const [t, v] of [[0, 0.24], [0.13, 0.15]]) {
+      this.#note(105, t, 0.09, { volume: v, vers: 52 });
+      this.#souffle(t, 0.05, { volume: v * 0.6, frequence: 240, q: 1.2 });
+    }
+  }
+
+  /** Tout s'allège : trois notes qui montent et ne retombent pas. */
+  _legers() {
+    [330, 440, 587, 784].forEach((f, i) => this.#note(f, i * 0.09, 0.9 - i * 0.1, { volume: 0.075, vers: f * 1.06, forme: 'sine' }));
+    this.#souffle(0, 0.9, { volume: 0.13, frequence: 300, vers: 1500, q: 0.6 });
+  }
+
+  /** Les ressorts d'une voiture qui se repose. */
+  _ressort() {
+    this.#note(150, 0, 0.12, { volume: 0.12, vers: 90, forme: 'triangle' });
+    this.#souffle(0, 0.1, { volume: 0.16, frequence: 300, q: 0.9 });
+    this.#note(520, 0.07, 0.16, { volume: 0.03, vers: 380, forme: 'triangle' });
+  }
+
+  /** Une bulle qu'on souffle, son rebond, et le moment où elle éclate. */
+  _bulle() {
+    this.#note(190, 0, 0.42, { volume: 0.13, vers: 560 });
+    this.#note(240, 0.05, 0.4, { volume: 0.07, vers: 820 });
+    this.#souffle(0, 0.36, { volume: 0.09, frequence: 900, vers: 2200, q: 0.8 });
+  }
+
+  _boing() {
+    this.#note(170, 0, 0.26, { volume: 0.2, vers: 390 });
+    this.#note(340, 0.03, 0.2, { volume: 0.08, vers: 720, forme: 'triangle' });
+  }
+
+  _eclate() {
+    this.#souffle(0, 0.05, { volume: 0.5, frequence: 2600, q: 0.7 });
+    this.#note(1250, 0, 0.07, { volume: 0.12, vers: 300, forme: 'triangle' });
+  }
+
+  /** La ligne siffle, ça mord, et la prise repart. */
+  _lancer() {
+    this.#souffle(0, 0.24, { volume: 0.16, frequence: 1800, vers: 5200, q: 1.6 });
+  }
+
+  _ferrer() {
+    this.#souffle(0, 0.04, { volume: 0.3, frequence: 2400, q: 1.5 });
+    for (let i = 0; i < 7; i += 1) this.#souffle(0.05 + i * 0.035, 0.018, { volume: 0.13, frequence: 3200, q: 5 });
+    this.#note(300, 0, 0.16, { volume: 0.11, vers: 700, forme: 'triangle' });
+  }
+
+  _jeter() {
+    this.#souffle(0, 0.3, { volume: 0.3, frequence: 420, vers: 1700, q: 0.8 });
+    this.#note(210, 0, 0.2, { volume: 0.12, vers: 90, forme: 'triangle' });
+  }
+
+  /** On cligne des yeux, et l'on est ailleurs. */
+  _clin() {
+    this.#note(880, 0, 0.07, { volume: 0.12, vers: 2100, forme: 'triangle' });
+    this.#souffle(0.05, 0.09, { volume: 0.2, frequence: 900, vers: 3600, q: 0.8 });
+    this.#note(1900, 0.1, 0.12, { volume: 0.1, vers: 760, forme: 'triangle' });
+  }
+
+  /** Le vent dans les oreilles, quand on vole ou qu'on court très vite. force : de 0 à 1. */
+  vent(force) {
+    if (!this.contexte || this.contexte.state !== 'running') return;
+    if (!this.air) {
+      if (!force) return;
+      const c = this.contexte;
+      const [source, filtre, sortie] = [c.createBufferSource(), c.createBiquadFilter(), c.createGain()];
+      source.buffer = this.bruit;
+      source.loop = true;
+      filtre.type = 'bandpass';
+      filtre.Q.value = 0.55;
+      sortie.gain.value = 0;
+      source.connect(filtre).connect(sortie).connect(this.sortie);
+      source.start();
+      this.air = { volume: sortie.gain, ton: filtre.frequency };
+    }
+    this.#glisser(this.air.volume, force * 0.3, 0.1);
+    this.#glisser(this.air.ton, 330 + 900 * force, 0.12);
+  }
+
+  /** Pas assez d'énergie : trois étincelles, et rien. */
+  _vide() {
+    for (const [t, f] of [[0, 2900], [0.07, 2300], [0.16, 1700]]) this.#souffle(t, 0.02, { volume: 0.16, frequence: f, q: 4 });
+    this.#note(150, 0.02, 0.2, { volume: 0.07, vers: 78, forme: 'triangle' });
+  }
+
+  _changer() {
+    this.#note(1240, 0, 0.05, { volume: 0.05, forme: 'triangle' });
+    this.#note(1860, 0.045, 0.09, { volume: 0.045, forme: 'triangle' });
+  }
+
+  /** La foudre qui s'enroule dans la main : un bourdon haché qui monte. charge : de 0 à 1, ou null pour le silence. */
+  charger(charge) {
+    if (!this.contexte || this.contexte.state !== 'running') return;
+    if (!this.bourdon) {
+      if (charge === null) return;
+      const c = this.contexte;
+      const [onde, hache, creux, filtre, sortie] = [c.createOscillator(), c.createOscillator(), c.createGain(), c.createBiquadFilter(), c.createGain()];
+      onde.type = 'sawtooth';
+      hache.type = 'square';
+      const porte = c.createGain();
+      porte.gain.value = 0.55;
+      creux.gain.value = 0.45;
+      filtre.type = 'bandpass';
+      filtre.Q.value = 1.1;
+      sortie.gain.value = 0;
+      hache.connect(creux).connect(porte.gain);
+      onde.connect(filtre).connect(porte).connect(sortie).connect(this.sortie);
+      onde.start();
+      hache.start();
+      this.bourdon = { hauteur: onde.frequency, hache: hache.frequency, filtre: filtre.frequency, gain: sortie.gain, reste: 0 };
+    }
+    const b = this.bourdon;
+    this.#glisser(b.gain, charge === null || this.muet ? 0 : 0.07 + 0.13 * charge, charge === null ? 0.02 : 0.05);
+    if (charge === null) return;
+    this.#glisser(b.hauteur, 74 + 150 * charge ** 1.4, 0.05);
+    this.#glisser(b.hache, 19 + 40 * charge, 0.05);
+    this.#glisser(b.filtre, 420 + 1500 * charge, 0.05);
+    if (this.contexte.currentTime < b.reste) return;
+    b.reste = this.contexte.currentTime + 0.03 + Math.random() * (0.16 - 0.1 * charge);
+    this.#souffle(0, 0.012 + Math.random() * 0.012, { volume: 0.1 + 0.14 * charge, frequence: 2600 + Math.random() * 3200, q: 3 });
   }
 
   /** Le coup de pied : BAM, puis « aïe ! ». */

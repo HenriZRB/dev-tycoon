@@ -213,6 +213,11 @@ export class Pigeons {
     o.pas += allure * dt * 15;
   }
 
+  /** Un grand bruit, là : les bandes du coin décollent. */
+  effrayer(point, rayon = 26) {
+    for (const bande of this.bandes) if (Math.hypot(bande.escale.x - point.x, bande.escale.z - point.z) < rayon && this.maillage.visible) this.#envoler(bande, point);
+  }
+
   /** pain : le joueur tient de quoi manger. */
   avancer(dt, joueur, visible, pain) {
     const { position, vitesse } = joueur;

@@ -1,7 +1,7 @@
 import { Vector3 } from '../lib/three.js';
 import { CONFIG } from '../config.js';
 import { allure, avecArticle, complete, nomPiece, pieceManquante, prete, prevoir, puissance, remplissage, temperature, watts } from '../logique/machines.js';
-import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, lieuDe, LIT, OBJETS, PORTE } from '../monde/plan.js';
+import { APPART as A, COMMERCES, commerceDe, EMPLACEMENTS, HANGARS, lieuDe, LIT, OBJETS, PORTE, VENTES } from '../monde/plan.js';
 import { ETALS, etalDe } from '../monde/ville/marche/plan.js';
 import { CABLES } from '../textes.js';
 import { entier, euros, nombre, prixTexte } from '../ui/dom.js';
@@ -59,6 +59,8 @@ export class Interactions {
     const ajouter = (x, y, z, rayon, decrire, bonus = 0, marge = rayon + 0.12) => liste.push({ point: new Vector3(x, y, z), rayon, decrire, bonus, marge });
     const { ordi, tableau, bac, cables } = OBJETS[lieu];
     const appart = lieu === 'appart';
+    // En visite dans un lieu qu'il n'a pas encore : il regarde, il peut l'acheter ou rentrer, rien d'autre.
+    const visite = !partie.etat.lieux[lieu].achete;
 
     if (commerce) for (const [qui, p] of Object.entries(COMMERCES[commerce].gens ?? {})) ajouter(p.x, p.y + (p.attitude === 'debout' ? 1.35 : 1.0), p.z, 0.5, () => this.#siLibre(this.#parler(qui)), 0, 1.1);
     if (commerce) for (const p of COMMERCES[commerce].produits) ajouter(p.x, p.y, p.z, p.rayon ?? 0.3, () => this.#siLibre(this.#produit(p)), 0, 0.7);
@@ -73,7 +75,7 @@ export class Interactions {
     // Un robot : son nom et ce qu'il fait. Tout ce qui se prend ou s'utilise passe avant.
     if (!commerce) for (const r of this.robots.cibles()) ajouter(r.x, r.y, r.z, 0.34, () => ({ texte: r.nom, detail: r.parTerre ? 'Par terre' : this.robots.activite(r.id), ok: false, info: true }), -0.5, 0.6);
     // Emplacements de machines
-    if (!commerce) EMPLACEMENTS[lieu].forEach((place, rang) => {
+    if (!commerce && !visite) EMPLACEMENTS[lieu].forEach((place, rang) => {
       if (appart) ajouter(place.x, place.y + 0.3, place.z + 0.08, 0.34, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
       else ajouter(place.x, 1.25, place.z, 0.75, () => this.#emplacement(lieu, rang), main ? 0.35 : 0);
     });
@@ -94,8 +96,12 @@ export class Interactions {
     }
     if (commerce) return liste;
     ajouter(ordi.x, ordi.y + (appart ? 0.1 : 1.16), ordi.z, 0.26, () => this.#siLibre({ texte: appart ? 'Utiliser le laptop' : 'Utiliser la borne', court: appart ? 'Laptop' : 'Borne', agir: () => actions.ordi(lieu) }));
-    ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#siLibre(this.#tableau(lieu)));
-    if (main) ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
+    if (visite) {
+      const { x, z } = VENTES[lieu];
+      const { nom, prix } = CONFIG.lieux[lieu];
+      ajouter(x, 1.75, z, 0.95, () => this.#siLibre(this.#achat(prix, { texte: `Acheter : ${nom.toLowerCase()}`, court: 'Acheter', agir: () => actions.acheterLieu(lieu) })));
+    } else ajouter(tableau.x, tableau.y, tableau.z, 0.32, () => this.#siLibre(this.#tableau(lieu)));
+    if (main && !visite) ajouter(bac.x, bac.y + 0.5, bac.z, 0.3, () => this.#bac());
     const { sortie, point } = HANGARS[lieu] ?? {};
     if (sortie) {
       const p = point(0, sortie.v);
@@ -212,7 +218,8 @@ export class Interactions {
   /** Ce qui se vend dans une boutique : on le touche et on l'a. */
   #produit(produit) {
     const { partie, actions } = this;
-    const { repas, piece, niveau, pack, occasion } = produit;
+    const { repas, piece, niveau, pack, occasion, pouvoir } = produit;
+    if (pouvoir) return this.#bocal(pouvoir);
     const acheter = { court: 'Acheter', agir: () => actions.acheterProduit(produit) };
     if (pack !== undefined) {
       const p = CONFIG.packs[pack];
@@ -232,6 +239,21 @@ export class Interactions {
     const { nom, prix } = CONFIG.repas[repas];
     if (this.partie.etat.argent < prix) return { texte: nom, detail: `${prixTexte(prix)}, il te manque quelques pièces`, ok: false };
     return { texte: `${nom}, ${prixTexte(prix)}`, detail: effet(CONFIG.repas[repas]), court: 'Acheter', agir: () => actions.acheterRepas(repas) };
+  }
+
+  /** Un pouvoir en bocal : l'emporter, le rendre plus fort, ou l'essayer dehors. Sans assez d'argent, on peut quand même l'essayer. */
+  #bocal(id) {
+    const { partie: { etat, pouvoirs }, actions } = this;
+    const { nom, texte } = CONFIG.pouvoirs.liste[id];
+    const [niveau, prix] = [pouvoirs.niveau(id), pouvoirs.prix(id)];
+    if (prix === null) return { texte: `${nom}, niveau ${niveau}`, detail: 'Il n’existe pas plus fort. Bravo.', ok: false, montrer: true };
+    const titre = niveau ? `${nom}, niveau ${niveau + 1}` : nom;
+    const essai = niveau ? null : { court: 'Essayer', agir: () => actions.essayerPouvoir(id) };
+    if (etat.argent < prix) {
+      const manque = `${euros(prix)}, il te manque ${euros(Math.ceil(prix - etat.argent))}`;
+      return { texte: titre, detail: niveau ? manque : `${texte} ${manque}`, montrer: true, ...(essai ?? { ok: false }) };
+    }
+    return { texte: titre, detail: niveau ? euros(prix) : `${texte} ${euros(prix)}`, court: niveau ? 'Améliorer' : 'Acheter', achat: true, montrer: true, agir: () => actions.acheterPouvoir(id), second: essai };
   }
 
   /** Sur un étal. Le toucher montre le produit et son prix ; c'est le bouton qui achète, et on repart avec. */

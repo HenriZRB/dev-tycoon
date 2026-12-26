@@ -194,7 +194,8 @@ export class Ciel {
 
   /** La carte d'ombre suit le joueur, calée sur ses propres pixels pour ne pas scintiller. */
   #ombre(position, interieur) {
-    const portee = interieur > 0.5 ? 11 : 34;
+    // Vu d'en haut, le sol éclairé est bien plus large.
+    const portee = interieur > 0.5 ? 11 : 34 + 6 * Math.round(Math.max(0, position.y - 5) / 4);
     const camera = this.soleil.shadow.camera;
     if (portee !== this.porteeOmbre) {
       this.porteeOmbre = portee;
@@ -203,7 +204,7 @@ export class Ciel {
       camera.top = portee;
       camera.bottom = -portee;
       camera.near = 1;
-      camera.far = 130;
+      camera.far = 130 + portee;
       camera.updateProjectionMatrix();
     }
     const pas = (portee * 2) / this.soleil.shadow.mapSize.x;

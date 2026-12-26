@@ -80,6 +80,12 @@ export function paume() {
   const c = atelier();
   c.forme('mat', main(), 0, 0, 0, { couleurs: true, uvMonde: false });
   for (const f of ongles) c.forme('laque', surface(f, 8, 8, { ferme: false, envers: true }), 0, 0, 0, { teinte: '#dba893', uvMonde: false });
+  manche(c);
+  return finir(c);
+}
+
+/** La manche du sweat, à enfiler sur un poignet en (0, 0, 0). */
+export function manche(c) {
   const [sweat, bord] = ['#56636f', '#414d58'];
   // Le poignet en côtes, puis la manche qui fait des plis au-dessus
   c.forme('tissu', surface((u, v, q) => {
@@ -98,9 +104,7 @@ export function paume() {
     const r = 0.037 + 0.014 * Math.min(1, v * 9) ** 0.6 + 0.017 * v + pli;
     return q.set(Math.sin(b) * r * 1.08, -0.1 - v * 0.42, Math.cos(b) * r);
   }, 40, 40, { envers: true }), 0, 0, 0, { teinte: sweat, uvMonde: false });
-  return finir(c);
 }
-
 
 export class Coups {
   constructor(camera) {

@@ -1,6 +1,7 @@
 import { CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from '../../lib/three.js';
 import { AMBIANCE } from '../matieres.js';
 import { imprimesVille, preparerImprimes } from './imprimes.js';
+import { preparerFlottin } from './imprimes-flottin.js';
 import { preparerImprimesPlace } from './imprimes-place.js';
 import { preparerImprimesMarche } from './marche/imprimes.js';
 import { preparerGourmandises } from './gourmandises.js';
@@ -305,6 +306,7 @@ export function preparerVille(matieres) {
   preparerGourmandises(matieres);
   preparerFerronnerie(matieres);
   preparerImprimes();
+  preparerFlottin(matieres);
   const imprime = { map: imprimesVille().texture, vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false };
   matieres.imprimeVille = standard({ ...imprime, roughness: 0.66 });
   // Enseignes en lettres claires : lisibles le jour, allumées la nuit.

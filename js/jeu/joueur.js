@@ -30,7 +30,7 @@ export class Collisions {
     }
   }
 
-  /** Boîte dont « active » peut changer : porte, rideau de hangar, passant, voiture. */
+  /** Boîte dont « active » peut changer : porte, rideau de hangar, passant, voiture. Celles d'« ajouter » aussi peuvent se dire absentes, active à faux : une voiture garée qui a sauté. */
   mobile(boite) {
     this.mobiles.add(boite);
     return boite;
@@ -50,6 +50,29 @@ export class Collisions {
     }
     // Ce qui tourne sait dire lui-même s'il est touché.
     for (const b of this.mobiles) if (b.active && (!b.touche || b.touche(x0, x1, z0, z1))) yield b;
+  }
+
+  /** Comme autour, sans rien allouer : range les boîtes proches dans « sortie ». Pour ce qui cherche à chaque image. */
+  relever(x0, x1, z0, z1, sortie) {
+    let n = 0;
+    this.passe = (this.passe ?? 0) + 1;
+    for (let i = Math.floor(x0 / CELLULE); i <= Math.floor(x1 / CELLULE); i += 1) {
+      for (let j = Math.floor(z0 / CELLULE); j <= Math.floor(z1 / CELLULE); j += 1) {
+        const cellule = this.cellules.get(`${i},${j}`);
+        if (cellule) for (const b of cellule) {
+          if (b.passe === this.passe || b.active === false) continue;
+          b.passe = this.passe;
+          sortie[n] = b;
+          n += 1;
+        }
+      }
+    }
+    for (const b of this.mobiles) if (b.active && (!b.touche || b.touche(x0, x1, z0, z1))) {
+      sortie[n] = b;
+      n += 1;
+    }
+    sortie.length = n;
+    return sortie;
   }
 
   /** Hauteur du sol sous un point, ou null. */
@@ -99,10 +122,14 @@ export class Joueur {
     this.pas = 0;
     this.yeux = new Vector3();
     this.vise = null;
+    /** Ce que lui font les pouvoirs : ce qu'il pèse, le rayon de sa bulle, ce qu'il garde de sa chute en rebondissant, et le dernier rebond. */
+    Object.assign(this, { poids: 1, bulle: 0, rebond: 0, aRebondi: 0 });
     /** Ce que dit la limite du décor contre laquelle on pousse, null sinon. */
     this.limite = null;
     /** Ce qui le ramène au sol : 1 sur Terre. */
     this.pesanteur = 1;
+    /** Obstacles autour d'un vol : la liste ressert à chaque image. */
+    this.proches = [];
   }
 
   placer({ x, y, z, cap, tangage }) {
@@ -129,6 +156,11 @@ export class Joueur {
         return;
       }
     }
+  }
+
+  /** Y a-t-il la place de s'y tenir debout ? */
+  tient(x, y, z) {
+    return this.#touche(x, y, z) === null;
   }
 
   #touche(x, y, z, sauf = null) {
@@ -199,7 +231,7 @@ export class Joueur {
       this.#glisser('z', (this.vitesse.z * dt) / pas);
     }
 
-    this.vitesse.y = Math.max(-30, this.vitesse.y - GRAVITE * this.pesanteur * dt);
+    this.vitesse.y = Math.max(-30, this.vitesse.y - GRAVITE * this.pesanteur * this.poids * dt);
     let y = this.position.y + this.vitesse.y * dt;
     const { x, z } = this.position;
     let porte = false;
@@ -207,8 +239,14 @@ export class Joueur {
       const sol = this.#sous(x, z, this.position.y, y);
       if (sol !== null) {
         y = sol;
+        const chute = -this.vitesse.y;
         this.vitesse.y = 0;
         porte = true;
+        if (this.rebond && chute > 3.5) {
+          this.vitesse.y = Math.min(10, chute * this.rebond);
+          this.aRebondi = chute;
+          porte = false;
+        }
       }
     } else {
       const plafond = this.#touche(x, y, z);
@@ -225,10 +263,58 @@ export class Joueur {
     // La vue lisse les marches et balance légèrement en marchant.
     this.lisseY = Math.abs(this.position.y - this.lisseY) > 0.9 ? this.position.y : MathUtils.lerp(this.lisseY, this.position.y, 1 - Math.exp(-dt * 16));
     const allureReelle = Math.hypot(this.vitesse.x, this.vitesse.z);
-    if (this.auSol && allureReelle > 0.4) this.pas += dt * (1.1 + allureReelle * 0.42) * force;
+    if (this.auSol && allureReelle > 0.4) this.pas += dt * Math.min(5, 1.1 + allureReelle * 0.42) * force;
     const balance = this.auSol ? Math.min(1, allureReelle / 3.5) : 0;
     this.balance = MathUtils.lerp(this.balance ?? 0, balance, 1 - Math.exp(-dt * 8));
     this.yeux.set(x, this.lisseY + YEUX + Math.sin(this.pas * Math.PI * 2) * 0.022 * this.balance, z);
+  }
+
+  /**
+   * En l'air, porté par un pouvoir. voulue : la vitesse où l'on va, prise : à quel point on y est vite.
+   * On glisse le long des murs, on se hisse sur un bord de toit. Rend vrai quand les pieds touchent.
+   */
+  voler(dt, voulue, prise) {
+    const { position: p, vitesse: v } = this;
+    this.limite = null;
+    v.lerp(voulue, 1 - Math.exp(-dt * prise));
+    const [dx, dy, dz] = [v.x * dt, v.y * dt, v.z * dt];
+    this.collisions.relever(Math.min(p.x, p.x + dx) - RAYON, Math.max(p.x, p.x + dx) + RAYON, Math.min(p.z, p.z + dz) - RAYON, Math.max(p.z, p.z + dz) + RAYON, this.proches);
+    const pas = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.2));
+    let porte = false;
+    for (let i = 0; i < pas; i += 1) {
+      for (let k = 0; k < 2; k += 1) {
+        const axe = k ? 'z' : 'x';
+        const avant = p[axe];
+        p[axe] += (k ? dz : dx) / pas;
+        const mur = this.#heurte(p);
+        if (!mur) continue;
+        p[axe] = avant;
+        const haut = mur.y1 - p.y;
+        // Le bord d'un toit à hauteur de poitrine : on passe par-dessus.
+        if (haut > 0 && haut < 1.35) v.y = Math.max(v.y, 5.5);
+        else v[axe] = 0;
+      }
+      const y = p.y;
+      p.y += dy / pas;
+      const plat = this.#heurte(p);
+      if (!plat) continue;
+      porte = dy < 0;
+      p.y = porte && plat.y1 <= y + 0.02 ? plat.y1 : y;
+      v.y = 0;
+      break;
+    }
+    this.auSol = false;
+    this.atterrit = false;
+    this.lisseY = p.y;
+    this.balance = 0;
+    this.yeux.set(p.x, p.y + YEUX, p.z);
+    return porte;
+  }
+
+  /** Le premier obstacle parmi ceux relevés pour ce vol. */
+  #heurte({ x, y, z }) {
+    for (const b of this.proches) if (b.x1 > x - RAYON && b.x0 < x + RAYON && b.z1 > z - RAYON && b.z0 < z + RAYON && b.y1 > y + 0.001 && b.y0 < y + TAILLE) return b;
+    return null;
   }
 
   /** Sol le plus haut entre l'ancienne et la nouvelle hauteur, avec un peu de tolérance pour descendre les marches. */

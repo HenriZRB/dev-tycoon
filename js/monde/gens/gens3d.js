@@ -46,9 +46,24 @@ const ATTITUDES = {
   parler: { buste: [0.05, 0, 0], brasG: [-0.42, 0, 0.2], brasD: [-0.55, 0, -0.2], avantG: [-1.15, 0, -0.42], avantD: [-1.25, 0, 0.18] },
   petrir: { buste: [0.22, 0, 0], brasG: [-0.62, 0, 0.12], brasD: [-0.62, 0, -0.12], avantG: [-0.6, 0, -0.32], avantD: [-0.6, 0, 0.32], tete: [0.3, 0, 0] },
   boire: { brasD: [-0.95, 0, -0.1], avantD: [-1.85, 0, 0.5], brasG: [0.04, 0, 0.07], avantG: [-0.16, 0, -0.04], tete: [-0.08, 0, 0] },
+  applaudir: { buste: [0.06, 0, 0], brasG: [-0.72, 0, 0.12], brasD: [-0.72, 0, -0.12], avantG: [-1.0, 0, -0.52], avantD: [-1.0, 0, 0.52] },
+  /** Le poing levé, l'autre sur la hanche. */
+  raler: { buste: [0.05, 0.1, 0], brasG: [0.3, 0, 0.62], avantG: [-0.5, 0, -1.35], brasD: [-2.35, 0, -0.3], avantD: [-0.9, 0, 0.2] },
   /** Penché pour poser un colis par terre. */
   poser: { buste: [0.82, 0, 0], tete: [-0.35, 0, 0], brasG: [-1.25, 0, 0.1], brasD: [-1.25, 0, -0.1], avantG: [-0.35, 0, -0.16], avantD: [-0.35, 0, 0.16], cuisseG: [-1.0, 0.06, 0], cuisseD: [-0.86, -0.06, 0], jambeG: [1.36, 0, 0], jambeD: [1.3, 0, 0] },
   sonner: { buste: [0.05, -0.1, 0], brasG: [-1.18, 0, -0.1], avantG: [-0.42, 0, -0.12], brasD: [0.04, 0, -0.07], avantD: [-0.2, 0, 0.04] },
+  /** La bagarre : en garde, le bras qui s'arme, puis la claque qui part. */
+  garde: { buste: [0.14, -0.3, 0], tete: [0.05, 0.25, 0], brasG: [-1.0, 0, 0.2], avantG: [-1.7, 0, -0.35], brasD: [-0.72, 0, -0.22], avantD: [-1.95, 0, 0.35], cuisseG: [-0.36, 0, 0.08], jambeG: [0.42, 0, 0], cuisseD: [0.12, 0, -0.1], jambeD: [0.34, 0, 0] },
+  armer: { buste: [0.02, -0.85, 0], tete: [0.05, 0.6, 0], brasG: [-1.0, 0, 0.3], avantG: [-1.6, 0, -0.35], brasD: [-0.5, 0, -1.5], avantD: [-0.75, 0, 0.1], cuisseG: [-0.42, 0, 0.08], jambeG: [0.4, 0, 0], cuisseD: [0.2, 0, -0.1], jambeD: [0.42, 0, 0] },
+  claquer: { buste: [0.2, 0.8, 0], tete: [0, -0.4, 0], brasG: [-0.35, 0, 0.5], avantG: [-1.1, 0, -0.3], brasD: [-1.52, 0, 0.42], avantD: [-0.2, 0, 0.3], cuisseG: [-0.3, 0, 0.08], jambeG: [0.32, 0, 0], cuisseD: [0.24, 0, -0.1], jambeD: [0.2, 0, 0] },
+  accroupi: { buste: [0.62, 0, 0], tete: [-0.3, 0, 0], brasG: [-0.7, 0, 0.2], brasD: [-0.7, 0, -0.2], avantG: [-0.5, 0, -0.2], avantD: [-0.5, 0, 0.2], cuisseG: [-1.3, 0.1, 0], cuisseD: [-1.12, -0.1, 0], jambeG: [1.72, 0, 0], jambeD: [1.62, 0, 0] },
+  /** Une main sur la tête : ça tourne un peu. */
+  sonne: { buste: [0.12, 0, 0.05], tete: [0.16, 0, 0.12], brasD: [-1.5, 0, -0.62], avantD: [-2.0, 0, 0.75], brasG: [-0.1, 0, 0.28], avantG: [-0.5, 0, -0.1] },
+  /** Assis par terre, les jambes devant : il s'avoue vaincu. */
+  vaincu: { buste: [-0.1, 0, 0], tete: [0.2, 0, 0], brasG: [0.6, 0, 0.35], brasD: [-0.25, 0, -2.45], avantG: [-0.12, 0, 0], avantD: [-0.3, 0, -0.2], cuisseG: [-1.5, 0.16, 0], cuisseD: [-1.42, -0.16, 0], jambeG: [0.14, 0, 0], jambeD: [0.5, 0, 0] },
+  victoire: { buste: [-0.1, 0, 0], tete: [-0.2, 0, 0], brasG: [-0.15, 0, 2.6], brasD: [-0.15, 0, -2.6], avantG: [-0.35, 0, 0.1], avantD: [-0.35, 0, -0.1] },
+  /** Il s'enfuit, les bras en l'air. */
+  peur: { buste: [-0.08, 0, 0], tete: [-0.05, 0, 0], brasG: [-0.2, 0, 2.5], brasD: [-0.2, 0, -2.5], avantG: [-0.5, 0, 0.1], avantD: [-0.5, 0, -0.1] },
   table: { buste: [0.08, 0, 0], brasG: [-0.6, 0, 0.18], brasD: [-0.6, 0, -0.18], avantG: [-0.95, 0, -0.55], avantD: [-0.95, 0, 0.55], cuisseG: [-1.52, 0.1, 0], cuisseD: [-1.52, -0.1, 0], jambeG: [1.42, 0, 0], jambeD: [1.42, 0, 0] },
 };
 /** Les bras de qui porte un colis, ou pousse un diable. */
@@ -65,7 +80,13 @@ const attitude = (nom) => {
 const POSES = Object.fromEntries(Object.keys(ATTITUDES).map((nom) => [nom, attitude(nom)]));
 /** De combien le bassin descend, assis ou accroupi. */
 const ASSISE = -0.4;
-const BAISSES = { assis: ASSISE, table: ASSISE, poser: -0.22 };
+const BAISSES = { assis: ASSISE, table: ASSISE, poser: -0.22, accroupi: -0.32, vaincu: -0.76, garde: -0.035, armer: -0.04, claquer: -0.03 };
+
+/** Attitudes dont les bras tiennent même en marchant. */
+const BRAS = new Set(['garde', 'peur']);
+
+/** Les yeux plissés de colère, ou grands ouverts. */
+const REGARDS = { garde: 0.58, armer: 0.5, claquer: 0.5, peur: 1.25, sonne: 0.45, vaincu: 0.7 };
 
 /** Une personne. x, y, z : ses pieds (assise : le sol sous elle). cap : vers où elle regarde, 0 vers +z. */
 class Personne {
@@ -90,6 +111,8 @@ class Personne {
     this.parle = false;
     /** De 0 à 1 : éclairée par sa pièce, quand on la voit du dehors la nuit. */
     this.eclat = 0;
+    /** Sa chute (voir chute.js), pour ceux qu'on peut faire tomber. */
+    this.chute = null;
     /** Point que la personne regarde, ou null. */
     this.regarde = null;
     this.tete = { cap: 0, tangage: 0 };
@@ -131,6 +154,8 @@ class Personne {
     poser('avantG', -0.2 - bras * 0.7 * Math.max(0, -s));
     poser('avantD', -0.2 - bras * 0.7 * Math.max(0, s));
     poser('buste', 0.03 + 0.025 * this.allure, -0.07 * s * k, 0.015 * Math.cos(f) * k);
+    // En garde ou affolé, il avance sans baisser les bras.
+    if (BRAS.has(this.attitude)) for (const os of ['brasG', 'avantG', 'brasD', 'avantD']) for (let i = rangOs[os] * 3, j = i; i < j + 3; i += 1) a[i] = POSES[this.attitude][i];
     this.saut = -0.016 * k + 0.026 * k * Math.abs(Math.cos(f));
   }
 
@@ -184,18 +209,24 @@ class Personne {
       } else if (nom === 'tete') {
         y += this.tete.cap;
         x += this.tete.tangage + (this.parle || this.attitude === 'parler' ? 0.05 * Math.sin(vie * 3.1) : 0);
-      } else if (nom === 'avantD') {
+      } else if (this.attitude === 'applaudir' && this.allure <= 0.05 && (nom === 'avantD' || nom === 'avantG')) z += (nom === 'avantD' ? 0.2 : -0.2) * Math.sin(vie * 21);
+      else if (this.attitude === 'raler' && this.allure <= 0.05 && nom === 'brasD') x += 0.3 * Math.sin(vie * 10);
+      else if (nom === 'avantD') {
         if (this.attitude === 'saluer' && this.allure <= 0.05) z += 0.4 * Math.sin(vie * 9);
         if (this.parle || this.attitude === 'parler') x += 0.24 * Math.sin(vie * 2.3) * Math.sin(vie * 0.7);
       } else if (nom === 'avantG' && (this.parle || this.attitude === 'parler')) x += 0.2 * Math.sin(vie * 1.9 + 2);
       else if ((nom === 'brasG' || nom === 'brasD') && this.attitude === 'petrir') x += 0.16 * Math.sin(vie * 4.2 + (nom === 'brasG' ? 0 : 0.5));
-      else if (nom === 'yeux' && this.clin < 0.14) ey = 0.12 + 0.88 * Math.abs(this.clin / 0.07 - 1);
+      else if ((nom === 'brasG' || nom === 'brasD') && this.attitude === 'peur') z += 0.22 * Math.sin(vie * 17 + (nom === 'brasG' ? 0 : 1.3));
+      else if (nom === 'yeux') ey = this.chute?.etat === 'tombe' ? 0.12 : (REGARDS[this.attitude] ?? 1) * (this.clin < 0.14 ? 0.12 + 0.88 * Math.abs(this.clin / 0.07 - 1) : 1);
       r.compose(point.set(px, py, pz), q.setFromEuler(euler.set(x, y, z)), un.set(ex, ey, ez));
       t.makeTranslation(-px, -py, -pz);
       if (PARENTS[i] < 0) {
         matrices[i].compose(point.set(this.x, this.y + this.saut * this.taille, this.z), q.setFromEuler(euler.set(0, this.cap, 0)), un.setScalar(this.taille)).multiply(r).multiply(t);
       } else matrices[i].multiplyMatrices(matrices[PARENTS[i]], m.multiplyMatrices(r, t));
-      const e = matrices[i].elements;
+    });
+    if (this.chute?.etat) this.chute.ecrire(matrices);
+    matrices.forEach((matrice, i) => {
+      const e = matrice.elements;
       const d = depart + i * 12;
       for (let k = 0; k < 3; k += 1) for (let j = 0; j < 4; j += 1) table[d + k * 4 + j] = e[j * 4 + k];
     });

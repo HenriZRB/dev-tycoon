@@ -28,6 +28,7 @@
 </head>
 <body data-ecran="accueil">
   <canvas id="jeu" tabindex="-1"></canvas>
+  <div id="paupieres" aria-hidden="true" hidden><i></i><i></i></div>
 
   <div id="hud">
     <div id="viseur"></div>
@@ -46,6 +47,7 @@
     <p id="objectif" role="status" hidden><span id="objectif-texte"></span></p>
     <div id="repere" hidden><i></i><span id="repere-distance"></span></div>
     <div id="parole" aria-live="polite" hidden><p id="parole-texte"></p></div>
+    <div id="souffle" aria-hidden="true" hidden><i></i><i></i><i></i></div>
     <div id="messages" role="status" aria-live="polite"></div>
 
     <div id="invite" hidden>
@@ -58,6 +60,10 @@
     <button type="button" id="bouton-tourner" hidden><i id="bouton-tourner-touche"></i><span>Tourner</span></button>
     <button type="button" id="bouton-kick" hidden><i id="bouton-kick-touche"></i><span>Kick</span></button>
     <button type="button" id="bouton-slap" hidden><i id="bouton-slap-touche"></i><span>Slap</span></button>
+    <div id="pouvoir" hidden>
+      <button type="button" id="pouvoir-nom"><i id="pouvoir-touche"></i><span></span></button>
+      <button type="button" id="bouton-pouvoir" aria-label="Pouvoir"><svg viewBox="0 0 66 66" aria-hidden="true"><circle cx="33" cy="33" r="31.5" pathLength="100"/></svg><i id="pouvoir-charge"></i><span>Pouvoir</span></button>
+    </div>
     <button type="button" id="bouton-action" hidden><b id="bouton-action-texte"></b></button>
     <button type="button" id="bouton-saut" aria-label="Sauter"></button>
     <p id="touches"></p>
